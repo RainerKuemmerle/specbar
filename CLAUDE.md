@@ -60,7 +60,7 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
   app_id:X state:minimized` tells their state. `vpointer` also has the other buttons, wheel
   notches and touchpad swipes; after `wlr-randr` set `SPECBAR_LAYOUT=WxH` to the layout's size.
 - `target/debug/examples/tray_item TITLE [KEY=VALUE...]` is a tray item (see its header), also a
-  misbehaving one. Only ever on the rig's private bus: never run specbar or items against the
+  misbehaving one (`menu=huge`, `deep`, `hang`; `menu=demo` for pictures). Only ever on the rig's private bus: never run specbar or items against the
   desktop's bus, which has real applications on it.
 - With two outputs, `grim` of the whole layout finds a tooltip; `-o` only one of them.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
@@ -110,13 +110,16 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/pointer.rs`: hover, press and click
 - `src/tooltip.rs`: which item's tooltip is up, and how one looks; text from outside is bounded
   and cleaned here. `src/wayland/app/tooltips.rs` gives each item its text and drives the popup
-- `src/wayland/popup.rs`: popups of a bar and where they go (menus can use it);
+- `src/wayland/popup.rs`: popups of a bar and where they go (tooltips and menus);
   `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/tray/`: StatusNotifierItem over the session bus, no Wayland or drawing. `host.rs` is one
   future (watcher and host roles, items, actions, reconnect), `props.rs` reads and bounds what an
   item says, `watcher.rs` the interface served, `themed.rs` the item's own icon directory.
   `src/wayland/app/tray.rs` picks each icon and handles clicks
+- Tray menus: `src/tray/menu.rs` reads a dbusmenu layout into a bounded tree, `src/menu.rs` lays
+  one level out (no Wayland), `src/wayland/app/menu.rs` opens the popups. Only the first popup
+  grabs; destroy them deepest first, and before the bar's surface
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests

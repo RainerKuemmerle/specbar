@@ -3,6 +3,7 @@
 //! Everything runs on one thread inside a single `zruntime::block_on`, which is also the runtime
 //! that zbus uses. See `specs/001-project-skeleton/plan.md`.
 
+pub mod apps;
 pub mod asb;
 pub mod clock;
 pub mod config;
@@ -21,6 +22,7 @@ pub mod style;
 pub mod text;
 pub mod timer;
 pub mod wayland;
+pub mod windows;
 
 use std::cell::RefCell;
 use std::future::poll_fn;

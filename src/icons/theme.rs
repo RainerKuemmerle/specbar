@@ -33,21 +33,8 @@ impl Dirs {
     }
 
     fn new(home: Option<OsString>, data_home: Option<OsString>, data: Option<OsString>) -> Self {
-        let absolute = |p: &PathBuf| p.is_absolute();
-        let home = home.map(PathBuf::from).filter(absolute);
-        let data_home = data_home
-            .map(PathBuf::from)
-            .filter(absolute)
-            .or_else(|| home.as_ref().map(|h| h.join(".local/share")));
-        let data = data
-            .filter(|d| !d.is_empty())
-            .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        let mut shares: Vec<PathBuf> = data_home.into_iter().collect();
-        shares.extend(std::env::split_paths(&data).filter(absolute));
-        // Not in every session's XDG_DATA_DIRS.
-        shares.extend(home.as_ref().map(|h| h.join(".nix-profile/share")));
-        let mut seen = HashSet::new();
-        shares.retain(|s| seen.insert(s.clone()));
+        let home = home.map(PathBuf::from).filter(|p| p.is_absolute());
+        let shares = data_dirs(home.as_deref(), data_home, data);
 
         let mut icons: Vec<PathBuf> = home.iter().map(|h| h.join(".icons")).collect();
         icons.extend(shares.iter().map(|s| s.join("icons")));
@@ -57,6 +44,29 @@ impl Dirs {
         }
         Self { icons, pixmaps }
     }
+}
+
+/// The XDG data directories, best first, each once.
+pub fn data_dirs(
+    home: Option<&Path>,
+    data_home: Option<OsString>,
+    data: Option<OsString>,
+) -> Vec<PathBuf> {
+    let absolute = |p: &PathBuf| p.is_absolute();
+    let data_home = data_home
+        .map(PathBuf::from)
+        .filter(absolute)
+        .or_else(|| home.map(|h| h.join(".local/share")));
+    let data = data
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let mut shares: Vec<PathBuf> = data_home.into_iter().collect();
+    shares.extend(std::env::split_paths(&data).filter(absolute));
+    // Not in every session's XDG_DATA_DIRS.
+    shares.extend(home.map(|h| h.join(".nix-profile/share")));
+    let mut seen = HashSet::new();
+    shares.retain(|s| seen.insert(s.clone()));
+    shares
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

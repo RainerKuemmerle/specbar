@@ -79,28 +79,55 @@ fn found(program: &str, path: Option<&std::ffi::OsStr>) -> bool {
     path.is_some_and(|path| std::env::split_paths(path).any(|dir| executable(&dir.join(program))))
 }
 
+/// What tells whose window is whose, read from the entry of `file`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Identity {
+    pub icon: Option<String>,
+    /// `StartupWMClass`: the application id of its windows, if not the file's name.
+    pub wm_class: Option<String>,
+}
+
+/// `None` for what cannot be read or is `Hidden`. No program is needed, unlike for [`load`].
+pub fn identity(file: &Path) -> Option<Identity> {
+    let data = crate::file::read(file, MAX_FILE).ok()?;
+    let mut identity = Identity::default();
+    for (key, value) in entry_lines(&String::from_utf8_lossy(&data)) {
+        let value = Some(value).filter(|v| !v.is_empty());
+        match key {
+            "Icon" => identity.icon = value,
+            "StartupWMClass" => identity.wm_class = value,
+            "Hidden" if value.as_deref() == Some("true") => return None,
+            _ => {}
+        }
+    }
+    Some(identity)
+}
+
+/// The keys and unescaped values of the `[Desktop Entry]` group.
+fn entry_lines(text: &str) -> impl Iterator<Item = (&str, String)> {
+    let mut in_entry = false;
+    text.lines().filter_map(move |line| {
+        if line.starts_with('[') {
+            in_entry = line.trim_end() == "[Desktop Entry]";
+            return None;
+        }
+        if !in_entry || line.starts_with('#') {
+            return None;
+        }
+        let (key, value) = line.split_once('=')?;
+        Some((key.trim_end(), unescape(value.trim_start())))
+    })
+}
+
 /// Returns the entry and its `TryExec`.
 fn parse(text: &str, file: &Path, locale: &str) -> Result<(Entry, Option<String>), String> {
     let keys = locale_keys(locale);
-    let mut in_entry = false;
-    let mut seen_entry = false;
+    let seen_entry = text.lines().any(|l| l.trim_end() == "[Desktop Entry]");
     // The rank is the position of the locale key; the unlocalized name ranks behind all.
     let mut name: Option<(usize, String)> = None;
     let [mut exec, mut icon, mut path, mut try_exec, mut kind] = [const { None::<String> }; 5];
     let [mut terminal, mut hidden] = [false; 2];
-    for line in text.lines() {
-        if line.starts_with('[') {
-            in_entry = line.trim_end() == "[Desktop Entry]";
-            seen_entry |= in_entry;
-            continue;
-        }
-        if !in_entry || line.starts_with('#') {
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let (key, value) = (key.trim_end(), unescape(value.trim_start()));
+    for (key, value) in entry_lines(text) {
         match key {
             "Exec" => exec = Some(value),
             "Icon" => icon = Some(value),
@@ -365,6 +392,24 @@ mod tests {
         assert!(parse("Exec=a\n", Path::new("x"), "C").is_err());
         assert!(load(Path::new("/nonexistent.desktop"), "C").is_err());
         assert!(load(Path::new("/dev/zero"), "C").is_err());
+    }
+
+    #[test]
+    fn identity_needs_no_program() {
+        let file = std::env::temp_dir().join(format!("specbar-id-{}", std::process::id()));
+        let write = |text: &str| std::fs::write(&file, text).unwrap();
+        write("[Desktop Entry]\nIcon=i\nStartupWMClass=C\n[Other]\nIcon=no\n");
+        let identity = |icon: &str, class: &str| Identity {
+            icon: Some(icon.to_owned()),
+            wm_class: Some(class.to_owned()),
+        };
+        assert_eq!(super::identity(&file), Some(identity("i", "C")));
+        write("[Desktop Entry]\nIcon=\n");
+        assert_eq!(super::identity(&file), Some(Identity::default()));
+        write("[Desktop Entry]\nIcon=i\nHidden=true\n");
+        assert_eq!(super::identity(&file), None);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(super::identity(&file), None);
     }
 
     #[test]

@@ -1,11 +1,11 @@
 # specbar configuration: these are the built-in defaults, which look like the reference tint2rc.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
-# Format: specs/002-bar-with-clock/contracts/config.md and specs/003-launcher/contracts/config.md.
+# Format: config.md in specs/002-bar-with-clock, 003-launcher and 004-taskbar, under contracts/.
 # Lengths are logical pixels.
 
 [panel]
 width = 42
-items = ["launcher", "taskbar", "clock"] # top to bottom; "taskbar" fills the rest, empty for now
+items = ["launcher", "taskbar", "clock"] # top to bottom; "taskbar" fills the rest
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
@@ -27,6 +27,27 @@ padding = [5, 5] # inside the border
 spacing = 1      # between icons
 icon_asb = [100, 0, 0]
 terminal = ["x-terminal-emulator", "-e"] # before the command of a Terminal=true entry
+
+[taskbar]
+background = "box"
+padding = [0, 0]    # [x, y] inside the border
+spacing = 1         # between tasks
+task_size = 34      # height of a task
+task_min_size = 18  # smaller ones are not squeezed in but paged
+task_padding = 4    # from the left border of a task to its icon
+task_background = "item"
+active_background = "task-active" # the focused window
+minimized_background = "item"
+icon_asb = [90, 0, 0]
+active_icon_asb = [100, 0, 0]
+minimized_icon_asb = [35, 0, 0]
+# "none", "close", "toggle" (show and focus), "iconify" (minimize),
+# "toggle_iconify" (minimize if focused, else show) or "maximize_restore"
+mouse_left = "toggle_iconify"
+mouse_middle = "close"
+mouse_right = "maximize_restore"
+mouse_scroll_up = "toggle"
+mouse_scroll_down = "iconify"
 
 # A background is a fill and a border, "#rrggbb opacity", for three pointer states.
 # `hover` takes what it does not set from the normal state, `pressed` from `hover`.

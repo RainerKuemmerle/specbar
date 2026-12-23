@@ -27,7 +27,7 @@ struct Fonts {
 }
 
 /// The height of a line of one font, in logical pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LineMetrics {
     /// From the top of the line to the baseline.
     pub ascent: i32,

@@ -1,6 +1,6 @@
 //! The configuration file: format, defaults and validation.
 //! See `specs/002-bar-with-clock/contracts/config.md` and
-//! `specs/003-launcher/contracts/config.md`.
+//! `specs/003-launcher/contracts/config.md` and `specs/004-taskbar/contracts/config.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -22,7 +22,7 @@ const MAX_FILE: u64 = 1 << 20;
 #[serde(rename_all = "lowercase")]
 pub enum Item {
     Launcher,
-    /// Fills the space that the other items leave. Empty until there is a taskbar.
+    /// One icon per window. Fills the space that the other items leave.
     Taskbar,
     Clock,
 }
@@ -32,6 +32,45 @@ pub struct Config {
     pub panel: Panel,
     pub clock: Clock,
     pub launcher: Launcher,
+    pub taskbar: Taskbar,
+}
+
+/// What a mouse button or a notch of the wheel does to a task, by tint2's names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    None,
+    Close,
+    /// Show and focus.
+    Toggle,
+    Iconify,
+    /// `iconify` the active window, `toggle` any other.
+    ToggleIconify,
+    MaximizeRestore,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Taskbar {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between tasks.
+    pub spacing: u32,
+    pub task_size: u32,
+    pub task_min_size: u32,
+    /// From the left border of a task to its icon.
+    pub task_padding: u32,
+    pub task_background: Option<Background>,
+    pub active_background: Option<Background>,
+    pub minimized_background: Option<Background>,
+    pub icon_asb: Asb,
+    pub active_icon_asb: Asb,
+    pub minimized_icon_asb: Asb,
+    pub mouse_left: Action,
+    pub mouse_middle: Action,
+    pub mouse_right: Action,
+    pub mouse_scroll_up: Action,
+    pub mouse_scroll_down: Action,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -162,6 +201,7 @@ impl Default for Config {
     fn default() -> Self {
         let mut backgrounds = builtin_backgrounds();
         let box_ = backgrounds.remove("box");
+        let item = backgrounds.remove("item");
         let line = |format: &str, size| Line {
             format: format.to_owned(),
             font: Font {
@@ -190,11 +230,30 @@ impl Default for Config {
                 .to_vec(),
                 icon_size: 24,
                 background: box_,
-                icon_background: backgrounds.remove("item"),
+                icon_background: item,
                 padding: [5, 5],
                 spacing: 1,
                 icon_asb: Asb::IDENTITY,
                 terminal: vec!["x-terminal-emulator".to_owned(), "-e".to_owned()],
+            },
+            taskbar: Taskbar {
+                background: box_,
+                padding: [0, 0],
+                spacing: 1,
+                task_size: 34,
+                task_min_size: 18,
+                task_padding: 4,
+                task_background: item,
+                active_background: backgrounds.remove("task-active"),
+                minimized_background: item,
+                icon_asb: Asb::new(90, 0, 0),
+                active_icon_asb: Asb::IDENTITY,
+                minimized_icon_asb: Asb::new(35, 0, 0),
+                mouse_left: Action::ToggleIconify,
+                mouse_middle: Action::Close,
+                mouse_right: Action::MaximizeRestore,
+                mouse_scroll_up: Action::Toggle,
+                mouse_scroll_down: Action::Iconify,
             },
             clock: Clock {
                 background: box_,
@@ -216,6 +275,7 @@ struct File {
     panel: FilePanel,
     clock: FileClock,
     launcher: FileLauncher,
+    taskbar: FileTaskbar,
     background: BTreeMap<String, FileBackground>,
 }
 
@@ -243,6 +303,28 @@ struct FileLauncher {
     spacing: Option<Bounded<0, 1000>>,
     icon_asb: Option<Asb>,
     terminal: Option<Spanned<Vec<String>>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileTaskbar {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    task_size: Option<Bounded<1, 256>>,
+    task_min_size: Option<Bounded<1, 256>>,
+    task_padding: Option<Bounded<0, 1000>>,
+    task_background: Option<Spanned<String>>,
+    active_background: Option<Spanned<String>>,
+    minimized_background: Option<Spanned<String>>,
+    icon_asb: Option<Asb>,
+    active_icon_asb: Option<Asb>,
+    minimized_icon_asb: Option<Asb>,
+    mouse_left: Option<Action>,
+    mouse_middle: Option<Action>,
+    mouse_right: Option<Action>,
+    mouse_scroll_up: Option<Action>,
+    mouse_scroll_down: Option<Action>,
 }
 
 #[derive(Default, Deserialize)]
@@ -385,6 +467,10 @@ impl Config {
         config.clock.background = backgrounds.get("box").copied();
         config.launcher.background = backgrounds.get("box").copied();
         config.launcher.icon_background = backgrounds.get("item").copied();
+        config.taskbar.background = backgrounds.get("box").copied();
+        config.taskbar.task_background = backgrounds.get("item").copied();
+        config.taskbar.active_background = backgrounds.get("task-active").copied();
+        config.taskbar.minimized_background = backgrounds.get("item").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -428,6 +514,61 @@ impl Config {
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
+        }
+
+        let taskbar = file.taskbar;
+        let target = &mut config.taskbar;
+        for (key, name, background) in [
+            ("background", taskbar.background, &mut target.background),
+            (
+                "task_background",
+                taskbar.task_background,
+                &mut target.task_background,
+            ),
+            (
+                "active_background",
+                taskbar.active_background,
+                &mut target.active_background,
+            ),
+            (
+                "minimized_background",
+                taskbar.minimized_background,
+                &mut target.minimized_background,
+            ),
+        ] {
+            if let Some(name) = name {
+                *background = lookup(&format!("taskbar.{key}"), name)?;
+            }
+        }
+        if let Some(padding) = taskbar.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        for (value, number) in [
+            (taskbar.spacing.map(|v| v.0), &mut target.spacing),
+            (taskbar.task_size.map(|v| v.0), &mut target.task_size),
+            (
+                taskbar.task_min_size.map(|v| v.0),
+                &mut target.task_min_size,
+            ),
+            (taskbar.task_padding.map(|v| v.0), &mut target.task_padding),
+        ] {
+            *number = value.unwrap_or(*number);
+        }
+        for (value, asb) in [
+            (taskbar.icon_asb, &mut target.icon_asb),
+            (taskbar.active_icon_asb, &mut target.active_icon_asb),
+            (taskbar.minimized_icon_asb, &mut target.minimized_icon_asb),
+        ] {
+            *asb = value.unwrap_or(*asb);
+        }
+        for (value, action) in [
+            (taskbar.mouse_left, &mut target.mouse_left),
+            (taskbar.mouse_middle, &mut target.mouse_middle),
+            (taskbar.mouse_right, &mut target.mouse_right),
+            (taskbar.mouse_scroll_up, &mut target.mouse_scroll_up),
+            (taskbar.mouse_scroll_down, &mut target.mouse_scroll_down),
+        ] {
+            *action = value.unwrap_or(*action);
         }
 
         let launcher = file.launcher;
@@ -649,6 +790,17 @@ mod tests {
                 "line 2",
                 "font",
             ),
+            (
+                "[taskbar]\nmouse_left = \"minimize\"\n",
+                "line 2",
+                "mouse_left",
+            ),
+            ("[taskbar]\ntask_size = 0\n", "line 2", "task_size"),
+            (
+                "[taskbar]\nactive_background = \"no\"\n",
+                "line 2",
+                "taskbar.active_background",
+            ),
             ("[background.box]\nfil = \"#000000\"\n", "line 2", "fil"),
             (
                 "[background.box]\nhover = { fill = \"#00\" }\n",
@@ -660,6 +812,20 @@ mod tests {
             assert!(error.contains(line), "{text:?}: {error}");
             assert!(error.contains(key), "{text:?}: {error}");
         }
+    }
+
+    #[test]
+    fn the_taskbar_is_configurable() {
+        let config = Config::parse(
+            "[taskbar]\ntask_size = 20\nmouse_scroll_up = \"none\"\nactive_background = \"none\"\n\
+             minimized_icon_asb = [50, 0, 0]\n",
+        )
+        .unwrap();
+        assert_eq!(config.taskbar.task_size, 20);
+        assert_eq!(config.taskbar.mouse_scroll_up, Action::None);
+        assert_eq!(config.taskbar.mouse_scroll_down, Action::Iconify);
+        assert_eq!(config.taskbar.active_background, None);
+        assert_eq!(config.taskbar.minimized_icon_asb, Asb::new(50, 0, 0));
     }
 
     #[test]

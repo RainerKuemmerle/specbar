@@ -15,7 +15,7 @@ use theme::{Dirs, Themes};
 /// The largest size rendered, in device pixels.
 const MAX_PIXELS: u32 = 512;
 /// How many images are kept; the least recently used goes first.
-const MAX_CACHED: usize = 64;
+const MAX_CACHED: usize = 256;
 /// The theme icon shown for what has none.
 const FALLBACK: &str = "application-x-executable";
 
@@ -85,12 +85,24 @@ impl Icons {
         Some(image)
     }
 
-    /// Straight RGBA.
-    fn load(&mut self, name: &str, px: u32) -> Vec<u8> {
-        let themes = self.themes.get_or_insert_with(|| {
+    /// Whether there is a file for the theme icon `name`.
+    pub fn has(&mut self, name: &str) -> bool {
+        !name.contains('/') && self.themes().find(name, 32).is_some()
+    }
+
+    fn themes(&mut self) -> &Themes {
+        self.themes.get_or_insert_with(|| {
             let dirs = self.dirs.take().unwrap_or_else(Dirs::from_env);
             Themes::load(dirs, &self.theme)
-        });
+        })
+    }
+
+    /// Straight RGBA.
+    fn load(&mut self, name: &str, px: u32) -> Vec<u8> {
+        self.themes();
+        let Some(themes) = &self.themes else {
+            return placeholder(px);
+        };
         let load = |name: &str| {
             let file = themes
                 .find(name, px)
@@ -207,7 +219,8 @@ mod tests {
         }
         // used again, so the second is the oldest
         assert!(Rc::ptr_eq(&first, &icons.get("", 1, NONE).unwrap()));
-        icons.get("", 100, NONE).unwrap();
+        // one more size than the cache holds
+        icons.get("", MAX_CACHED as u32 + 1, NONE).unwrap();
         assert_eq!(icons.cache.len(), MAX_CACHED);
         assert!(icons.cache.iter().any(|(k, _)| k.px == 1));
         assert!(!icons.cache.iter().any(|(k, _)| k.px == 2));

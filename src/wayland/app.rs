@@ -119,8 +119,10 @@ pub struct App {
     time_zone: TimeZone,
     zone_watch: Option<Watch>,
     alarm: Alarm,
-    /// The alarm is set for the next minute.
+    /// The alarm is set for the next tick.
     armed: bool,
+    /// Seconds between changes of the clock.
+    step: i64,
     text: Text,
     metrics: Option<Vec<LineMetrics>>,
     children: Rc<RefCell<Children>>,
@@ -158,6 +160,7 @@ impl App {
         });
         let time_zone = zone.load();
         Ok(Self {
+            step: clock::step(&config.clock.lines),
             config,
             zone,
             time_zone,
@@ -251,7 +254,7 @@ impl App {
         if shown == self.armed {
             return;
         }
-        let next = shown.then(|| clock::next_minute(Timestamp::now().as_second()));
+        let next = shown.then(|| clock::next_tick(Timestamp::now().as_second(), self.step));
         match self.alarm.set(next) {
             Ok(()) => self.armed = shown,
             Err(e) => eprintln!("specbar: cannot set the clock timer: {e}"),

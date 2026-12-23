@@ -91,7 +91,8 @@ panel items. Mistakes are reported clearly.
   padding and spacing, fonts, and an ordered list of panel items.
 - **FR-006**: The clock MUST show configurable lines, by default `%d %b` at 8 pt over `%H:%M` at
   10 pt in UbuntuMono Nerd Font Mono, centred. Points are converted at 96 dpi.
-- **FR-007**: The clock MUST change at minute boundaries, and MUST be correct after suspend, after
+- **FR-007**: The clock MUST change at minute boundaries (every second if a configured format
+  shows seconds), and MUST be correct after suspend, after
   the clock is set, and after a time zone change.
 - **FR-008**: Panel modules MUST share one mechanism for hover, pressed and click: a click is a
   press and release of the same button on the same item.

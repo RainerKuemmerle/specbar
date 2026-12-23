@@ -63,10 +63,17 @@ pub fn lines(lines: &[Line], now: Timestamp, zone: &TimeZone) -> Vec<String> {
         .collect()
 }
 
-/// The start of the minute after `seconds` since the epoch. Zone offsets are whole minutes, so
-/// this is a minute boundary in every zone.
-pub fn next_minute(seconds: i64) -> i64 {
-    seconds.div_euclid(60) * 60 + 60
+/// How often the text can change, in seconds: every second if a format shows them, else every
+/// minute.
+pub fn step(formats: &[Line]) -> i64 {
+    let at = |second| lines(formats, Timestamp::constant(second, 0), &TimeZone::UTC);
+    if at(0) == at(1) { 60 } else { 1 }
+}
+
+/// The next multiple of `step` after `seconds` since the epoch. Zone offsets are whole minutes,
+/// so minute boundaries are the same in every zone.
+pub fn next_tick(seconds: i64, step: i64) -> i64 {
+    seconds.div_euclid(step) * step + step
 }
 
 #[cfg(test)]
@@ -93,11 +100,22 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn minutes_change_on_the_boundary() {
-        assert_eq!(next_minute(0), 60);
-        assert_eq!(next_minute(59), 60);
-        assert_eq!(next_minute(60), 120);
-        assert_eq!(next_minute(-1), 0);
+    fn ticks_fall_on_the_boundary() {
+        assert_eq!(next_tick(0, 60), 60);
+        assert_eq!(next_tick(59, 60), 60);
+        assert_eq!(next_tick(60, 60), 120);
+        assert_eq!(next_tick(-1, 60), 0);
+        assert_eq!(next_tick(59, 1), 60);
+    }
+
+    #[test]
+    fn only_formats_with_seconds_tick_every_second() {
+        let mut lines = Config::default().clock.lines;
+        assert_eq!(step(&lines), 60);
+        for format in ["%S", "%T", "%s"] {
+            lines[0].format = format.to_owned();
+            assert_eq!(step(&lines), 1, "{format}");
+        }
     }
 
     #[test]

@@ -37,6 +37,10 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - Never start the real launcher applications: configure `launcher.apps` with stub entries.
   `target/debug/examples/activate TITLE [FILE]` is a window that activates itself with its token
   once FILE exists.
+- `target/debug/examples/toplevels APPID:TITLE ...` opens several windows and takes commands
+  on standard input (open, child, title, close...; see its header). `wlrctl toplevel find
+  app_id:X state:minimized` tells their state. `vpointer` also has the other buttons, wheel
+  notches and touchpad swipes; after `wlr-randr` set `SPECBAR_LAYOUT=WxH` to the layout's size.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
 
@@ -55,19 +59,28 @@ grim shot.png; kill $!
 
 Run with `TIMEOUT=90`.
 
+tint2 sees only X11 windows, and segfaults when one appears unless the root window has
+`_NET_NUMBER_OF_DESKTOPS` and `_NET_CURRENT_DESKTOP` and each window `_NET_WM_DESKTOP`: set them
+(`xprop -root -f _NET_NUMBER_OF_DESKTOPS 32c -set _NET_NUMBER_OF_DESKTOPS 1`, and python-xlib for
+the windows). Its panel may then be missing from `grim`; read the window's own pixels with
+python-xlib `get_image`.
+
 ## Layout
 
 - `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in `specs/002-bar-with-clock/contracts/config.md` and `specs/003-launcher/contracts/`
+  format in the `contracts/` of `specs/002-*`, `003-*` and `004-*`
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/layout.rs`: panel items and their click targets (`ItemId`)
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
 - `src/pointer.rs`: hover, press and click
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
+- `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
+  drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
+- `src/apps.rs`: which icon the windows of an application id get, from `.desktop` files
 - `src/desktop.rs`, `src/launcher.rs`: desktop entries, and the commands that start them
 - `src/icons/`: theme lookup, bounded PNG/SVG decoding and the cache. All modules get icons from
   `Icons::get(name_or_path, device_pixels, adjust)`, drawn with `Op::Icon`
@@ -76,13 +89,16 @@ Run with `TIMEOUT=90`.
 - `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers,
   starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
-- `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop
+- `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
+  the taskbar (windows, pointer and wheel played by the fake compositor)
 
 ## Adding a module
 
 Add an `Item` to `config.rs` with its table, give it a length and a draw arm in `layout.rs`
 (registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
 `App::dirty` when its state changes; bars are redrawn only if their scene differs.
+A target is named by `ItemId`: the module, its box (`group`) and a `Part`. Name things that can
+move, such as windows, by identity and never by position.
 
 ## Rules of drawing
 

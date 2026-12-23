@@ -35,7 +35,7 @@ examples/toplevels.rs     rig client with several windows, driven by commands on
 tests/taskbar.rs          the binary against the fake compositor
 ```
 
-Changed: `config.rs` (`[taskbar]`), `layout.rs` (task cells, paging, `ItemId.group`),
+Changed: `Cargo.toml` (`rustix` `net` for the tests), `config.rs` (`[taskbar]`), `layout.rs` (task cells, paging, `ItemId.group`),
 `pointer.rs` (wheel and touchpad to notches), `desktop.rs` (icon and `StartupWMClass` of a file),
 `icons/` (does a name exist), `wayland/app.rs` (wiring, seat version 8, axis events).
 

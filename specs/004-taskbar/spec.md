@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Roadmap milestone M3: a panel item with one icon per window, like tint2's taskbar,
 in one list. It is also the fallback of M4's per-workspace boxes.

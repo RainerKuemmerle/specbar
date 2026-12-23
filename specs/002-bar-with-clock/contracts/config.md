@@ -20,14 +20,15 @@ default file means built-in defaults; a missing explicit file is an error.
 ## File
 
 The keys of the launcher and of icons are in
-[003 config](../../003-launcher/contracts/config.md).
+[003 config](../../003-launcher/contracts/config.md), those of the taskbar in
+[004 config](../../004-taskbar/contracts/config.md).
 
 Every key is optional and keeps its default. Unknown keys are errors. Lengths are logical pixels.
 
 ```toml
 [panel]
 width = 42                      # 1..=1000
-items = ["launcher", "taskbar", "clock"]  # top to bottom; "taskbar" fills the rest (empty until M3)
+items = ["launcher", "taskbar", "clock"]  # top to bottom; "taskbar" fills the rest
 padding = [0, 0]                # [x, y]
 spacing = 2                     # between items
 background = "none"             # a background name, or "none"
@@ -57,10 +58,10 @@ Built-in backgrounds (from the reference tint2rc):
 
 | Name | tint2 id | Used by |
 |---|---|---|
-| `box` | 1 | clock, launcher; taskbar, tray later |
+| `box` | 1 | clock, launcher, taskbar; tray later |
 | `active` | 2 | active workspace, battery (later) |
 | `task-active` | 3 | later |
-| `item` | 5 | launcher icons; tasks (later) |
+| `item` | 5 | launcher icons, tasks |
 | `tooltip` | 6 | later |
 
 tint2's urgent background (4) is not defined, as urgency is a known gap.

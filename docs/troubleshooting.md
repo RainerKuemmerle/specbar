@@ -1,0 +1,103 @@
+# Troubleshooting
+
+specbar prints what goes wrong to standard error, each line starting with `specbar:`. When labwc
+starts it from `autostart`, that output goes where labwc's goes. To read it, stop the running bar
+(`kill` its PID) and start `specbar` from a terminal.
+
+## It does not start
+
+The exit status is 1, or 2 for wrong arguments.
+
+| Message | What to do |
+|---|---|
+| `unexpected argument: X`, `-c needs a path` | The only option is `-c FILE` (or `--config FILE`) |
+| `FILE: TOML parse error at line N, column M` … `unknown field` | A key that does not exist; the message lists those that do. See the [configuration guide](configuration.md) |
+| `FILE: TOML parse error` … with another reason | The line shown has a syntax error, a value of the wrong type or out of range, an invalid colour, font, time format or action |
+| `FILE: line N: KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |
+| `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
+| `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
+| `FILE: No such file or directory` | The file given with `-c` does not exist |
+| `FILE: not a regular file`, `FILE: larger than 1048576 bytes`, `FILE: Permission denied` | The configuration file cannot be read |
+| `cannot connect to the Wayland compositor: …` | Start it inside a Wayland session (`WAYLAND_DISPLAY` set) |
+| `the compositor does not offer NAME` | specbar needs `wl_compositor`, `wl_shm` and `zwlr_layer_shell_v1`. Compositors without layer shell, such as GNOME's, cannot run it |
+| `lost the Wayland connection: …` | The compositor ended, or reported a protocol error. In the second case please report the line |
+| `cannot set up the event loop: …` | A system error; the reason follows |
+
+## No workspace boxes, only one list
+
+The boxes need three things:
+
+1. A labwc with the IPC of the fork named in the [README](../README.md#requirements). Upstream
+   labwc and other compositors do not have it.
+2. `LABWC_IPC_SOCK` in specbar's environment. Check with `echo $LABWC_IPC_SOCK` in a terminal of
+   the session. labwc sets it for what it starts; after installing the fork, log out and in.
+   **Without the variable specbar says nothing** and shows one list.
+3. The `ext-workspace-v1` protocol, which current labwc offers.
+
+| Message | Meaning |
+|---|---|
+| `labwc IPC: REASON; showing one list of windows` | The connection failed or broke. specbar tries again, waiting longer each time, up to 30 seconds, and brings the boxes back when it succeeds |
+| `labwc IPC: it knows none of the windows; showing one list of them` | The IPC answered but its windows are not the ones specbar sees: an older IPC, a socket of another labwc, or specbar running in a sandbox with its own process ids |
+
+Reasons you may see: `Connection refused` or `No such file or directory` (a stale
+`LABWC_IPC_SOCK`), `closed` (labwc ended the connection), `no reply` (no answer within 5 seconds),
+`not a labwc IPC message`, `a message of N bytes`, `malformed message: …` and
+`the subscription was refused` (the other end is not the IPC this version expects).
+
+If you prefer one list, start the bar with `LABWC_IPC_SOCK= specbar`.
+
+## The taskbar is empty
+
+The compositor does not offer `zwlr_foreign_toplevel_manager_v1`. specbar prints nothing then.
+
+## Icons are missing or generic
+
+| Message | What to do |
+|---|---|
+| `icon "NAME": no such icon` | The theme has no icon of this name. Set `panel.icon_theme` to an installed theme, or install the icon |
+| `icon "NAME": FILE: REASON` | The file is broken or not supported (only PNG and SVG; no `.svgz`; SVG text and embedded images are not drawn) |
+| `FILE.desktop: REASON` | A launcher entry was left out. Check the path in `launcher.apps` and the entry |
+
+A launcher that is missing entries usually has a wrong path in `launcher.apps`; the default list
+names other applications. A window with a generic icon has an application id that no
+desktop entry matches; adding `StartupWMClass=ID` to its entry helps. Desktop entries in
+`launcher.apps` are read once, so restart specbar after changing them.
+
+## Fonts look wrong
+
+| Message | What to do |
+|---|---|
+| `no font of family "NAME", using a monospace font` | Install the font, or name an installed one in `clock.lines` or `tooltip.font`. `fc-list : family` lists the families |
+
+The default clock font is *UbuntuMono Nerd Font Mono*, which most systems do not have:
+
+```toml
+[clock]
+lines = [
+    { format = "%d %b", font = "DejaVu Sans Mono 8" },
+    { format = "%H:%M", font = "DejaVu Sans Mono 10" },
+]
+```
+
+## Clicks do nothing
+
+| Message | What to do |
+|---|---|
+| `cannot run "COMMAND": …` | The program of a launcher entry or `clock.command` could not be started |
+
+`clock.command` is run by `sh -c`, so a program that is not installed fails inside the shell,
+without a `specbar:` line. The default command is `gsimplecal`.
+
+## The clock
+
+| Message | Meaning |
+|---|---|
+| `cannot read the time zone, using UTC: …` | Check `TZ` and `/etc/localtime` |
+| `cannot watch the time zone: …` | A later change of the zone needs a restart |
+| `cannot set the clock timer: …`, `the clock timer failed: …` | A system error; the clock may stop. Please report it |
+
+## Drawing
+
+| Message | Meaning |
+|---|---|
+| `cannot create a buffer: …` | No shared memory for a surface; usually the system is out of memory |

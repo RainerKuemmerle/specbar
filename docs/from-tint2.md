@@ -1,0 +1,149 @@
+# Coming from tint2
+
+specbar imitates one tint2 setup: a vertical bar on the left with launcher, one taskbar per
+desktop, and clock. It does **not** read `tint2rc`; you write a
+[specbar configuration](configuration.md). The defaults already correspond to that setup, so
+start from an empty file and change what differs in yours.
+
+## Behaviour that differs
+
+- **One bar on every monitor.** Wayland has no primary monitor, so there is no `panel_monitor`.
+  Every bar shows the windows of all monitors.
+- **Only a left, vertical bar**, over the whole height, on the top layer.
+- **Dialogs** and other child windows get no icon of their own; their parent's icon shows as
+  active. Wayland does not say which dialogs are modal, so this applies to all of them.
+- **Too many windows:** the cells shrink, as in tint2, but their icons shrink with them instead of
+  being cropped. Below `task_min_size` the list is split into pages with a clickable `+N`.
+- **Desktops** need a compositor-specific channel. With the labwc fork's IPC there is one box per
+  workspace; anywhere else there is one list of all windows.
+- **No `wm_menu`:** right and middle clicks on empty bar space do nothing, as a Wayland client
+  cannot pass them to the compositor.
+- **No urgent state:** the window protocol has none, so nothing blinks.
+- **Tooltips** of launcher icons show the application's name only, not `Name (GenericName)`.
+- **Not there yet:** system tray and battery (`S` and `B` in `panel_items`).
+
+## Settings
+
+"Fixed" means specbar always behaves as if the tint2 value given were set, and has no key.
+
+### Panel
+
+| tint2 | specbar |
+|---|---|
+| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `C` `"clock"`. `S`, `B`: not yet. Other items: none |
+| `panel_size` | `panel.width` for the width; the length is always 100% |
+| `panel_margin` | none |
+| `panel_padding` | `panel.padding` (first two values would be `x`, `y`) and `panel.spacing` (third) |
+| `panel_background_id` | `panel.background` |
+| `panel_position` | fixed: `center left vertical` |
+| `panel_layer` | fixed: `top` |
+| `panel_monitor` | different: every monitor |
+| `strut_policy` | fixed: `follow_size` |
+| `panel_dock`, `panel_pivot_struts`, `panel_window_name` | none (X11) |
+| `panel_shrink`, `autohide`, `autohide_show_timeout`, `autohide_hide_timeout`, `autohide_height` | none |
+| `wm_menu` | none |
+| `disable_transparency`, `font_shadow` | none |
+| `mouse_effects` | fixed: on. Use the hover and pressed colours and `*_asb` keys to change them |
+| `mouse_hover_icon_asb` | `panel.hover_icon_asb` |
+| `mouse_pressed_icon_asb` | `panel.pressed_icon_asb` |
+| `scale_relative_to_dpi`, `scale_relative_to_screen_height` | none; the output's scale is followed |
+
+### Backgrounds and gradients
+
+tint2 numbers its backgrounds; specbar names them (`[background.NAME]`).
+
+| tint2 | specbar |
+|---|---|
+| `background_color` | `fill` |
+| `border_color` | `border` |
+| `background_color_hover`, `border_color_hover` | `hover.fill`, `hover.border` |
+| `background_color_pressed`, `border_color_pressed` | `pressed.fill`, `pressed.border` |
+| `border_width` | `border_width` |
+| `rounded` | none: square corners |
+| `border_sides` | fixed: all four (`TBLR`) |
+| `border_content_tint_weight`, `background_content_tint_weight` | none |
+| `gradient`, `gradient_id` and related | none |
+
+The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `active`,
+3 `task-active`, 5 `item`, 6 `tooltip`.
+
+### Taskbar
+
+| tint2 | specbar |
+|---|---|
+| `taskbar_mode` | `multi_desktop` with the labwc IPC, else one list. Not a key |
+| `taskbar_background_id` | `taskbar.background` |
+| `taskbar_active_background_id` | `taskbar.current_background` |
+| `taskbar_padding` | `taskbar.padding` and `taskbar.spacing` |
+| `taskbar_hide_if_empty` | fixed: `0` |
+| `taskbar_hide_inactive_tasks`, `taskbar_hide_different_monitor`, `taskbar_hide_different_desktop` | fixed: `0` |
+| `taskbar_always_show_all_desktop_tasks` | fixed: `1` (windows on all workspaces are in every box) |
+| `taskbar_name` and all `taskbar_name_*` | fixed: `0`, no names |
+| `taskbar_distribute_size` | fixed: the boxes are equally high |
+| `taskbar_sort_order` | fixed: `application` (by application id, then age) |
+| `task_align` | fixed: from the top (`left`) |
+
+### Tasks
+
+| tint2 | specbar |
+|---|---|
+| `task_icon`, `task_text` | fixed: icon only |
+| `task_centered` | none |
+| `task_maximum_size` | `taskbar.task_size` (the height; the width is the box's) |
+| `task_padding` | `taskbar.task_padding` (the first value) |
+| `task_font`, `task_font_color` and the other `task_*_font_color` | none, as there is no text |
+| `task_tooltip` | fixed: on |
+| `task_thumbnail`, `task_thumbnail_size` | none |
+| `task_background_id`, `task_normal_background_id` | `taskbar.task_background` |
+| `task_active_background_id` | `taskbar.active_background` |
+| `task_iconified_background_id` | `taskbar.minimized_background` |
+| `task_urgent_background_id`, `task_urgent_icon_asb`, `urgent_nb_of_blink` | none |
+| `task_icon_asb`, `task_normal_icon_asb` | `taskbar.icon_asb` |
+| `task_active_icon_asb` | `taskbar.active_icon_asb` |
+| `task_iconified_icon_asb` | `taskbar.minimized_icon_asb` |
+| `mouse_left`, `mouse_middle`, `mouse_right`, `mouse_scroll_up`, `mouse_scroll_down` | the keys of the same name in `[taskbar]`, with the actions `none`, `close`, `toggle`, `iconify`, `toggle_iconify`, `maximize_restore`. tint2's other actions: none |
+
+### Launcher
+
+| tint2 | specbar |
+|---|---|
+| `launcher_item_app` | one entry of `launcher.apps` per line |
+| `launcher_apps_dir` | none: list the files |
+| `launcher_padding` | `launcher.padding` and `launcher.spacing` |
+| `launcher_background_id` | `launcher.background` |
+| `launcher_icon_background_id` | `launcher.icon_background` |
+| `launcher_icon_size` | `launcher.icon_size` |
+| `launcher_icon_asb` | `launcher.icon_asb` |
+| `launcher_icon_theme` | `panel.icon_theme` (for the whole bar) |
+| `launcher_icon_theme_override` | none |
+| `startup_notifications` | fixed: the application gets an activation token |
+| `launcher_tooltip` | fixed: on |
+
+### Clock
+
+| tint2 | specbar |
+|---|---|
+| `time1_format`, `time1_font` | first entry of `clock.lines` |
+| `time2_format`, `time2_font` | second entry of `clock.lines` |
+| `time1_timezone`, `time2_timezone`, `clock_tooltip_timezone` | none: the system's zone |
+| `clock_font_color` | `clock.color` |
+| `clock_padding` | `clock.padding` |
+| `clock_background_id` | `clock.background` |
+| `clock_tooltip` | `clock.tooltip` |
+| `clock_lclick_command` | `clock.command` |
+| `clock_rclick_command`, `clock_mclick_command`, `clock_uwheel_command`, `clock_dwheel_command` | none |
+
+### Tooltips
+
+| tint2 | specbar |
+|---|---|
+| `tooltip_show_timeout` | `tooltip.show_delay`, in milliseconds rather than seconds |
+| `tooltip_hide_timeout` | `tooltip.hide_delay`, in milliseconds |
+| `tooltip_padding` | `tooltip.padding` |
+| `tooltip_background_id` | `tooltip.background` |
+| `tooltip_font` | `tooltip.font` |
+| `tooltip_font_color` | `tooltip.color` |
+
+### System tray and battery
+
+Not there yet: all `systray_*`, `battery_*`, `bat1_*`, `bat2_*` and `ac_*` settings.

@@ -1,0 +1,240 @@
+# Configuration
+
+specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is usually
+`~/.config/specbar/config.toml`. Another file can be given with `specbar -c FILE` (or
+`--config FILE`); that one must exist. Without a file all defaults apply.
+
+- The file is read **at start only**. Restart specbar to apply a change.
+- Every key is optional: write only what you change.
+- An unknown key or a bad value is an error. specbar names the line and the key, and does not
+  start. See [troubleshooting](troubleshooting.md).
+- Lengths are logical pixels; the output's scale is applied on top.
+
+The defaults imitate one particular tint2 setup, so a few of them (the launcher's applications,
+the `gsimplecal` command) will not suit you. [examples/config.toml](../examples/config.toml) lists
+all defaults in one file.
+
+## A small example
+
+```toml
+[panel]
+width = 48
+
+[launcher]
+apps = [
+    "/usr/share/applications/firefox.desktop",
+    "~/.local/share/applications/my-editor.desktop",
+]
+
+[clock]
+command = "gsimplecal"
+```
+
+## Values
+
+**Colours** are `"#rrggbb"`, optionally followed by an opacity in percent: `"#181818 85"`.
+Without one the colour is opaque. `"#000000 0"` is fully transparent.
+
+**Fonts** are a family name and a size in points, at 96 dpi: `"Liberation Sans 10"`. The size
+is between 1 and 200. If no installed font has the family name, specbar says so once and uses a
+monospace font.
+
+**Backgrounds** are referred to by name. `"none"` draws nothing. See
+[`[background.NAME]`](#backgroundname).
+
+**Icon adjustments** (`*_asb`) are `[alpha, saturation, brightness]`, as in tint2. Alpha is a
+percentage (0 to 100) of the icon's own opacity. Saturation and brightness (-100 to 100) are
+added: `[100, 0, 0]` changes nothing, `[50, -100, 0]` gives a half transparent grey icon.
+
+**Time formats** are `strftime` formats such as `"%H:%M"` or `"%a %d %b"`.
+
+## `[panel]`
+
+The bar: on the left edge of every monitor, over its full height, with its space reserved.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
+| `items` | list | `["launcher", "taskbar", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"clock"`. The taskbar fills the space the others leave |
+| `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
+| `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
+| `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
+| `icon_theme` | string | `"Adwaita"` | `"Papirus"` | Icon theme for the whole bar. Its parent themes and `hicolor` are searched too |
+| `hover_icon_asb` | adjustment | `[100, 0, 10]` | `[100, 0, 0]` | Added to an icon under the pointer |
+| `pressed_icon_asb` | adjustment | `[100, 0, 25]` | `[100, -50, 0]` | Added to an icon while a button is down on it |
+
+## `[launcher]`
+
+One icon per application. A left click starts it; its tooltip is the application's name.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `apps` | list of files | `["/usr/share/applications/firefox.desktop", "/usr/share/applications/org.gnome.Nautilus.desktop", "~/.local/share/applications/editor.desktop"]` | `["~/.local/share/applications/foot.desktop"]` | Desktop entry files, in this order. A leading `~/` is your home directory. `[]` for no launcher |
+| `icon_size` | integer, 1 to 256 | `24` | `32` | Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns |
+| `background` | background name | `"box"` | `"none"` | Behind the launcher |
+| `icon_background` | background name | `"item"` | `"none"` | Behind each icon, with its hover and pressed colours |
+| `padding` | `[x, y]`, 0 to 1000 | `[5, 5]` | `[2, 4]` | Space inside the background's border |
+| `spacing` | integer, 0 to 1000 | `1` | `4` | Space between icons |
+| `icon_asb` | adjustment | `[100, 0, 0]` | `[100, -100, 0]` | Added to every launcher icon |
+| `terminal` | list of strings | `["x-terminal-emulator", "-e"]` | `["foot"]` | Put before the command of an entry with `Terminal=true` |
+
+An entry is left out, with a message, if its file cannot be read, it is `Hidden`, it is not an
+application, it has no usable `Exec` line, or its `TryExec` program is not installed. `Exec` is
+run directly, not through a shell. D-Bus activation is not used.
+
+## `[taskbar]`
+
+One icon per window, of all monitors. With the labwc IPC there is one box per workspace,
+otherwise one list; see [the README](../README.md#requirements).
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | The list, or the boxes of the other workspaces |
+| `current_background` | background name | `"active"` | `"box"` | The box of the current workspace |
+| `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[1, 1]` | Space inside a box's border |
+| `spacing` | integer, 0 to 1000 | `1` | `3` | Space between tasks |
+| `task_size` | integer, 1 to 256 | `34` | `40` | Height of a task, and the most its icon can take |
+| `task_min_size` | integer, 1 to 256 | `18` | `24` | Tasks shrink down to this; what still does not fit is paged behind `+N` |
+| `task_padding` | integer, 0 to 1000 | `4` | `2` | From the left border of a task to its icon |
+| `task_background` | background name | `"item"` | `"none"` | A window that is neither active nor minimized, and the `+N` cell |
+| `active_background` | background name | `"task-active"` | `"active"` | The focused window |
+| `minimized_background` | background name | `"item"` | `"box"` | A minimized window |
+| `icon_asb` | adjustment | `[90, 0, 0]` | `[100, 0, 0]` | Icon of a window that is neither active nor minimized |
+| `active_icon_asb` | adjustment | `[100, 0, 0]` | `[100, 0, 5]` | Icon of the focused window |
+| `minimized_icon_asb` | adjustment | `[35, 0, 0]` | `[50, -100, 0]` | Icon of a minimized window |
+| `mouse_left` | action | `"toggle_iconify"` | `"toggle"` | Left click on a task |
+| `mouse_middle` | action | `"close"` | `"none"` | Middle click |
+| `mouse_right` | action | `"maximize_restore"` | `"close"` | Right click |
+| `mouse_scroll_up` | action | `"toggle"` | `"none"` | One notch of the wheel up |
+| `mouse_scroll_down` | action | `"iconify"` | `"none"` | One notch of the wheel down |
+
+### Mouse actions
+
+| Action | Effect on the task's window |
+|---|---|
+| `"none"` | Nothing |
+| `"close"` | Close it |
+| `"toggle"` | Show and focus it |
+| `"iconify"` | Minimize it |
+| `"toggle_iconify"` | Minimize it if it is focused, else show and focus it |
+| `"maximize_restore"` | Maximize it, or restore it |
+
+In the box of another workspace, every action except `"close"` and `"none"` switches to that
+workspace first, and `"toggle_iconify"` then only shows the window.
+
+These clicks cannot be changed:
+
+- Left click on the free space of a workspace's box: switch to that workspace.
+- Left click on `+N`: focus the first window of the next page, which turns to it.
+- Left click on a launcher icon: start the application. On the clock: run `clock.command`.
+
+Right and middle clicks elsewhere do nothing.
+
+## `[tooltip]`
+
+Shown beside the bar for tasks (the window's title), launcher icons (the application's name),
+the clock (see `clock.tooltip`) and `+N` (the titles of the windows not shown). Needs
+`xdg_wm_base` from the compositor.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"tooltip"` | `"box"` | Behind the text |
+| `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the border |
+| `font` | font | `"Liberation Sans 10"` | `"Noto Sans 11"` | Font of the text |
+| `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Colour of the text |
+| `show_delay` | milliseconds, 0 to 60000 | `0` | `400` | Before the first tooltip appears |
+| `hide_delay` | milliseconds, 0 to 60000 | `0` | `200` | Before it goes once the pointer has left |
+
+## `[clock]`
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the clock |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `spacing` | integer, 0 to 1000 | `0` | `2` | Space between lines |
+| `color` | colour | `"#e7e7e7 80"` | `"#ffcc00"` | Colour of the text, and of `+N` |
+| `command` | string | `"gsimplecal"` | `"gsimplecal"` | Run by `sh -c` on a left click; `""` for none |
+| `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
+| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" }, { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
+
+The zone is that of `TZ` or else of `/etc/localtime`, and changes to the latter are followed.
+The clock wakes once a minute, or once a second while a format with seconds is shown.
+
+## `[[clock.lines]]`
+
+The same lines can be written one table each. Both keys are required.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `format` | time format | required | `"%H:%M"` | The text of the line |
+| `font` | font | required | `"Ubuntu Mono 10"` | Its font |
+
+```toml
+[[clock.lines]]
+format = "%a %d"
+font = "Liberation Sans 8"
+
+[[clock.lines]]
+format = "%H:%M"
+font = "Liberation Sans 10"
+```
+
+## `[background.NAME]`
+
+A background is a fill and a border, in three pointer states: normal, **hover** (the pointer is
+over the item) and **pressed** (a button is down on it). `hover` takes what it does not set from
+the normal state, and `pressed` takes it from `hover`. Only things that can be clicked change:
+launcher icons, tasks, `+N`, workspace boxes and the clock.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `fill` | colour | `"#000000 0"` | `"#202830 90"` | Fill |
+| `border` | colour | `"#000000 0"` | `"#808080"` | Border |
+| `border_width` | integer, 0 to 100 | `1` | `0` | Width of the border in every state |
+| `hover.fill` | colour | inherited | `"#cfcfcf 30"` | Fill under the pointer |
+| `hover.border` | colour | inherited | `"#e7e7e7 30"` | Border under the pointer |
+| `pressed.fill` | colour | inherited | `"#cfcfcf 70"` | Fill while pressed |
+| `pressed.border` | colour | inherited | `"#e7e7e7 70"` | Border while pressed |
+
+`hover` and `pressed` can also be written inline: `hover = { fill = "#ffffff 20" }`.
+
+You can name backgrounds of your own and use the names in the keys above. A table with the name
+of a built-in background **replaces it entirely**: keys you leave out are transparent, not the
+built-in colours. These are the built-in ones:
+
+<!-- defaults -->
+```toml
+[background.box] # launcher, clock, tasklist, the boxes of other workspaces
+fill = "#181818 85"
+border = "#303030 85"
+pressed = { fill = "#303030 85", border = "#606060 85" }
+
+[background.active] # the box of the current workspace
+fill = "#404040 85"
+border = "#808080 85"
+
+[background.task-active] # the focused window
+fill = "#cfcfcf 50"
+border = "#e7e7e7 50"
+
+[background.item] # launcher icons and other tasks: visible only under the pointer
+fill = "#cfcfcf 0"
+border = "#e7e7e7 0"
+hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+
+[background.tooltip]
+fill = "#181818 85"
+border = "#303030 85"
+```
+
+## Icons
+
+Icons are looked up by the Icon Theme specification in `panel.icon_theme`, its parents,
+`hicolor` and the pixmap directories, under `~/.icons`, `$XDG_DATA_HOME`, `$XDG_DATA_DIRS` and
+`~/.nix-profile/share`. Only PNG and SVG are read. A desktop entry may also name a file by its
+absolute path.
+
+A window gets the icon of the desktop entry that matches its application id (by file name,
+`StartupWMClass`, the last part of a reverse-DNS name, or the program started). Failing that, a
+theme icon named like the id, and failing that a generic one.

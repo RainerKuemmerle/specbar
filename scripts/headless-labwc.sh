@@ -1,0 +1,52 @@
+#!/bin/sh
+# Run a script inside a throwaway headless labwc with its own runtime directory
+# and session bus, isolated from the live desktop session.
+#
+# Usage: scripts/headless-labwc.sh SCRIPT [ARG...]
+#
+#   OUTPUTS=N       number of outputs, HEADLESS-1..N (default 1)
+#   LABWC_CONFIG=D  labwc config directory (default: empty)
+#   TIMEOUT=S       kill everything after S seconds (default 60)
+#   LABWC_BIN=PATH  labwc binary (default: labwc)
+#
+# Every output is enabled at 1280x800, scale 1. Inside SCRIPT, use wlr-randr to
+# change modes and scales, `wlrctl pointer` for input and grim for screenshots.
+# The compositor stops when SCRIPT returns, and its status is passed on.
+set -eu
+[ $# -ge 1 ] || { sed -n '2,15p' "$0"; exit 2; }
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/specbar-headless.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir -m 700 "$work/run"
+mkdir "$work/config"
+
+cat > "$work/session.sh" <<'EOF'
+#!/bin/sh
+i=1
+while [ "$i" -le "$HEADLESS_OUTPUTS" ]; do
+    wlr-randr --output "HEADLESS-$i" --on --custom-mode 1280x800
+    i=$((i + 1))
+done
+"$@"
+echo $? > "$HEADLESS_WORK/status"
+EOF
+chmod +x "$work/session.sh"
+
+# labwc takes the session command as one string, so quote each argument.
+command="'$work/session.sh'"
+for arg in "$@"; do
+    command="$command '$(printf %s "$arg" | sed "s/'/'\\\\''/g")'"
+done
+
+unset WAYLAND_DISPLAY DISPLAY LABWC_PID LABWC_IPC_SOCK
+export XDG_RUNTIME_DIR="$work/run" HEADLESS_WORK="$work"
+export HEADLESS_OUTPUTS="${OUTPUTS:-1}" WLR_HEADLESS_OUTPUTS="${OUTPUTS:-1}"
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+
+timeout "${TIMEOUT:-60}" dbus-run-session -- \
+    "${LABWC_BIN:-labwc}" -C "${LABWC_CONFIG:-$work/config}" -S "$command" || true
+if [ -f "$work/status" ]; then
+    exit "$(cat "$work/status")"
+fi
+echo "headless-labwc: the session ended before the script finished" >&2
+exit 124

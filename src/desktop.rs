@@ -85,20 +85,49 @@ pub struct Identity {
     pub icon: Option<String>,
     /// `StartupWMClass`: the application id of its windows, if not the file's name.
     pub wm_class: Option<String>,
+    /// The file name of the program the entry starts, unless that says nothing about whose
+    /// windows these are: an interpreter, a wrapper, or a program in a terminal.
+    pub program: Option<String>,
+    /// `NoDisplay`: a helper, such as a handler of links, rather than the application.
+    pub hidden_from_menus: bool,
+}
+
+/// These run other programs, so their name is that of no application.
+const WRAPPERS: [&str; 9] = [
+    "bash", "env", "flatpak", "java", "perl", "python", "python3", "sh", "snap",
+];
+
+/// The program of an `Exec` value: its first word after `env` and variables.
+fn program(exec: &str, file: &Path) -> Option<String> {
+    let words = arguments(exec, "", None, file).ok()?;
+    let word = words
+        .iter()
+        .map(|w| w.rsplit('/').next().unwrap_or_default())
+        .zip(&words)
+        .find(|(name, word)| *name != "env" && !word.contains('=') && !word.starts_with('-'))?
+        .0;
+    Some(word.to_owned()).filter(|w| !w.is_empty() && !WRAPPERS.contains(&w.as_str()))
 }
 
 /// `None` for what cannot be read or is `Hidden`. No program is needed, unlike for [`load`].
 pub fn identity(file: &Path) -> Option<Identity> {
     let data = crate::file::read(file, MAX_FILE).ok()?;
     let mut identity = Identity::default();
+    let (mut exec, mut terminal) = (None, false);
     for (key, value) in entry_lines(&String::from_utf8_lossy(&data)) {
         let value = Some(value).filter(|v| !v.is_empty());
         match key {
             "Icon" => identity.icon = value,
             "StartupWMClass" => identity.wm_class = value,
+            "Exec" => exec = value,
+            "Terminal" => terminal = value.as_deref() == Some("true"),
+            "NoDisplay" => identity.hidden_from_menus = value.as_deref() == Some("true"),
             "Hidden" if value.as_deref() == Some("true") => return None,
             _ => {}
         }
+    }
+    if !terminal {
+        identity.program = exec.and_then(|exec| program(&exec, file));
     }
     Some(identity)
 }
@@ -402,6 +431,7 @@ mod tests {
         let identity = |icon: &str, class: &str| Identity {
             icon: Some(icon.to_owned()),
             wm_class: Some(class.to_owned()),
+            ..Identity::default()
         };
         assert_eq!(super::identity(&file), Some(identity("i", "C")));
         write("[Desktop Entry]\nIcon=\n");

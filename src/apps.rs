@@ -24,6 +24,8 @@ struct App {
     name: String,
     icon: Rc<str>,
     wm_class: Option<String>,
+    program: Option<String>,
+    hidden_from_menus: bool,
 }
 
 struct Index {
@@ -99,12 +101,16 @@ impl Index {
             if let Some(Identity {
                 icon: Some(icon),
                 wm_class,
+                program,
+                hidden_from_menus,
             }) = desktop::identity(&path)
             {
                 self.apps.push(App {
                     name,
                     icon: icon.into(),
                     wm_class: wm_class.map(|c| c.to_lowercase()),
+                    program: program.map(|p| p.to_lowercase()),
+                    hidden_from_menus,
                 });
             }
         }
@@ -122,6 +128,9 @@ impl Index {
             .or_else(|| by(&|a| a.wm_class.as_deref() == Some(id)))
             .or_else(|| by(&|a| last_segment(&a.name) == Some(id)))
             .or_else(|| last_segment(id).and_then(|last| by(&|a| a.name == last)))
+            // Last, the program that is started: VS Code's windows say `code`.
+            .or_else(|| by(&|a| !a.hidden_from_menus && a.program.as_deref() == Some(id)))
+            .or_else(|| by(&|a| a.program.as_deref() == Some(id)))
     }
 
     fn changed(&self) -> bool {
@@ -227,6 +236,63 @@ mod tests {
             ("example.plain", ""),
             ("", ""),
             ("../../etc", ""),
+        ] {
+            assert_eq!(icon(&mut apps, id), expected, "{id}");
+        }
+    }
+
+    #[test]
+    fn matched_by_the_program_after_all_else() {
+        let temp = Temp::new("apps-exec");
+        // as VS Code installs itself
+        entry(
+            &temp,
+            "a/com.microsoft.VSCode.url-handler.desktop",
+            "Icon=handler\nNoDisplay=true\nExec=/usr/share/code/code --open-url %U\n",
+        );
+        entry(
+            &temp,
+            "a/com.microsoft.VSCode.desktop",
+            "Icon=vscode\nStartupWMClass=Code-oss\nExec=/usr/share/code/code %F\n",
+        );
+        entry(
+            &temp,
+            "a/wrapped.desktop",
+            "Icon=w\nExec=env A=1 \"/opt/x y/Tool\" %f\n",
+        );
+        entry(
+            &temp,
+            "a/script.desktop",
+            "Icon=s\nExec=python3 /usr/share/x.py\n",
+        );
+        entry(&temp, "a/shell.desktop", "Icon=sh\nExec=sh -c \"thing\"\n");
+        entry(
+            &temp,
+            "a/top.desktop",
+            "Icon=top\nTerminal=true\nExec=htop\n",
+        );
+        entry(
+            &temp,
+            "a/helper.desktop",
+            "Icon=helper\nNoDisplay=true\nExec=only\n",
+        );
+        entry(&temp, "a/bad.desktop", "Icon=bad\nExec=\"open\n");
+        entry(&temp, "a/zed.desktop", "Icon=own-name\nExec=other\n");
+        entry(&temp, "a/first.desktop", "Icon=first\nExec=zed\n");
+        let mut apps = Apps::with_dirs(vec![temp.0.join("a")]);
+        for (id, expected) in [
+            ("code", "vscode"),
+            ("Code", "vscode"),
+            ("code-oss", "vscode"),
+            ("tool", "w"),
+            ("only", "helper"),
+            // the file's name before the program
+            ("zed", "own-name"),
+            ("python3", ""),
+            ("sh", ""),
+            ("env", ""),
+            ("htop", ""),
+            ("open", ""),
         ] {
             assert_eq!(icon(&mut apps, id), expected, "{id}");
         }

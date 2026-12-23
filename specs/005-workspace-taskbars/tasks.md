@@ -38,7 +38,7 @@
 
 ## Phase 5: US4 More applications (P3)
 
-- [ ] T012 [P] [US4] `src/desktop.rs`, `src/apps.rs`: match by `Exec` program (research R8); tests
+- [X] T012 [P] [US4] `src/desktop.rs`, `src/apps.rs`: match by `Exec` program (research R8); tests
 
 ## Phase 6: Verification and docs
 

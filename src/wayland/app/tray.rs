@@ -12,14 +12,18 @@ use crate::config::{Config, Item};
 use crate::icons::Icons;
 use crate::layout::TrayIcon;
 use crate::scene::Picture;
+use crate::tray::menu::Entry;
 use crate::tray::{self, Command, Notice, Timing, Tray, themed};
 use crate::wayland::activation::Click;
 
 pub(super) struct TrayState {
-    tray: Tray,
     /// Nothing more to start: it runs, or is not wanted.
     started: bool,
     icons: Vec<TrayIcon>,
+    /// Menus that arrived, and items whose open menu changed, for the menu to take.
+    pub(super) menus: Vec<(u64, i32, Option<Rc<Entry>>)>,
+    pub(super) changed_menus: Vec<u64>,
+    pub(super) tray: Tray,
 }
 
 impl TrayState {
@@ -28,6 +32,8 @@ impl TrayState {
             tray: Tray::off(),
             started: !config.panel.items.contains(&Item::Tray),
             icons: Vec::new(),
+            menus: Vec::new(),
+            changed_menus: Vec::new(),
         }
     }
 
@@ -93,11 +99,28 @@ impl App {
             self.tray.start(&self.runtime);
         }
         for action in self.activation.take_ready() {
+            let clicked = matches!(action, Command::MenuEvent { .. });
             self.tray.tray.send(action);
+            if clicked {
+                // The menu's end, held back so that it follows the click.
+                for command in std::mem::take(&mut self.menus.after_click) {
+                    self.tray.tray.send(command);
+                }
+            }
         }
         for notice in self.tray.tray.take_notices() {
-            let Notice::WantsMenu { key, x, y } = notice;
-            self.tray.tray.send(Command::ContextMenu { key, x, y });
+            match notice {
+                Notice::WantsMenu { key, x, y } => {
+                    let item = self.tray.tray.item(key);
+                    if item.is_some_and(|i| !i.props.menu.is_empty()) {
+                        self.want_menu(key);
+                    } else {
+                        self.tray.tray.send(Command::ContextMenu { key, x, y });
+                    }
+                }
+                Notice::Menu { key, id, entry } => self.tray.menus.push((key, id, entry)),
+                Notice::MenuChanged { key } => self.tray.changed_menus.push(key),
+            }
         }
         if !self.tray.tray.take_changed() {
             return;
@@ -134,15 +157,20 @@ impl App {
         };
         // On the output, where the bar is at the left edge: nothing better is known.
         let (x, y) = (self.pointer_at.0 as i32, self.pointer_at.1 as i32);
-        let menu = Command::ContextMenu { key, x, y };
+        let has_menu = !item.props.menu.is_empty();
+        let item_is_menu = item.props.item_is_menu;
+        self.menus.clicked(key, (serial, seat), self.pointer_bar);
         let action = match button {
-            BTN_LEFT if !item.props.item_is_menu => Command::Activate {
+            BTN_LEFT if !item_is_menu => Command::Activate {
                 key,
                 x,
                 y,
                 token: None,
             },
-            BTN_LEFT | BTN_RIGHT => return self.tray.tray.send(menu),
+            BTN_LEFT | BTN_RIGHT if has_menu => return self.want_menu(key),
+            BTN_LEFT | BTN_RIGHT => {
+                return self.tray.tray.send(Command::ContextMenu { key, x, y });
+            }
             BTN_MIDDLE => Command::Secondary {
                 key,
                 x,

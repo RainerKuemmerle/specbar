@@ -1,7 +1,7 @@
-//! An `xdg_popup` of a bar's layer surface, beside one of its items: tooltips now, menus later.
-//! It takes no input; a menu would have to set a region and grab.
+//! An `xdg_popup` beside an item of a bar, or beside a row of another popup: tooltips, which take
+//! no input, and menus, the first of which grabs.
 
-use wayland_client::protocol::{wl_compositor, wl_shm};
+use wayland_client::protocol::{wl_compositor, wl_seat, wl_shm, wl_surface};
 use wayland_client::{Proxy, QueueHandle};
 use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols::xdg::shell::client::{
@@ -23,6 +23,23 @@ use crate::text::Text;
 pub struct Place {
     pub anchor: Rect,
     pub size: (i32, i32),
+    pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Centred on the anchor; the pointer goes through.
+    Tooltip,
+    /// Its top at the anchor's.
+    Menu,
+    /// As a menu, and to the other side of its parent if there is no room.
+    Submenu,
+}
+
+/// What a popup hangs on.
+pub enum Parent<'a> {
+    Bar(&'a ZwlrLayerSurfaceV1),
+    Popup(&'a Popup),
 }
 
 /// The anchor for a popup of `item` on a bar of the given size: the item across the whole bar.
@@ -49,10 +66,17 @@ fn positioner(wm_base: &XdgWmBase, place: Place, queue: &QueueHandle<App>) -> Xd
     } = place.anchor;
     positioner.set_size(place.size.0, place.size.1);
     positioner.set_anchor_rect(x, y, width, height);
-    positioner.set_anchor(Anchor::Right);
-    positioner.set_gravity(Gravity::Right);
-    positioner
-        .set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+    let (anchor, gravity) = match place.kind {
+        Kind::Tooltip => (Anchor::Right, Gravity::Right),
+        Kind::Menu | Kind::Submenu => (Anchor::TopRight, Gravity::BottomRight),
+    };
+    positioner.set_anchor(anchor);
+    positioner.set_gravity(gravity);
+    let mut adjustment = ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY;
+    if place.kind == Kind::Submenu {
+        adjustment |= ConstraintAdjustment::FlipX;
+    }
+    positioner.set_constraint_adjustment(adjustment);
     positioner
 }
 
@@ -81,24 +105,37 @@ impl Popup {
     pub fn new(
         id: u32,
         place: Place,
-        parent: &ZwlrLayerSurfaceV1,
+        parent: &Parent<'_>,
+        grab: Option<(&wl_seat::WlSeat, u32)>,
         globals: &Globals<'_>,
         queue: &QueueHandle<App>,
     ) -> Self {
         // Not a bar's surface, so no bar's id.
         let surface = globals.compositor.create_surface(queue, 0);
-        // An empty region: the pointer goes through.
-        let region = globals.compositor.create_region(queue, ());
-        surface.set_input_region(Some(&region));
-        region.destroy();
+        if place.kind == Kind::Tooltip {
+            // An empty region: the pointer goes through.
+            let region = globals.compositor.create_region(queue, ());
+            surface.set_input_region(Some(&region));
+            region.destroy();
+        }
         let viewport = globals
             .viewporter
             .map(|viewporter| viewporter.get_viewport(&surface, queue, ()));
         let xdg = globals.wm_base.get_xdg_surface(&surface, queue, id);
         let positioner = positioner(globals.wm_base, place, queue);
-        let popup = xdg.get_popup(None, &positioner, queue, id);
+        let above = match parent {
+            Parent::Popup(popup) => Some(&popup.xdg),
+            Parent::Bar(_) => None,
+        };
+        let popup = xdg.get_popup(above, &positioner, queue, id);
         positioner.destroy();
-        parent.get_popup(&popup);
+        if let Parent::Bar(layer) = parent {
+            layer.get_popup(&popup);
+        }
+        // Before the first commit, as the protocol asks.
+        if let Some((seat, serial)) = grab {
+            popup.grab(seat, serial);
+        }
         // Without a buffer, to be configured.
         surface.commit();
         Self {
@@ -111,6 +148,10 @@ impl Popup {
             awaiting: None,
             token: 0,
         }
+    }
+
+    pub fn surface(&self) -> &wl_surface::WlSurface {
+        self.canvas.surface()
     }
 
     /// Moves or resizes it, keeping what it shows until then. `false` if the compositor cannot,

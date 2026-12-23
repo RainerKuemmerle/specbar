@@ -3,6 +3,7 @@
 //! Nothing here knows about Wayland or drawing. See `specs/008-tray-icons/`.
 
 mod host;
+pub mod menu;
 mod props;
 pub mod themed;
 mod watcher;
@@ -234,6 +235,25 @@ pub enum Command {
         x: i32,
         y: i32,
     },
+    /// Reads the menu below the entry `id`, 0 for all of it. Answered by [`Notice::Menu`].
+    OpenMenu {
+        key: u64,
+        id: i32,
+        /// It said that it changed: read it again, a little later, without preparing it.
+        changed: bool,
+    },
+    /// Tells the application what happened to an entry of its menu.
+    MenuEvent {
+        key: u64,
+        id: i32,
+        event: MenuEvent,
+        token: Option<String>,
+    },
+    /// Whether changes of the item's menu are to be told, as [`Notice::MenuChanged`].
+    WatchMenu {
+        key: u64,
+        on: bool,
+    },
     /// One notch of the wheel: 1 is down, -1 up.
     Scroll {
         key: u64,
@@ -241,11 +261,26 @@ pub enum Command {
     },
 }
 
-/// What the tray asks of the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuEvent {
+    Opened,
+    Closed,
+    Clicked,
+}
+
+/// What the tray asks or tells the bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
     /// The item cannot be activated: show its menu.
     WantsMenu { key: u64, x: i32, y: i32 },
+    /// The menu below `id`, or none if the item gave none in time.
+    Menu {
+        key: u64,
+        id: i32,
+        entry: Option<Rc<menu::Entry>>,
+    },
+    /// The watched menu is not what it was.
+    MenuChanged { key: u64 },
 }
 
 /// Between the bar and the future that serves the bus.

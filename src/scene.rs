@@ -53,6 +53,8 @@ pub enum Picture {
         revision: u64,
     },
     Pixels(Rc<Image>),
+    /// A PNG file in memory.
+    Png(Rc<Vec<u8>>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -150,14 +150,31 @@ bus there is no tray at all.
 What the mouse does:
 
 - **Left click:** asks the application to activate, usually to show its window. An item that is
-  only a menu, or cannot be activated, is asked for its menu instead.
+  only a menu, or cannot be activated, shows its menu instead.
 - **Middle click:** the application's secondary action, if it has one.
-- **Right click:** asks the application to show its menu. specbar does not draw application menus
-  yet, so many items show nothing.
+- **Right click:** the application's menu, drawn by specbar (see [`[menu]`](#menu)). An item
+  without one is asked to show its own.
 - **Wheel:** passed to the application, one step per notch, down is positive.
 
 The icon comes from the item: a name in its own icon directory or in `panel.icon_theme`, or else
 the pixels it sends. An item that asks for attention shows its attention icon.
+
+## `[menu]`
+
+The menus of tray icons, with their submenus, separators, check and radio marks and icons. A
+submenu opens when the pointer rests on its entry, or on a click. A click elsewhere closes the
+menu; a press on the bar only closes it. A menu higher than the screen scrolls with the wheel or
+its arrows. The keyboard does not operate menus, not even <kbd>Esc</kbd>.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"tooltip"` | `"box"` | Behind each menu |
+| `item_background` | background name | `"item"` | `"none"` | Behind the entry under the pointer, in its hover colours |
+| `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the background's border |
+| `font` | [font](#values) | `"Liberation Sans 10"` | `"Noto Sans 11"` | Font of the entries |
+| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Text and marks |
+| `disabled_color` | [colour](#values) | `"#e7e7e7 35"` | `"#888888"` | Disabled entries, and separators |
+| `submenu_delay` | milliseconds, 0 to 5000 | `200` | `400` | How long the pointer rests before a submenu opens |
 
 ## `[tooltip]`
 

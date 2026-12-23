@@ -14,8 +14,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use item::{App, Spec, WATCHER, WATCHER_PATH, square};
-use specbar::tray::{self, Notice, Status, Timing, Tray};
+use item::{App, MENU_PATH, PATH, Spec, WATCHER, WATCHER_PATH, square};
+use specbar::tray::{self, MenuEvent, Notice, Status, Timing, Tray};
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, connection, interface};
 use zruntime::SharedRuntime;
@@ -99,6 +99,7 @@ fn timing() -> Timing {
         first: Duration::from_millis(50),
         longest: Duration::from_millis(200),
         settled: Duration::from_secs(10),
+        menu: Duration::from_millis(400),
         reread: Duration::from_millis(10),
     }
 }
@@ -635,5 +636,147 @@ fn without_a_bus_there_is_no_tray() {
             tray.borrow_mut()
                 .send(tray::Command::Scroll { key: 1, delta: 1 });
         }
+    });
+}
+
+/// The next menu notice, or a failure.
+async fn menu_notice(tray: &RefCell<Tray>) -> Notice {
+    let mut found = None;
+    wait("a menu notice", || {
+        found = tray
+            .borrow_mut()
+            .take_notices()
+            .into_iter()
+            .find(|n| !matches!(n, Notice::WantsMenu { .. }));
+        found.is_some()
+    })
+    .await;
+    found.unwrap()
+}
+
+fn open(key: u64, id: i32) -> tray::Command {
+    tray::Command::OpenMenu {
+        key,
+        id,
+        changed: false,
+    }
+}
+
+#[test]
+fn menus_are_read_told_and_watched() {
+    let Some(bus) = Bus::new() else { return };
+    zruntime::block_on(async {
+        let tray = tray(&bus);
+        drive(&[&tray], async {
+            ready(&tray).await;
+            let with_menu = |title: &str, kind: &str| Spec {
+                menu: MENU_PATH.into(),
+                menu_kind: kind.into(),
+                ..spec(title)
+            };
+            let app = App::new(&bus.address(), PATH, with_menu("a", "plain"))
+                .await
+                .unwrap();
+            app.register(&app.unique()).await.unwrap();
+            titled(&tray, &["a"]).await;
+            let key = tray.borrow().items()[0].key;
+
+            tray.borrow_mut().send(open(key, 0));
+            let Notice::Menu {
+                entry: Some(root), ..
+            } = menu_notice(&tray).await
+            else {
+                panic!("no menu");
+            };
+            let labels: Vec<&str> = root.children.iter().map(|e| e.label.as_str()).collect();
+            assert_eq!(labels[..2], ["Open", "Changes: 0"]);
+            assert!(!labels.contains(&"Hidden"));
+            assert_eq!(root.find(13).unwrap().label, "The last");
+            // A submenu on its own.
+            tray.borrow_mut().send(open(key, 12));
+            let Notice::Menu {
+                id: 12,
+                entry: Some(sub),
+                ..
+            } = menu_notice(&tray).await
+            else {
+                panic!("no submenu");
+            };
+            assert_eq!(sub.children.len(), 1);
+
+            // Changes are told only while the menu is watched.
+            app.menu_changed().await.unwrap();
+            sleep(100).await;
+            assert!(tray.borrow_mut().take_notices().is_empty());
+            tray.borrow_mut()
+                .send(tray::Command::WatchMenu { key, on: true });
+            sleep(100).await;
+            app.menu_changed().await.unwrap();
+            assert_eq!(menu_notice(&tray).await, Notice::MenuChanged { key });
+            tray.borrow_mut()
+                .send(tray::Command::WatchMenu { key, on: false });
+            sleep(100).await;
+            app.menu_changed().await.unwrap();
+            sleep(100).await;
+            assert!(tray.borrow_mut().take_notices().is_empty());
+
+            for (id, event) in [
+                (0, MenuEvent::Opened),
+                (1, MenuEvent::Clicked),
+                (0, MenuEvent::Closed),
+            ] {
+                let token = (event == MenuEvent::Clicked).then(|| "t".to_owned());
+                tray.borrow_mut().send(tray::Command::MenuEvent {
+                    key,
+                    id,
+                    event,
+                    token,
+                });
+            }
+            wait("the events", || {
+                app.calls().iter().any(|c| c == "Event 0 closed")
+            })
+            .await;
+            let told: Vec<String> = app
+                .calls()
+                .into_iter()
+                .filter(|c| !c.starts_with("AboutToShow"))
+                .collect();
+            assert_eq!(
+                told,
+                [
+                    "Event 0 opened",
+                    "Token t",
+                    "Event 1 clicked",
+                    "Event 0 closed"
+                ]
+            );
+            assert!(app.calls().contains(&"AboutToShow 12".to_owned()));
+
+            // A huge menu is cut; a silent one and a vanished one give nothing.
+            app.change(|s| s.menu_kind = "huge".into());
+            tray.borrow_mut().send(open(key, 0));
+            let Notice::Menu {
+                entry: Some(root), ..
+            } = menu_notice(&tray).await
+            else {
+                panic!("no huge menu");
+            };
+            assert_eq!(root.children.len(), 512);
+            for kind in ["deep", "cycle"] {
+                app.change(|s| s.menu_kind = kind.into());
+                tray.borrow_mut().send(open(key, 0));
+                let notice = menu_notice(&tray).await;
+                assert!(matches!(notice, Notice::Menu { entry: Some(_), .. }));
+            }
+            app.change(|s| s.menu_kind = "hang".into());
+            tray.borrow_mut().send(open(key, 0));
+            let notice = menu_notice(&tray).await;
+            assert!(matches!(notice, Notice::Menu { entry: None, .. }));
+            tray.borrow_mut().send(open(key + 1000, 0));
+            let notice = menu_notice(&tray).await;
+            assert!(matches!(notice, Notice::Menu { entry: None, .. }));
+        })
+        .await;
     });
 }

@@ -133,7 +133,12 @@ impl Bar {
         queue: &QueueHandle<App>,
     ) {
         self.popup = None;
-        self.popup = Some(Popup::new(id, place, &self.layer, globals, queue));
+        let parent = popup::Parent::Bar(&self.layer);
+        self.popup = Some(Popup::new(id, place, &parent, None, globals, queue));
+    }
+
+    pub fn layer(&self) -> &ZwlrLayerSurfaceV1 {
+        &self.layer
     }
 }
 

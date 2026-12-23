@@ -2,10 +2,11 @@
 //! arrive are printed. Only for a private session bus.
 //!
 //! `tray_item TITLE [color=RRGGBB] [icon=NAME] [theme_path=DIR] [attention=NAME] [overlay=NAME]
-//! [status=Passive|NeedsAttention] [tooltip=TEXT] [path] [item_is_menu] [no_activate] [hang]`
+//! [status=Passive|NeedsAttention] [tooltip=TEXT] [menu[=demo|huge|deep|cycle|hang]] [path] [item_is_menu] [no_activate] [hang]`
 //!
 //! `path` registers by object path, as Ayatana items do. On standard input: `KEY=VALUE` changes
-//! one of the above (and `title=`) and signals it, `quit` leaves, `crash` aborts.
+//! one of the above (and `title=`) and signals it, `menu_changed` changes the menu, `quit` leaves,
+//! `crash` aborts.
 
 #[path = "../tests/common/item.rs"]
 mod item;
@@ -13,7 +14,7 @@ mod item;
 use std::io::BufRead;
 use std::time::Duration;
 
-use item::{App, PATH, Spec, square};
+use item::{App, MENU_PATH, PATH, Spec, square};
 use zruntime::SharedRuntime;
 
 /// Applies one `key` or `key=value`; returns the signal that says so.
@@ -56,6 +57,14 @@ fn set(spec: &mut Spec, argument: &str) -> &'static str {
         "item_is_menu" => spec.item_is_menu = true,
         "no_activate" => spec.activate = false,
         "hang" => spec.hang = true,
+        "menu" => {
+            spec.menu = MENU_PATH.to_owned();
+            spec.menu_kind = if value.is_empty() {
+                "plain".into()
+            } else {
+                value
+            };
+        }
         other => eprintln!("tray_item: what is {other:?}?"),
     }
     "NewTitle"
@@ -111,6 +120,7 @@ fn main() -> zbus::Result<()> {
                 Ok(line) => match line.as_str() {
                     "quit" => return Ok(()),
                     "crash" => std::process::abort(),
+                    "menu_changed" => app.menu_changed().await?,
                     change => {
                         let mut signal = "";
                         app.change(|spec| signal = set(spec, change));

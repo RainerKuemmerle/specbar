@@ -41,9 +41,11 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Runtime, Shared};
 
+mod menu;
 mod tooltips;
 mod tray;
 
+use self::menu::Menus;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
 use super::activation::{Activation, Click};
@@ -176,6 +178,7 @@ pub struct App {
     step: i64,
     tooltip_step: i64,
     tooltips: Tooltips,
+    menus: Menus,
     runtime: Runtime<Shared>,
     text: Text,
     metrics: Option<Vec<LineMetrics>>,
@@ -257,6 +260,7 @@ impl App {
                 font: config.tooltip.font.clone(),
             }]),
             tooltips: Tooltips::default(),
+            menus: Menus::default(),
             runtime: runtime.clone(),
             windows: Windows::default(),
             toplevels: Toplevels::default(),
@@ -527,6 +531,7 @@ impl App {
 
     /// The end of a pointer frame: act once for each notch of the wheel over a task.
     fn scrolled(&mut self, seat: u32) {
+        self.menu_scrolled();
         let over = self.pointer.over();
         let notches = self.scroll.frame(over);
         let Some((_, item)) = over else {
@@ -709,6 +714,7 @@ impl event_loop::App for App {
             self.check_pointer();
             self.draw_bars(queue);
         }
+        self.update_menu(queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -730,6 +736,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.tooltips.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.menus.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.armed.is_some()
@@ -821,6 +830,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 }
             }
             wl_registry::Event::GlobalRemove { name } => {
+                // Popups before the surface they hang on.
+                if app
+                    .outputs
+                    .iter()
+                    .any(|o| o.name == name && o.bar.as_ref().is_some_and(|b| app.menus.on(b.id)))
+                {
+                    app.close_menu();
+                }
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
                     if seat.name != name {
@@ -922,6 +939,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 }
             }
             zwlr_layer_surface_v1::Event::Closed => {
+                if app.menus.on(*id) {
+                    app.close_menu();
+                }
                 let Some(output) = app
                     .outputs
                     .iter_mut()
@@ -1049,6 +1069,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 surface_x,
                 surface_y,
             } => {
+                if app.menu_enter(&surface, surface_x, surface_y) {
+                    let scale = app.menus.scale().div_ceil(crate::paint::UNSCALED);
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 let Some((id, scale)) = app.outputs.iter().find_map(|o| {
                     let bar = o.bar.as_ref().filter(|b| *b.surface() == surface)?;
                     Some((bar.id, bar.scale(o.scale).div_ceil(crate::paint::UNSCALED)))
@@ -1066,12 +1091,15 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 surface_y,
                 ..
             } => {
-                if let Some(id) = app.pointer_bar {
+                if app.menus.under.is_some() {
+                    app.menu_motion(surface_x, surface_y);
+                } else if let Some(id) = app.pointer_bar {
                     app.tooltips.dismissed &= app.pointer.holding();
                     app.pointer_at(id, surface_x, surface_y);
                 }
             }
             wl_pointer::Event::Leave { .. } => {
+                app.menu_leave();
                 app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
@@ -1085,7 +1113,14 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 if state == wl_pointer::ButtonState::Pressed {
                     app.tooltips.dismissed = true;
-                    app.pointer.pressed(button);
+                    // A press on the bar ends a menu, and does nothing else.
+                    if app.menus.under.is_none() && app.menus.busy() {
+                        app.close_menu();
+                    } else {
+                        app.pointer.pressed(button);
+                    }
+                } else if app.menus.under.is_some() {
+                    app.menu_click((serial, *seat), queue);
                 } else if let Some(((_, item), button)) = app.pointer.released(button) {
                     app.click(item, button, (serial, *seat), queue);
                 }
@@ -1098,6 +1133,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 app.tooltips.dismissed = true;
                 app.scroll.distance(value);
+                app.menus.scroll.distance(value);
                 // Without frames, each event stands alone.
                 if pointer.version() < 5 {
                     app.scrolled(*seat);
@@ -1109,6 +1145,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 app.tooltips.dismissed = true;
                 app.scroll.value120(value120);
+                app.menus.scroll.value120(value120);
             }
             wl_pointer::Event::AxisDiscrete {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
@@ -1116,11 +1153,15 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 app.tooltips.dismissed = true;
                 app.scroll.discrete(discrete);
+                app.menus.scroll.discrete(discrete);
             }
             wl_pointer::Event::AxisStop {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 ..
-            } => app.scroll.stop(),
+            } => {
+                app.scroll.stop();
+                app.menus.scroll.stop();
+            }
             wl_pointer::Event::Frame => app.scrolled(*seat),
             _ => {}
         }
@@ -1148,6 +1189,7 @@ impl App {
         self.outputs
             .iter_mut()
             .filter_map(|o| o.bar.as_mut()?.popup.as_mut())
+            .chain(self.menus.popups())
             .find(|p| p.id == id)
     }
 }
@@ -1184,6 +1226,7 @@ impl Dispatch<XdgPopup, u32> for App {
                     popup.repositioned(token);
                 }
             }
+            xdg_popup::Event::PopupDone if app.menus.has(*id) => app.close_menu(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
                 // Closed by the compositor: not to be opened again before the pointer moves.
                 app.tooltips.dismissed = true;

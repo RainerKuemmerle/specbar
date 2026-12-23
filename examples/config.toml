@@ -36,6 +36,15 @@ spacing = 1              # between icons
 icon_size = 24
 icon_asb = [100, 0, 0]
 
+[menu] # menus of tray icons
+background = "tooltip"
+item_background = "item" # the entry under the pointer, in its hover colours
+padding = [3, 3]         # inside the border
+font = "Liberation Sans 10"
+color = "#e7e7e7 80"
+disabled_color = "#e7e7e7 35" # disabled entries and separators
+submenu_delay = 200           # milliseconds
+
 [tooltip]
 background = "tooltip"
 padding = [3, 3] # inside the border

@@ -141,7 +141,8 @@ impl Activation {
             Then::Run(command) => self.start(command, token),
             Then::Tray(mut action) => {
                 if let tray::Command::Activate { token: slot, .. }
-                | tray::Command::Secondary { token: slot, .. } = &mut action
+                | tray::Command::Secondary { token: slot, .. }
+                | tray::Command::MenuEvent { token: slot, .. } = &mut action
                 {
                     *slot = token.map(str::to_owned);
                 }

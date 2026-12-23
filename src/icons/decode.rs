@@ -28,7 +28,7 @@ pub fn load(path: &Path, px: u32) -> Result<Vec<u8>, String> {
     }
 }
 
-fn png(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
+pub(super) fn png(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
     let text = |e: png::DecodingError| e.to_string();
     let limits = png::Limits { bytes: 32 << 20 };
     let mut decoder = png::Decoder::new_with_limits(Cursor::new(data), limits);

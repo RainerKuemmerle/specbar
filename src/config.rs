@@ -39,6 +39,23 @@ pub struct Config {
     pub taskbar: Taskbar,
     pub tooltip: Tooltip,
     pub tray: Tray,
+    pub menu: Menu,
+}
+
+/// The menus of tray items.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Menu {
+    pub background: Option<Background>,
+    /// Behind the entry under the pointer, in its hover colours.
+    pub item_background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub color: Color,
+    /// Of entries that cannot be clicked, and of separators.
+    pub disabled_color: Color,
+    /// Milliseconds the pointer rests on an entry before its submenu opens.
+    pub submenu_delay: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,6 +325,18 @@ impl Default for Config {
                 icon_size: 24,
                 icon_asb: Asb::IDENTITY,
             },
+            menu: Menu {
+                background: backgrounds.get("tooltip").copied(),
+                item_background: item,
+                padding: [3, 3],
+                font: Font {
+                    family: "Liberation Sans".to_owned(),
+                    size: 10.0,
+                },
+                color: Color::rgb(0xe7e7e7, 80),
+                disabled_color: Color::rgb(0xe7e7e7, 35),
+                submenu_delay: 200,
+            },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
@@ -334,7 +363,20 @@ struct File {
     taskbar: FileTaskbar,
     tooltip: FileTooltip,
     tray: FileTray,
+    menu: FileMenu,
     background: BTreeMap<String, FileBackground>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileMenu {
+    background: Option<Spanned<String>>,
+    item_background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    color: Option<Color>,
+    disabled_color: Option<Color>,
+    submenu_delay: Option<Bounded<0, 5000>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -556,6 +598,8 @@ impl Config {
         config.taskbar.current_background = backgrounds.get("active").copied();
         config.tooltip.background = backgrounds.get("tooltip").copied();
         config.tray.background = backgrounds.get("box").copied();
+        config.menu.background = backgrounds.get("tooltip").copied();
+        config.menu.item_background = backgrounds.get("item").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -599,6 +643,29 @@ impl Config {
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
+        }
+
+        let menu = file.menu;
+        if let Some(name) = menu.background {
+            config.menu.background = lookup("menu.background", name)?;
+        }
+        if let Some(name) = menu.item_background {
+            config.menu.item_background = lookup("menu.item_background", name)?;
+        }
+        if let Some(padding) = menu.padding {
+            config.menu.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = menu.font {
+            config.menu.font = font;
+        }
+        if let Some(color) = menu.color {
+            config.menu.color = color;
+        }
+        if let Some(color) = menu.disabled_color {
+            config.menu.disabled_color = color;
+        }
+        if let Some(delay) = menu.submenu_delay {
+            config.menu.submenu_delay = delay.0;
         }
 
         let tray = file.tray;

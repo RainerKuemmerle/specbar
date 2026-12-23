@@ -15,6 +15,7 @@ pub mod icons;
 pub mod ipc;
 pub mod launcher;
 pub mod layout;
+pub mod menu;
 pub mod paint;
 pub mod placement;
 pub mod pointer;

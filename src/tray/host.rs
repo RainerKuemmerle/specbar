@@ -14,15 +14,17 @@ use std::time::{Duration, Instant};
 
 use zbus::export::futures_core::Stream;
 use zbus::message::{Flags, Type};
-use zbus::wire::as_variant;
+use zbus::wire::{Variant, as_variant};
 use zbus::{Connection, Message, MessageStream, connection};
 use zruntime::{Runtime, Shared};
 
+use super::menu::{Layout, MAX_DEPTH};
 use super::props::{self, Unreadable};
 use super::watcher::{self, Address, Registry, Watcher};
-use super::{Command, Item, Notice, Props, State, Status, sort};
+use super::{Command, Item, MenuEvent, Notice, Props, State, Status, sort};
 
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
+const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
 const DBUS: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -44,6 +46,8 @@ pub struct Timing {
     pub longest: Duration,
     /// A connection that worked for this long was good: the next delay is the first again.
     pub settled: Duration,
+    /// How long a menu may take before nothing is opened.
+    pub menu: Duration,
     /// The least time between two reads of an item, so that a flood costs little.
     pub reread: Duration,
 }
@@ -55,6 +59,7 @@ impl Default for Timing {
             first: Duration::from_millis(500),
             longest: Duration::from_secs(30),
             settled: Duration::from_secs(30),
+            menu: Duration::from_secs(2),
             reread: Duration::from_millis(50),
         }
     }
@@ -142,6 +147,8 @@ struct Session<'a> {
     entries: Vec<Entry>,
     jobs: Vec<Job>,
     full: bool,
+    /// The match rule for the signals of an open menu, with its item.
+    watched: Option<(u64, String)>,
 }
 
 fn failure(what: &str) -> zbus::Error {
@@ -249,6 +256,7 @@ async fn serve(
         entries: Vec::new(),
         jobs: Vec::new(),
         full: false,
+        watched: None,
         connection,
     };
     let current = owner(&session.connection, watcher::NAME).await;
@@ -548,13 +556,123 @@ impl Session<'_> {
                     }
                 }
             }
-            Done::Notice(notice) => {
-                let mut state = self.state.borrow_mut();
-                if state.notices.len() < MAX_PER_SENDER {
-                    state.notices.push(notice);
-                }
-            }
+            Done::Notice(notice) => self.notify(notice),
         }
+    }
+
+    fn notify(&mut self, notice: Notice) {
+        let mut state = self.state.borrow_mut();
+        // A menu that changes without end is told once until the bar has looked.
+        if state.notices.len() < MAX_PER_SENDER && !state.notices.contains(&notice) {
+            state.notices.push(notice);
+        }
+    }
+
+    /// The owner of an item and its menu's path.
+    fn menu_of(&self, key: u64) -> Option<(String, String)> {
+        let entry = self.entries.iter().find(|e| e.key == key)?;
+        let menu = &entry.props.as_ref()?.menu;
+        (!menu.is_empty()).then(|| (entry.owner.clone().unwrap_or_default(), menu.clone()))
+    }
+
+    fn menu_changed(&mut self, sender: &str, path: &str) {
+        let Some((key, _)) = self.watched else {
+            return;
+        };
+        if self
+            .menu_of(key)
+            .is_some_and(|(owner, menu)| owner == sender && menu == path)
+        {
+            self.notify(Notice::MenuChanged { key });
+        }
+    }
+
+    fn open_menu(&mut self, key: u64, id: i32, changed: bool) {
+        let Some((owner, path)) = self.menu_of(key) else {
+            let entry = None;
+            return self.notify(Notice::Menu { key, id, entry });
+        };
+        let connection = self.connection.clone();
+        let runtime = self.runtime.clone();
+        let patience = self.timing.menu;
+        let pause = changed.then_some(self.timing.reread);
+        self.job(async move {
+            if let Some(pause) = pause {
+                runtime.sleep(pause).await;
+            }
+            let read = async {
+                let to = Some(owner.as_str());
+                let at = path.as_str();
+                let interface = Some(MENU_INTERFACE);
+                // Some fill their menu only when asked. An error says nothing about the layout.
+                if !changed {
+                    drop(
+                        connection
+                            .call_method(to, at, interface, "AboutToShow", &id)
+                            .await,
+                    );
+                }
+                let all: &[&str] = &[];
+                let body = (id, MAX_DEPTH as i32, all);
+                let reply = connection
+                    .call_method(to, at, interface, "GetLayout", &body)
+                    .await
+                    .ok()?;
+                let body = reply.body();
+                let (_, layout) = body.deserialize::<(u32, Layout)>().ok()?;
+                Some(Rc::new(layout.entry()))
+            };
+            let entry = runtime.timeout(patience, read).await.ok().flatten();
+            Done::Notice(Notice::Menu { key, id, entry })
+        });
+    }
+
+    fn watch_menu(&mut self, key: u64, on: bool) {
+        let rule = self.menu_of(key).filter(|_| on).map(|(owner, path)| {
+            format!("type='signal',sender='{owner}',path='{path}',interface='{MENU_INTERFACE}'")
+        });
+        let old = std::mem::replace(&mut self.watched, rule.clone().map(|r| (key, r)));
+        let connection = self.connection.clone();
+        self.job(async move {
+            if let Some((_, old)) = old {
+                drop(bus(&connection, "RemoveMatch", &old.as_str()).await);
+            }
+            if let Some(rule) = rule {
+                drop(bus(&connection, "AddMatch", &rule.as_str()).await);
+            }
+            Done::Nothing
+        });
+    }
+
+    fn menu_event(&mut self, key: u64, id: i32, event: MenuEvent, token: Option<String>) {
+        let Some((owner, path)) = self.menu_of(key) else {
+            return;
+        };
+        let item = self.entries.iter().find(|e| e.key == key);
+        let item_path = item.map(|e| e.address.path.clone()).unwrap_or_default();
+        let connection = self.connection.clone();
+        self.job(async move {
+            // No replies are waited for, so that the events arrive in the order they happen.
+            if let Some(token) = token
+                && let Ok(message) = provide_token(&owner, &item_path, &token)
+            {
+                drop(connection.send(&message).await);
+            }
+            let name = match event {
+                MenuEvent::Opened => "opened",
+                MenuEvent::Closed => "closed",
+                MenuEvent::Clicked => "clicked",
+            };
+            let message = Message::method_call(path.as_str(), "Event")
+                .destination(owner.as_str())
+                .interface(MENU_INTERFACE)
+                .with_flags(Flags::NO_REPLY_EXPECTED)
+                .build(&(id, name, Variant::from(0i32), 0u32));
+            if let Ok(message) = message {
+                drop(connection.send(&message).await);
+            }
+            Done::Nothing
+        });
     }
 
     fn message(&mut self, message: &Message) {
@@ -623,6 +741,9 @@ impl Session<'_> {
                     _ => {}
                 }
             }
+            (MENU_INTERFACE, "LayoutUpdated" | "ItemsPropertiesUpdated") => {
+                self.menu_changed(sender, path);
+            }
             (ITEM_INTERFACE, _) => self.changed(sender, path),
             // The match rule has named the interface; at worst it is read once more.
             (PROPERTIES, "PropertiesChanged") => self.changed(sender, path),
@@ -644,6 +765,14 @@ impl Session<'_> {
 
     fn command(&mut self, command: Command) {
         let (key, x, y) = match command {
+            Command::OpenMenu { key, id, changed } => return self.open_menu(key, id, changed),
+            Command::WatchMenu { key, on } => return self.watch_menu(key, on),
+            Command::MenuEvent {
+                key,
+                id,
+                event,
+                token,
+            } => return self.menu_event(key, id, event, token),
             Command::Activate { key, x, y, .. }
             | Command::Secondary { key, x, y, .. }
             | Command::ContextMenu { key, x, y } => (key, x, y),
@@ -662,6 +791,9 @@ impl Session<'_> {
             let at = path.as_str();
             let interface = Some(ITEM_INTERFACE);
             match command {
+                Command::OpenMenu { .. }
+                | Command::WatchMenu { .. }
+                | Command::MenuEvent { .. } => {}
                 Command::Activate { ref token, .. } | Command::Secondary { ref token, .. } => {
                     if let Some(token) = token {
                         // No reply is waited for, so that this action does not fall behind the

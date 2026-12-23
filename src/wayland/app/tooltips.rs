@@ -111,7 +111,8 @@ impl App {
             self.tooltips.hover.dismiss();
             self.tooltips.delay = None;
         } else {
-            let wanted = self.pointer.over().filter(|(bar, item)| {
+            let menu = self.menus.busy();
+            let wanted = self.pointer.over().filter(|_| !menu).filter(|(bar, item)| {
                 self.tip_text(*bar, *item)
                     .is_some_and(|text| tooltip::prepare(&text).is_some())
             });
@@ -140,7 +141,7 @@ impl App {
         }
     }
 
-    fn close_tooltip(&mut self) {
+    pub(super) fn close_tooltip(&mut self) {
         if self.tooltips.laid_out.take().is_none() {
             return;
         }
@@ -191,6 +192,7 @@ impl App {
         let place = Place {
             anchor: popup::beside(size, target.rect)?,
             size: tip.size,
+            kind: popup::Kind::Tooltip,
         };
         let replace = match &mut bar.popup {
             Some(popup) => popup.place != place && !popup.reposition(place, globals.wm_base, queue),

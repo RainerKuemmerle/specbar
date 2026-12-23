@@ -116,6 +116,18 @@ impl Icons {
         premultiplied(rgba, px).map(Rc::new)
     }
 
+    /// A PNG in memory, as a menu sends its icons. A broken one gives nothing.
+    pub fn png(&mut self, data: &[u8], px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {
+        if px == 0 || px > MAX_PIXELS {
+            return None;
+        }
+        let mut rgba = decode::png(data, px).ok()?;
+        for asb in adjust {
+            asb.apply(&mut rgba);
+        }
+        premultiplied(rgba, px).map(Rc::new)
+    }
+
     /// Whether there is a file for the theme icon `name`.
     pub fn has(&mut self, name: &str) -> bool {
         !name.contains('/') && self.themes().find(name, 32).is_some()

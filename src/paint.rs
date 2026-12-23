@@ -119,6 +119,7 @@ pub fn paint(
                             icons.get_revision(name, *revision, side, *adjust)
                         }
                         Picture::Pixels(image) => icons.pixels(image, side, *adjust),
+                        Picture::Png(data) => icons.png(data, side, *adjust),
                     },
                 );
             }

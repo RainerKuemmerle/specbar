@@ -17,6 +17,7 @@ Library choices and alternatives are in [research.md](./research.md).
 | Crate | Why, and why std or an existing one does not suffice |
 |---|---|
 | `wayland-client` 0.31 | The Wayland protocol. Pure Rust backend: no system `-dev` package |
+| `wayland-backend` 0.3 (`log`) | Already a dependency of wayland-client; the feature stops it printing a second diagnostic line. No logger is installed |
 | `zruntime` 0.2 (`helper`, `signal`) | std has no readiness waiting, timers or signals. It is the runtime zbus 6 already runs on |
 | `zbus` 6.8 (dev only, `p2p`) | Proves D-Bus on the loop. Becomes a normal dependency in M6 or M7 |
 

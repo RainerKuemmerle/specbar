@@ -1,0 +1,17 @@
+[package]
+name = "specbar"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "A simple status bar for Wayland, in the spirit of tint2"
+license = "MIT"
+publish = false
+
+[dependencies]
+# Only to enable `log`: without it the backend prints its own lines to standard error.
+wayland-backend = { version = "0.3", features = ["log"] }
+wayland-client = "0.31"
+zruntime = { version = "0.2.5", features = ["helper", "signal"] }
+
+[dev-dependencies]
+zbus = { version = "6.8", features = ["p2p"] }

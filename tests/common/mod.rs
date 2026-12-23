@@ -1,0 +1,138 @@
+//! A compositor that only owns a socket, so that the binary can be tested without one.
+#![allow(dead_code)] // each test file uses its own part
+
+use std::io::{Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+/// A temporary directory holding the socket, removed on drop.
+pub struct Fake {
+    dir: PathBuf,
+}
+
+impl Fake {
+    pub fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "specbar-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        Self { dir }
+    }
+
+    pub fn socket(&self) -> PathBuf {
+        self.dir.join("wayland-test")
+    }
+
+    /// Starts the binary with an environment that names only this socket.
+    pub fn specbar(&self, args: &[&str]) -> Bar {
+        let child = Command::new(env!("CARGO_BIN_EXE_specbar"))
+            .args(args)
+            .env_clear()
+            .env("WAYLAND_DISPLAY", self.socket())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Bar(child)
+    }
+
+    /// Starts the binary and waits until it has sent its first request.
+    pub fn connected(&self) -> (Bar, UnixStream) {
+        let listener = UnixListener::bind(self.socket()).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut bar = self.specbar(&[]);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut peer = loop {
+            match listener.accept() {
+                Ok((peer, _)) => break peer,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(bar.0.try_wait().unwrap().is_none(), "exited early");
+                    assert!(Instant::now() < deadline, "did not connect");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("accept: {e}"),
+            }
+        };
+        peer.set_nonblocking(false).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        // wl_display.get_registry is 12 bytes.
+        peer.read_exact(&mut [0; 12]).unwrap();
+        (bar, peer)
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The running binary, killed on drop if a test fails.
+pub struct Bar(pub Child);
+
+impl Bar {
+    pub fn signal(&self, name: &str) {
+        let status = Command::new("kill")
+            .args(["-s", name, &self.0.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    /// Waits at most one second for the exit; returns the status code and both outputs.
+    pub fn exit(mut self) -> (Option<i32>, String) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let status = loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "still running after 1 s");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let mut output = String::new();
+        self.0
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut output)
+            .unwrap();
+        self.0
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut output)
+            .unwrap();
+        (status.code(), output)
+    }
+}
+
+impl Drop for Bar {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The bytes of a `wl_display.error` event.
+pub fn protocol_error(peer: &mut UnixStream, message: &str) {
+    let mut text = message.as_bytes().to_vec();
+    text.push(0);
+    let length = text.len() as u32;
+    text.resize(text.len().next_multiple_of(4), 0);
+    let size = 8 + 12 + text.len() as u32;
+
+    let mut event = Vec::new();
+    // sender, size and opcode, object, code, string length
+    for word in [1, size << 16, 1, 0, length] {
+        event.extend_from_slice(&word.to_ne_bytes());
+    }
+    event.extend_from_slice(&text);
+    peer.write_all(&event).unwrap();
+}

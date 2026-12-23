@@ -8,17 +8,17 @@
 
 ## US2: guides
 
-- [ ] T004 [US2] `docs/configuration.md` from `src/config.rs`
-- [ ] T005 [P] [US2] `docs/from-tint2.md`
-- [ ] T006 [P] [US2] `docs/troubleshooting.md` from the messages in `src/`
+- [x] T004 [US2] `docs/configuration.md` from `src/config.rs`
+- [x] T005 [P] [US2] `docs/from-tint2.md`
+- [x] T006 [P] [US2] `docs/troubleshooting.md` from the messages in `src/`
 
 ## US1: project page
 
-- [ ] T007 [US1] `README.md`
+- [x] T007 [US1] `README.md`
 
 ## US3: keep it true
 
-- [ ] T008 [US3] `tests/docs.rs`: keys, defaults, examples, links; see it fail once per kind
+- [x] T008 [US3] `tests/docs.rs`: keys, defaults, examples, links; see it fail once per kind
 - [ ] T009 [US3] Rule and script usage in `CLAUDE.md`
 
 ## Check

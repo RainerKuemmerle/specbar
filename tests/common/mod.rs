@@ -136,3 +136,30 @@ pub fn protocol_error(peer: &mut UnixStream, message: &str) {
     event.extend_from_slice(&text);
     peer.write_all(&event).unwrap();
 }
+
+/// Sends an event whose arguments are words.
+pub fn event(peer: &mut UnixStream, object: u32, opcode: u16, words: &[u32]) {
+    let size = 8 + 4 * words.len() as u32;
+    let mut event = Vec::new();
+    for word in [object, size << 16 | u32::from(opcode)].iter().chain(words) {
+        event.extend_from_slice(&word.to_ne_bytes());
+    }
+    peer.write_all(&event).unwrap();
+}
+
+/// `wl_registry.global`
+pub fn global(peer: &mut UnixStream, registry: u32, name: u32, interface: &str, version: u32) {
+    let mut text = interface.as_bytes().to_vec();
+    text.push(0);
+    let length = text.len() as u32;
+    text.resize(text.len().next_multiple_of(4), 0);
+    let mut words = vec![name, length];
+    words.extend(
+        text.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|w| u32::from_ne_bytes(*w)),
+    );
+    words.push(version);
+    event(peer, registry, 0, &words);
+}

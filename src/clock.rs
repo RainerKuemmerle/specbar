@@ -53,13 +53,17 @@ impl Zone {
     }
 }
 
+/// `format` at `now`.
+pub fn format(format: &str, now: Timestamp, zone: &TimeZone) -> String {
+    // The formats are checked when the configuration is read.
+    jiff::fmt::strtime::format(format, &now.to_zoned_datetime(zone.clone())).unwrap_or_default()
+}
+
 /// The text of each line at `now`.
 pub fn lines(lines: &[Line], now: Timestamp, zone: &TimeZone) -> Vec<String> {
-    let now = now.to_zoned_datetime(zone.clone());
     lines
         .iter()
-        // The formats are checked when the configuration is read.
-        .map(|line| jiff::fmt::strtime::format(&line.format, &now).unwrap_or_default())
+        .map(|line| format(&line.format, now, zone))
         .collect()
 }
 

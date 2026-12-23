@@ -47,6 +47,11 @@ impl<T: Copy + PartialEq> Pointer<T> {
         (self.over == Some(target)).then_some((target, button))
     }
 
+    /// A button that went down on a target is still down.
+    pub fn holding(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// The target under the pointer.
     pub fn over(&self) -> Option<T> {
         self.over

@@ -3,6 +3,8 @@
 mod activation;
 mod app;
 mod bar;
+mod canvas;
+mod popup;
 mod shm;
 mod toplevels;
 mod workspaces;

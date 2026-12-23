@@ -11,8 +11,8 @@ use std::task::{Context, Poll};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm,
-    wl_shm_pool, wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_region, wl_registry, wl_seat,
+    wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_cursor::CursorTheme;
@@ -28,6 +28,12 @@ use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+use wayland_protocols::xdg::shell::client::{
+    xdg_popup::{self, XdgPopup},
+    xdg_positioner::XdgPositioner,
+    xdg_surface::{self, XdgSurface},
+    xdg_wm_base::{self, XdgWmBase},
+};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
@@ -35,13 +41,17 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Runtime, Shared};
 
+mod tooltips;
+
+use self::tooltips::Tooltips;
 use super::activation::{Activation, Click};
 use super::bar::Bar;
+use super::popup::Popup;
 use super::toplevels::{self, Toplevels};
 use super::workspaces::{self, ExtWorkspaces};
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{Action, Config, Item};
+use crate::config::{Action, Config, Item, Line};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::ipc::client::{Client, Timing, Update};
@@ -141,6 +151,8 @@ struct Globals {
     viewporter: Option<WpViewporter>,
     fractional: Option<WpFractionalScaleManagerV1>,
     cursor_shape: Option<WpCursorShapeManagerV1>,
+    /// For popups; without it there are no tooltips.
+    wm_base: Option<XdgWmBase>,
 }
 
 /// Cursor images, for compositors without `wp_cursor_shape_v1`.
@@ -156,10 +168,13 @@ pub struct App {
     time_zone: TimeZone,
     zone_watch: Option<Watch>,
     alarm: Alarm,
-    /// The alarm is set for the next tick.
-    armed: bool,
-    /// Seconds between changes of the clock.
+    /// The alarm is set for the next tick of this many seconds.
+    armed: Option<i64>,
+    /// Seconds between changes of the clock, and of its tooltip.
     step: i64,
+    tooltip_step: i64,
+    tooltips: Tooltips,
+    runtime: Runtime<Shared>,
     text: Text,
     metrics: Option<Vec<LineMetrics>>,
     children: Rc<RefCell<Children>>,
@@ -231,6 +246,12 @@ impl App {
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
             step: clock::step(&config.clock.lines),
+            tooltip_step: clock::step(&[Line {
+                format: config.clock.tooltip.clone(),
+                font: config.tooltip.font.clone(),
+            }]),
+            tooltips: Tooltips::default(),
+            runtime: runtime.clone(),
             windows: Windows::default(),
             toplevels: Toplevels::default(),
             apps: Apps::from_env(),
@@ -243,7 +264,7 @@ impl App {
             time_zone,
             zone_watch,
             alarm: Alarm::new(runtime)?,
-            armed: false,
+            armed: None,
             text: Text::default(),
             metrics: None,
             children,
@@ -360,16 +381,24 @@ impl App {
         }
     }
 
-    /// The clock only ticks while a bar shows it.
+    /// The clock only ticks while a bar shows it, and as often as it or its open tooltip changes.
     fn set_alarm(&mut self) {
         let shown = self.config.panel.items.contains(&Item::Clock)
             && self.outputs.iter().any(|o| o.bar.is_some());
-        if shown == self.armed {
+        let tooltip = self.tooltips.shown().is_some_and(|(_, item)| {
+            self.config.panel.items.get(item.module) == Some(&Item::Clock)
+        });
+        let step = shown.then_some(if tooltip {
+            self.step.min(self.tooltip_step)
+        } else {
+            self.step
+        });
+        if step == self.armed {
             return;
         }
-        let next = shown.then(|| clock::next_tick(Timestamp::now().as_second(), self.step));
+        let next = step.map(|step| clock::next_tick(Timestamp::now().as_second(), step));
         match self.alarm.set(next) {
-            Ok(()) => self.armed = shown,
+            Ok(()) => self.armed = step,
             Err(e) => eprintln!("specbar: cannot set the clock timer: {e}"),
         }
     }
@@ -483,7 +512,7 @@ impl App {
             .find(|b| Some(b.id) == self.pointer_bar);
         let at = bar.and_then(|bar| {
             let target = bar.targets.iter().find(|t| t.id == item)?;
-            Some((&bar.surface, target.rect))
+            Some((bar.surface(), target.rect))
         });
         self.toplevels
             .act(window, (state, active), action, &seat.proxy, at);
@@ -560,7 +589,7 @@ impl App {
                     .iter()
                     .filter_map(|o| o.bar.as_ref())
                     .find(|b| Some(b.id) == self.pointer_bar)
-                    .map(|b| &b.surface);
+                    .map(|b| b.surface());
                 let click = seat.zip(surface).map(|(seat, surface)| Click {
                     serial,
                     seat: &seat.proxy,
@@ -663,6 +692,9 @@ impl event_loop::App for App {
             self.check_pointer();
             self.draw_bars(queue);
         }
+        if self.ready {
+            self.update_tooltip(queue);
+        }
         self.set_alarm();
         Ok(())
     }
@@ -677,13 +709,16 @@ impl event_loop::App for App {
             self.ipc_update(update);
             woken = Poll::Ready(());
         }
-        if self.armed
+        if self.tooltips.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.armed.is_some()
             && let Poll::Ready(result) = self.alarm.poll(cx)
         {
             if let Err(e) = result {
                 eprintln!("specbar: the clock timer failed: {e}");
             }
-            self.armed = false;
+            self.armed = None;
             self.dirty = true;
             woken = Poll::Ready(());
         }
@@ -741,6 +776,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "ext_workspace_manager_v1" if app.ipc.enabled() => {
                         app.ext.manager = Some(bind!(workspaces::VERSION, ()));
                     }
+                    "xdg_wm_base" => globals.wm_base = Some(bind!(6, ())),
                     "xdg_activation_v1" => {
                         let manager: XdgActivationV1 = bind!(1, ());
                         app.activation.manager = Some(manager);
@@ -994,12 +1030,13 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 surface_y,
             } => {
                 let Some((id, scale)) = app.outputs.iter().find_map(|o| {
-                    let bar = o.bar.as_ref().filter(|b| b.surface == surface)?;
+                    let bar = o.bar.as_ref().filter(|b| *b.surface() == surface)?;
                     Some((bar.id, bar.scale(o.scale).div_ceil(crate::paint::UNSCALED)))
                 }) else {
                     return;
                 };
                 app.pointer_bar = Some(id);
+                app.tooltips.dismissed = false;
                 app.set_cursor(pointer, serial, scale, queue);
                 app.scroll.stop();
                 app.pointer_at(id, surface_x, surface_y);
@@ -1010,6 +1047,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 ..
             } => {
                 if let Some(id) = app.pointer_bar {
+                    app.tooltips.dismissed &= app.pointer.holding();
                     app.pointer_at(id, surface_x, surface_y);
                 }
             }
@@ -1026,6 +1064,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 ..
             } => {
                 if state == wl_pointer::ButtonState::Pressed {
+                    app.tooltips.dismissed = true;
                     app.pointer.pressed(button);
                 } else if let Some(((_, item), button)) = app.pointer.released(button) {
                     app.click(item, button, (serial, *seat), queue);
@@ -1037,6 +1076,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 value,
                 ..
             } => {
+                app.tooltips.dismissed = true;
                 app.scroll.distance(value);
                 // Without frames, each event stands alone.
                 if pointer.version() < 5 {
@@ -1046,11 +1086,17 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             wl_pointer::Event::AxisValue120 {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 value120,
-            } => app.scroll.value120(value120),
+            } => {
+                app.tooltips.dismissed = true;
+                app.scroll.value120(value120);
+            }
             wl_pointer::Event::AxisDiscrete {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 discrete,
-            } => app.scroll.discrete(discrete),
+            } => {
+                app.tooltips.dismissed = true;
+                app.scroll.discrete(discrete);
+            }
             wl_pointer::Event::AxisStop {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 ..
@@ -1061,7 +1107,75 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
     }
 }
 
+impl Dispatch<XdgWmBase, ()> for App {
+    fn event(
+        _: &mut Self,
+        wm_base: &XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            wm_base.pong(serial);
+        }
+    }
+}
+
+impl App {
+    /// The popup of this id, if it still exists.
+    fn popup_mut(&mut self, id: u32) -> Option<&mut Popup> {
+        self.outputs
+            .iter_mut()
+            .filter_map(|o| o.bar.as_mut()?.popup.as_mut())
+            .find(|p| p.id == id)
+    }
+}
+
+impl Dispatch<XdgSurface, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &XdgSurface,
+        event: xdg_surface::Event,
+        id: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = event
+            && let Some(popup) = app.popup_mut(*id)
+        {
+            popup.configure(serial);
+        }
+    }
+}
+
+impl Dispatch<XdgPopup, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &XdgPopup,
+        event: xdg_popup::Event,
+        id: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            xdg_popup::Event::Repositioned { token } => {
+                if let Some(popup) = app.popup_mut(*id) {
+                    popup.repositioned(token);
+                }
+            }
+            xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
+                // Closed by the compositor: not to be opened again before the pointer moves.
+                app.tooltips.dismissed = true;
+            }
+            _ => {}
+        }
+    }
+}
+
 delegate_noop!(App: wl_compositor::WlCompositor);
+delegate_noop!(App: wl_region::WlRegion);
+delegate_noop!(App: XdgPositioner);
 delegate_noop!(App: ignore wl_shm::WlShm);
 delegate_noop!(App: wl_shm_pool::WlShmPool);
 delegate_noop!(App: ZwlrLayerShellV1);

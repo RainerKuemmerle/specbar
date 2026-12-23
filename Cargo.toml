@@ -10,6 +10,10 @@ publish = false
 [dependencies]
 cosmic-text = "0.19"
 jiff = "1"
+# PNG icons, with a size check before decoding.
+png = "0.18"
+# SVG icons. No text, fonts, embedded raster images or svgz.
+resvg = { version = "0.51", default-features = false }
 rustix = { version = "1.1", features = ["fs", "time"] }
 serde = { version = "1", features = ["derive"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }

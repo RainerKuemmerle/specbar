@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -393,18 +393,8 @@ fn invalid_at(text: &str, offset: usize, what: String) -> Invalid {
 }
 
 fn read(path: &Path) -> io::Result<String> {
-    // Not a FIFO or device, which could block or never end.
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(io::Error::other("not a regular file"));
-    }
-    let mut text = String::new();
-    std::fs::File::open(path)?
-        .take(MAX_FILE + 1)
-        .read_to_string(&mut text)?;
-    if text.len() as u64 > MAX_FILE {
-        return Err(io::Error::other("larger than 1 MiB"));
-    }
-    Ok(text)
+    String::from_utf8(crate::file::read(path, MAX_FILE)?)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 /// `$XDG_CONFIG_HOME/specbar/config.toml`, or `~/.config/specbar/config.toml`.

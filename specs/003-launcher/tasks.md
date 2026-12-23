@@ -4,15 +4,15 @@
 
 ## Phase 1: Foundation
 
-- [ ] T001 Add `resvg` (no default features) and `png` to `Cargo.toml`
-- [ ] T002 [P] `src/asb.rs`: colour adjustment as research R4, with tests
-- [ ] T003 [P] `src/desktop.rs`: bounded parsing, localized name, escapes, `Exec` tokens and field
+- [X] T001 Add `resvg` (no default features) and `png` to `Cargo.toml`
+- [X] T002 [P] `src/asb.rs`: colour adjustment as research R4, with tests
+- [X] T003 [P] `src/desktop.rs`: bounded parsing, localized name, escapes, `Exec` tokens and field
   codes, `TryExec`; tests including malformed input
-- [ ] T004 [P] `src/icons/theme.rs`: base directories, index parsing, inheritance, size matching
+- [X] T004 [P] `src/icons/theme.rs`: base directories, index parsing, inheritance, size matching
   (research R1); tests with temporary themes including cycles
-- [ ] T005 [P] `src/icons/decode.rs`: bounded PNG and SVG decoding and scaling (research R5); tests
+- [X] T005 [P] `src/icons/decode.rs`: bounded PNG and SVG decoding and scaling (research R5); tests
   with hostile input
-- [ ] T006 `src/icons/mod.rs`: `Icons` with fallback image; cache bounds of data-model.md `Icon request`
+- [X] T006 `src/icons/mod.rs`: `Icons` with fallback image; cache bounds of data-model.md `Icon request`
 
 ## Phase 2: US1 See the launcher (P1), US4 Configure (P3)
 

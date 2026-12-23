@@ -3,10 +3,14 @@
 //! Everything runs on one thread inside a single `zruntime::block_on`, which is also the runtime
 //! that zbus uses. See `specs/001-project-skeleton/plan.md`.
 
+pub mod asb;
 pub mod clock;
 pub mod config;
+pub mod desktop;
 pub mod error;
 pub mod event_loop;
+pub mod file;
+pub mod icons;
 pub mod layout;
 pub mod paint;
 pub mod pointer;

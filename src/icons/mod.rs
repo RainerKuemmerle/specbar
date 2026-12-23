@@ -1,0 +1,217 @@
+//! Icons by theme name or path, rendered at exact pixel sizes and cached. The launcher uses it;
+//! tasks, the tray and the battery will.
+
+mod decode;
+pub mod theme;
+
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use tiny_skia::Pixmap;
+
+use crate::asb::Asb;
+use theme::{Dirs, Themes};
+
+/// The largest size rendered, in device pixels.
+const MAX_PIXELS: u32 = 512;
+/// How many images are kept; the least recently used goes first.
+const MAX_CACHED: usize = 64;
+/// The theme icon shown for what has none.
+const FALLBACK: &str = "application-x-executable";
+
+#[derive(Clone, PartialEq, Eq)]
+struct Key {
+    name: String,
+    px: u32,
+    adjust: [Asb; 2],
+}
+
+pub struct Icons {
+    theme: String,
+    /// Read when first needed.
+    themes: Option<Themes>,
+    dirs: Option<Dirs>,
+    /// The most recently used last.
+    cache: Vec<(Key, Rc<Pixmap>)>,
+    /// Names already reported.
+    missing: HashSet<String>,
+}
+
+impl Icons {
+    pub fn new(theme: &str) -> Self {
+        Self {
+            theme: theme.to_owned(),
+            themes: None,
+            dirs: None,
+            cache: Vec::new(),
+            missing: HashSet::new(),
+        }
+    }
+
+    /// Looks in `dirs` instead of the directories of the environment.
+    pub fn with_dirs(theme: &str, dirs: Dirs) -> Self {
+        Self {
+            dirs: Some(dirs),
+            ..Self::new(theme)
+        }
+    }
+
+    /// The icon `name`, a theme name or an absolute path, as a square of `px` device pixels,
+    /// adjusted by one adjustment after the other. A missing or broken one gives the fallback
+    /// image. `None` only for a size of zero or an absurd one.
+    pub fn get(&mut self, name: &str, px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {
+        if px == 0 || px > MAX_PIXELS {
+            return None;
+        }
+        let key = Key {
+            name: name.to_owned(),
+            px,
+            adjust,
+        };
+        if let Some(found) = self.cache.iter().position(|(k, _)| *k == key) {
+            let used = self.cache.remove(found);
+            self.cache.push(used);
+            return self.cache.last().map(|(_, image)| Rc::clone(image));
+        }
+        let mut rgba = self.load(name, px);
+        for asb in adjust {
+            asb.apply(&mut rgba);
+        }
+        let image = Rc::new(premultiplied(rgba, px)?);
+        if self.cache.len() >= MAX_CACHED {
+            self.cache.remove(0);
+        }
+        self.cache.push((key, Rc::clone(&image)));
+        Some(image)
+    }
+
+    /// Straight RGBA.
+    fn load(&mut self, name: &str, px: u32) -> Vec<u8> {
+        let themes = self.themes.get_or_insert_with(|| {
+            let dirs = self.dirs.take().unwrap_or_else(Dirs::from_env);
+            Themes::load(dirs, &self.theme)
+        });
+        let load = |name: &str| {
+            let file = themes
+                .find(name, px)
+                .ok_or_else(|| "no such icon".to_owned())?;
+            decode::load(&file, px).map_err(|e| format!("{}: {e}", file.display()))
+        };
+        // An empty name asks for the fallback.
+        let found = (!name.is_empty()).then(|| load(name));
+        match found {
+            Some(Ok(rgba)) => return rgba,
+            Some(Err(e))
+                if self.missing.len() < MAX_CACHED && self.missing.insert(name.to_owned()) =>
+            {
+                eprintln!("specbar: icon {name:?}: {e}");
+            }
+            Some(Err(_)) => {}
+            None => {}
+        }
+        load(FALLBACK).unwrap_or_else(|_| placeholder(px))
+    }
+}
+
+/// A grey square with a lighter frame, for systems without even the fallback icon.
+fn placeholder(px: u32) -> Vec<u8> {
+    let margin = px / 8;
+    let inner = margin..px - margin;
+    (0..px)
+        .flat_map(|y| (0..px).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            if !inner.contains(&x) || !inner.contains(&y) {
+                return [0; 4];
+            }
+            let edge = x == margin || y == margin || x == px - margin - 1 || y == px - margin - 1;
+            if edge {
+                [0xe0, 0xe0, 0xe0, 0xff]
+            } else {
+                [0x80, 0x80, 0x80, 0xff]
+            }
+        })
+        .collect()
+}
+
+fn premultiplied(mut rgba: Vec<u8>, px: u32) -> Option<Pixmap> {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let a = u16::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            *channel = ((u16::from(*channel) * a + 127) / 255) as u8;
+        }
+    }
+    Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(px, px)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::theme::tests::Temp;
+    use super::*;
+
+    const NONE: [Asb; 2] = [Asb::IDENTITY; 2];
+
+    fn first(image: &Pixmap) -> [u8; 4] {
+        image.data()[..4].try_into().unwrap()
+    }
+
+    fn png(temp: &Temp, file: &str, rgba: [u8; 4]) {
+        temp.write(
+            file,
+            decode::tests::encode(1, 1, ::png::ColorType::Rgba, &rgba),
+        );
+    }
+
+    #[test]
+    fn icons_are_adjusted_premultiplied_and_cached() {
+        let temp = Temp::new("icons");
+        png(&temp, "pixmaps/a.png", [100, 0, 0, 128]);
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        let plain = icons.get("a", 4, NONE).unwrap();
+        assert_eq!(first(&plain), [50, 0, 0, 128]);
+        assert!(Rc::ptr_eq(&plain, &icons.get("a", 4, NONE).unwrap()));
+        let bright = [Asb::new(50, 0, 0), Asb::new(100, 0, 10)];
+        let adjusted = icons.get("a", 4, bright).unwrap();
+        assert_eq!(first(&adjusted), [31, 6, 6, 64]);
+        assert_eq!(icons.get("a", 8, NONE).unwrap().width(), 8);
+    }
+
+    #[test]
+    fn a_missing_or_broken_icon_gives_the_fallback() {
+        let temp = Temp::new("fallback");
+        temp.write("pixmaps/broken.png", "\u{89}PNG nonsense");
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        for name in ["", "missing", "broken"] {
+            let image = icons.get(name, 8, NONE).unwrap();
+            assert_eq!(image.pixel(4, 4).unwrap().alpha(), 255, "{name}");
+            assert_eq!(first(&image), [0; 4]);
+        }
+        png(
+            &temp,
+            "pixmaps/application-x-executable.png",
+            [0, 9, 0, 255],
+        );
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        assert_eq!(
+            first(&icons.get("missing", 8, NONE).unwrap()),
+            [0, 9, 0, 255]
+        );
+    }
+
+    #[test]
+    fn the_cache_is_bounded() {
+        let temp = Temp::new("bounded");
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        let first = icons.get("", 1, NONE).unwrap();
+        for px in 2..=MAX_CACHED as u32 {
+            icons.get("", px, NONE).unwrap();
+        }
+        // used again, so the second is the oldest
+        assert!(Rc::ptr_eq(&first, &icons.get("", 1, NONE).unwrap()));
+        icons.get("", 100, NONE).unwrap();
+        assert_eq!(icons.cache.len(), MAX_CACHED);
+        assert!(icons.cache.iter().any(|(k, _)| k.px == 1));
+        assert!(!icons.cache.iter().any(|(k, _)| k.px == 2));
+        assert!(icons.get("", 0, NONE).is_none());
+        assert!(icons.get("", MAX_PIXELS + 1, NONE).is_none());
+    }
+}

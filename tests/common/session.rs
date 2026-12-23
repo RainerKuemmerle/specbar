@@ -49,6 +49,20 @@ pub struct Session {
     pub buffers: Vec<u32>,
     /// Handles announced so far.
     pub handles: u32,
+    /// The compositor's popup manager, if it offers one.
+    pub wm_base: u32,
+    pub compositor: u32,
+    pub layer_surface: u32,
+    pub output_name: u32,
+    /// Surfaces of popups, whose buffers are released as the bar's are.
+    pub popup_surfaces: Vec<u32>,
+}
+
+/// What a session with popups is started with.
+pub struct Popups<'a> {
+    pub config: &'a str,
+    /// Of `xdg_wm_base`; `None` if it is not offered.
+    pub version: Option<u32>,
 }
 
 /// The `version` and new id of a `wl_registry.bind`.
@@ -79,8 +93,22 @@ impl Session {
     /// With `workspaces`, the compositor offers them too; `ipc` is the bar's `LABWC_IPC_SOCK`,
     /// without which it does not ask for them.
     pub fn start_with(manager: bool, workspaces: bool, ipc: Option<&Path>, fake: Fake) -> Self {
+        let popups = Popups {
+            config: "[panel]\nitems = [\"taskbar\"]\n",
+            version: None,
+        };
+        Self::start_all(manager, workspaces, ipc, fake, popups)
+    }
+
+    pub fn start_all(
+        manager: bool,
+        workspaces: bool,
+        ipc: Option<&Path>,
+        fake: Fake,
+        popups: Popups<'_>,
+    ) -> Self {
         let config = fake.file("config.toml");
-        std::fs::write(&config, "[panel]\nitems = [\"taskbar\"]\n").unwrap();
+        std::fs::write(&config, popups.config).unwrap();
         let env: Vec<_> = ipc.iter().map(|path| ("LABWC_IPC_SOCK", *path)).collect();
         let (bar, mut peer) = fake.connected_env(&["-c", config.to_str().unwrap()], &env);
 
@@ -97,6 +125,10 @@ impl Session {
         // Last, so that the names of the others stay.
         if workspaces {
             globals.push((WORKSPACES_NAME, 1));
+        }
+        let workspaces_at = globals.len() - 1;
+        if let Some(version) = popups.version {
+            globals.push(("xdg_wm_base", version));
         }
         for (name, (interface, version)) in globals.iter().enumerate() {
             global(&mut peer, REGISTRY, name as u32 + 1, interface, *version);
@@ -121,13 +153,14 @@ impl Session {
             pointer: 0,
             seat: ids[3],
             manager: if manager { ids[5] } else { 0 },
-            workspace_manager: if workspaces {
-                ids[globals.len() - 1]
-            } else {
-                0
-            },
+            workspace_manager: if workspaces { ids[workspaces_at] } else { 0 },
             buffers: Vec::new(),
             handles: 0,
+            wm_base: popups.version.map_or(0, |_| ids[globals.len() - 1]),
+            compositor: ids[0],
+            layer_surface: 0,
+            output_name: 5,
+            popup_surfaces: Vec::new(),
         };
         let (compositor, layer_shell) = (ids[0], ids[2]);
         event(&mut session.peer, session.seat, 0, &[1]);
@@ -144,6 +177,7 @@ impl Session {
             }
             committed |= (object, opcode) == (session.surface, 6);
         }
+        session.layer_surface = layer;
         event(&mut session.peer, layer, 0, &[1, 42, HEIGHT]);
         session.until(session.surface, 6);
         session
@@ -151,7 +185,8 @@ impl Session {
 
     pub fn read(&mut self) -> Request {
         let next = request(&mut self.peer);
-        if (next.0, next.1) == (self.surface, 1) && next.2[0] != 0 {
+        let shows = next.0 == self.surface || self.popup_surfaces.contains(&next.0);
+        if shows && next.1 == 1 && next.2[0] != 0 {
             self.buffers.push(next.2[0]);
         }
         next

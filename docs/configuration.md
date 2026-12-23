@@ -55,7 +55,7 @@ The bar: on the left edge of every monitor, over its full height, with its space
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
-| `items` | list | `["launcher", "taskbar", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"clock"`. The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"clock"`. The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -130,10 +130,40 @@ These clicks cannot be changed:
 
 Right and middle clicks elsewhere do nothing.
 
+## `[tray]`
+
+The icons of applications that run in the background, sorted by title, the same on every bar.
+specbar speaks StatusNotifierItem over the session bus; icons of the old X11 tray protocol do not
+appear. It hosts the tray itself, and shares it with another one such as waybar's. An item that
+says it is passive is hidden. With no items the box stays, empty, as in tint2; without a session
+bus there is no tray at all.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the tray |
+| `icon_background` | background name | `"none"` | `"item"` | Behind each icon, with its hover and pressed colours |
+| `padding` | `[x, y]`, 0 to 1000 | `[5, 5]` | `[2, 4]` | Space inside the background's border |
+| `spacing` | integer, 0 to 1000 | `1` | `4` | Space between icons |
+| `icon_size` | integer, 1 to 256 | `24` | `22` | Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns |
+| `icon_asb` | adjustment | `[100, 0, 0]` | `[100, -100, 0]` | Added to every tray icon |
+
+What the mouse does:
+
+- **Left click:** asks the application to activate, usually to show its window. An item that is
+  only a menu, or cannot be activated, is asked for its menu instead.
+- **Middle click:** the application's secondary action, if it has one.
+- **Right click:** asks the application to show its menu. specbar does not draw application menus
+  yet, so many items show nothing.
+- **Wheel:** passed to the application, one step per notch, down is positive.
+
+The icon comes from the item: a name in its own icon directory or in `panel.icon_theme`, or else
+the pixels it sends. An item that asks for attention shows its attention icon.
+
 ## `[tooltip]`
 
 Shown beside the bar for tasks (the window's title), launcher icons (the application's name),
-the clock (see `clock.tooltip`) and `+N` (the titles of the windows not shown). Needs
+tray icons (the title and description the application gives, without markup), the clock (see
+`clock.tooltip`) and `+N` (the titles of the windows not shown). Needs
 `xdg_wm_base` from the compositor.
 
 | Key | Type | Default | Example | Meaning |

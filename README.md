@@ -1,9 +1,10 @@
 # specbar
 
 A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
-Wayland: launcher, one taskbar per workspace, and clock, on compositors with layer shell.
+Wayland: launcher, one taskbar per workspace, system tray and clock, on compositors with layer
+shell.
 
-<img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes and clock">
+<img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes, tray and clock">
 
 | Workspaces | Launcher | Tooltip |
 |---|---|---|
@@ -21,8 +22,10 @@ windows and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.s
   click to maximize, wheel to show or minimize. Too many windows are paged behind `+N`.
 - **One box per workspace** with its windows, and a click to switch (needs a
   [labwc fork](#requirements)).
+- **System tray** for StatusNotifierItem applications, beside waybar's or alone. Clicks and the
+  wheel reach the application; application menus are not drawn yet.
 - **Clock** with up to four lines; a click runs a command of your choice.
-- **Tooltips** for windows, launcher icons and the clock.
+- **Tooltips** for windows, launcher icons, tray icons and the clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
 - One thread, driven by events: idle, it wakes once a minute for the clock.
 
@@ -30,12 +33,13 @@ windows and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.s
 
 Young. Use it to try it out, not yet to rely on it.
 
-- **Missing:** system tray, battery, volume, bars on other edges (horizontal bars), configuration
-  reload. A tray, battery and volume are planned, then other edges.
+- **Missing:** tray application menus, battery, volume, bars on other edges (horizontal bars),
+  configuration reload. Menus, battery and volume are planned, then other edges.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
   tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
-  compositor other than labwc.
+  compositor other than labwc. The tray was tried against test items on a private bus, not yet
+  against the applications of a real session.
 - **CI** is set up but has never run.
 
 ## Requirements

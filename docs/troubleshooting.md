@@ -50,6 +50,25 @@ If you prefer one list, start the bar with `LABWC_IPC_SOCK= specbar`.
 
 The compositor does not offer `zwlr_foreign_toplevel_manager_v1`. specbar prints nothing then.
 
+## The tray
+
+| Message | Meaning |
+|---|---|
+| `no session bus; running without a tray` | Neither `DBUS_SESSION_BUS_ADDRESS` nor `$XDG_RUNTIME_DIR/bus` is there. Start the session with a D-Bus session bus |
+| `session bus: REASON; running without a tray` | The connection failed or broke. specbar tries again, waiting longer each time, up to 30 seconds |
+| `tray: too many items; some are not shown` | More than 64 items, or 16 of one application |
+
+An application's icon is missing:
+
+- It may only know the X11 tray. `nm-applet` needs `--indicator`: in `~/.config/labwc/autostart`
+  write `nm-applet --indicator &`.
+- It may have looked for a tray before specbar ran. Most applications notice a new tray; restart
+  one that does not.
+- It may say it is passive (nothing to show), which hides it, as in most trays.
+- With another tray running, such as waybar's, both show the same items.
+
+Right click shows no menu: specbar does not draw application menus yet.
+
 ## Icons are missing or generic
 
 | Message | What to do |

@@ -1,7 +1,7 @@
 # Coming from tint2
 
 specbar imitates one tint2 setup: a vertical bar on the left with launcher, one taskbar per
-desktop, and clock. It does **not** read `tint2rc`; you write a
+desktop, system tray and clock. It does **not** read `tint2rc`; you write a
 [specbar configuration](configuration.md). The defaults already correspond to that setup, so
 start from an empty file and change what differs in yours.
 
@@ -19,8 +19,11 @@ start from an empty file and change what differs in yours.
 - **No `wm_menu`:** right and middle clicks on empty bar space do nothing, as a Wayland client
   cannot pass them to the compositor.
 - **No urgent state:** the window protocol has none, so nothing blinks.
+- **The tray** takes StatusNotifierItem icons, not the X11 tray's. Applications that only know
+  the X11 tray do not appear (some have an option: `nm-applet --indicator`), and application menus
+  are not drawn yet.
 - **Tooltips** of launcher icons show the application's name only, not `Name (GenericName)`.
-- **Not there yet:** system tray and battery (`S` and `B` in `panel_items`).
+- **Not there yet:** battery (`B` in `panel_items`).
 
 ## Settings
 
@@ -30,7 +33,7 @@ start from an empty file and change what differs in yours.
 
 | tint2 | specbar |
 |---|---|
-| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `C` `"clock"`. `S`, `B`: not yet. Other items: none |
+| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `C` `"clock"`. `B`: not yet. Other items: none |
 | `panel_size` | `panel.width` for the width; the length is always 100% |
 | `panel_margin` | none |
 | `panel_padding` | `panel.padding` (first two values would be `x`, `y`) and `panel.spacing` (third) |
@@ -144,6 +147,18 @@ The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `activ
 | `tooltip_font` | `tooltip.font` |
 | `tooltip_font_color` | `tooltip.color` |
 
-### System tray and battery
+### System tray
 
-Not there yet: all `systray_*`, `battery_*`, `bat1_*`, `bat2_*` and `ac_*` settings.
+| tint2 | specbar |
+|---|---|
+| `systray_padding` | `tray.padding` and `tray.spacing` |
+| `systray_background_id` | `tray.background` |
+| `systray_sort` | fixed: `ascending` (by title) |
+| `systray_icon_size` | `tray.icon_size` |
+| `systray_icon_asb` | `tray.icon_asb` |
+| `systray_monitor` | different: every bar has the tray |
+| `systray_name_filter` | none |
+
+### Battery
+
+Not there yet: all `battery_*`, `bat1_*`, `bat2_*` and `ac_*` settings.

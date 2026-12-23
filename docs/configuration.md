@@ -204,7 +204,7 @@ built-in colours. These are the built-in ones:
 
 <!-- defaults -->
 ```toml
-[background.box] # launcher, clock, tasklist, the boxes of other workspaces
+[background.box] # launcher, clock, task list, boxes of other workspaces
 fill = "#181818 85"
 border = "#303030 85"
 pressed = { fill = "#303030 85", border = "#606060 85" }

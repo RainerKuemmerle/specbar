@@ -19,9 +19,9 @@
 ## US3: keep it true
 
 - [x] T008 [US3] `tests/docs.rs`: keys, defaults, examples, links; see it fail once per kind
-- [ ] T009 [US3] Rule and script usage in `CLAUDE.md`
+- [x] T009 [US3] Rule and script usage in `CLAUDE.md`
 
 ## Check
 
-- [ ] T010 Follow the README from a clean clone in the rig; record in `quickstart.md`
-- [ ] T011 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+- [x] T010 Follow the README from a clean clone in the rig; record in `quickstart.md`
+- [x] T011 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`

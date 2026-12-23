@@ -1,6 +1,6 @@
 # Feature Specification: README, screenshots and user documentation
 
-**Feature directory**: `007-user-docs` (on `main`) | **Created**: 2026-12-23 | **Status**: Ready
+**Feature directory**: `007-user-docs` (on `main`) | **Created**: 2026-12-23 | **Status**: Implemented
 
 **Input**: roadmap M5.5.
 

@@ -1,8 +1,7 @@
 # specbar
 
-A vertical status bar for Wayland compositors with layer shell, made to look and behave like a
-particular [tint2](https://gitlab.com/o9000/tint2) setup did on X11: launcher, one taskbar per
-workspace, and clock.
+A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
+Wayland: launcher, one taskbar per workspace, and clock, on compositors with layer shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes and clock">
 

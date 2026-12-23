@@ -41,6 +41,20 @@ pub fn prepare(text: &str) -> Option<(String, bool)> {
     (!kept.is_empty()).then(|| (kept.to_owned(), cut))
 }
 
+/// `text` as one line of at most `max` characters, for a list.
+pub fn one_line(text: &str, max: usize) -> String {
+    let mut chars = text.chars().map(|c| match c {
+        '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}' => ' ',
+        c => c,
+    });
+    let mut line: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
+        line.pop();
+        line.push(ELLIPSIS);
+    }
+    line
+}
+
 /// A tooltip: what to draw, and its size in logical pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tip {
@@ -216,6 +230,13 @@ mod tests {
         assert!(!prepare(&"é".repeat(MAX_CHARS)).unwrap().1);
         let (text, cut) = prepare(&"é".repeat(1 << 20)).unwrap();
         assert_eq!((text.chars().count(), cut), (MAX_CHARS, true));
+    }
+
+    #[test]
+    fn a_list_entry_is_one_short_line() {
+        assert_eq!(one_line("a\nb\u{2028}c", 5), "a b c");
+        assert_eq!(one_line("abcdef", 5), "abcd…");
+        assert_eq!(one_line("ééé", 3), "ééé");
     }
 
     /// Whatever fonts the machine has, or none.

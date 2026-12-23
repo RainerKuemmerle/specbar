@@ -150,7 +150,12 @@ impl Windows {
 
     pub fn set_title(&mut self, id: u64, title: String) {
         if let Some(window) = self.get_mut(id) {
-            window.pending.title = Some(bounded(title, MAX_TITLE));
+            // A cut title says so, in its tooltip.
+            window.pending.title = Some(if title.len() > MAX_TITLE {
+                bounded(title, MAX_TITLE - '…'.len_utf8()) + "…"
+            } else {
+                title
+            });
         }
     }
 
@@ -356,6 +361,7 @@ mod tests {
         let window = windows.get(a).unwrap();
         assert_eq!(window.app_id.len(), MAX_APP_ID);
         assert_eq!(window.title.len(), MAX_TITLE / 3 * 3);
+        assert!(window.title.ends_with("€…"));
         for _ in 1..MAX_WINDOWS {
             assert!(windows.add().is_some());
         }

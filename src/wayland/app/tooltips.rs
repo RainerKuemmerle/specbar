@@ -22,6 +22,8 @@ type Key = (u32, ItemId);
 
 /// Of `+N`: more titles than a tooltip has lines, to be marked as cut.
 const MAX_TITLES: usize = 17;
+/// And of each, about one line.
+const MAX_TITLE_CHARS: usize = 60;
 
 #[derive(Default)]
 pub(super) struct Tooltips {
@@ -92,8 +94,7 @@ impl App {
             .iter()
             .filter(|task| !shown(task.window))
             .filter_map(|task| self.windows.get(task.window))
-            // one line each
-            .map(|window| window.title.replace(['\n', '\r'], " "))
+            .map(|window| tooltip::one_line(&window.title, MAX_TITLE_CHARS))
             .filter(|title| !title.trim().is_empty())
             .take(MAX_TITLES)
             .collect();

@@ -11,11 +11,41 @@ use std::thread::{self, ThreadId};
 use std::time::Duration;
 
 use specbar::{Error, event_loop};
-use wayland_client::Connection;
+use wayland_client::protocol::wl_registry;
+use wayland_client::{Connection, Dispatch, QueueHandle};
 use zbus::export::futures_core::Stream;
 use zbus::object_server::SignalEmitter;
 use zbus::{Guid, MessageStream, connection, interface};
 use zruntime::SharedRuntime;
+
+/// Stands in for the bar: it only asks for the registry.
+struct Idle;
+
+impl event_loop::App for Idle {
+    fn start(&mut self, connection: &Connection, queue: &QueueHandle<Self>) {
+        connection.display().get_registry(queue, ());
+    }
+
+    fn update(&mut self, _: &QueueHandle<Self>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn poll(&mut self, _: &mut std::task::Context<'_>) -> Poll<()> {
+        Poll::Pending
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for Idle {
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
 
 struct Server;
 
@@ -88,7 +118,8 @@ fn dbus_and_timers_run_on_the_bar_loop() {
     zruntime::block_on(async {
         let (compositor, ours) = UnixStream::pair().unwrap();
         let connection = Connection::from_socket(ours).unwrap();
-        let mut bar = pin!(event_loop::run(&connection));
+        let mut idle = Idle;
+        let mut bar = pin!(event_loop::run(&connection, &mut idle));
 
         {
             let mut exchange = pin!(exchange(thread::current().id()));

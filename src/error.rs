@@ -13,6 +13,8 @@ pub enum Error {
     Connect(ConnectError),
     /// The connection failed, including by a protocol error. Holds the cause.
     Lost(String),
+    /// The compositor lacks a protocol that a bar needs.
+    Missing(&'static str),
 }
 
 impl fmt::Display for Error {
@@ -23,6 +25,7 @@ impl fmt::Display for Error {
                 write!(f, "cannot connect to the Wayland compositor: {cause}")
             }
             Self::Lost(cause) => write!(f, "lost the Wayland connection: {cause}"),
+            Self::Missing(name) => write!(f, "the compositor does not offer {name}"),
         }
     }
 }

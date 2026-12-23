@@ -1,0 +1,747 @@
+//! Globals, outputs, seats and their events, and the bars they lead to.
+
+use std::cell::RefCell;
+use std::io;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use wayland_client::protocol::{
+    wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm,
+    wl_shm_pool, wl_surface,
+};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
+use wayland_cursor::CursorTheme;
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+    wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+};
+use wayland_protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+    wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+};
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+};
+use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1::ZwlrLayerShellV1,
+    zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
+};
+use zruntime::{Runtime, Shared};
+
+use super::bar::Bar;
+use crate::clock::{self, Zone};
+use crate::config::{Config, Item};
+use crate::layout::{self, Content, ItemId};
+use crate::pointer::Pointer;
+use crate::spawn::Children;
+use crate::text::{LineMetrics, Text};
+use crate::timer::{Alarm, Watch};
+use crate::{Error, event_loop};
+
+/// Linux's code of the left mouse button.
+const BTN_LEFT: u32 = 0x110;
+/// A compositor that keeps closing a bar's surface is left alone after this many times.
+const MAX_CLOSES: u32 = 3;
+/// Larger than any output; configured sizes are not believed beyond this.
+const MAX_LENGTH: u32 = 16384;
+
+/// Why a `wl_display.sync` was sent.
+pub enum Sync {
+    /// All globals have been announced.
+    Start,
+    /// Recreate the closed bar of this output, unless it has gone in the meantime.
+    Recreate(u32),
+}
+
+struct Output {
+    /// The name of the global.
+    name: u32,
+    proxy: wl_output::WlOutput,
+    scale: u32,
+    bar: Option<Bar>,
+    closes: u32,
+    /// Closed, and not to be recreated yet.
+    closed: bool,
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        self.bar = None;
+        if self.proxy.version() >= 3 {
+            self.proxy.release();
+        }
+    }
+}
+
+struct Seat {
+    name: u32,
+    proxy: wl_seat::WlSeat,
+    pointer: Option<(wl_pointer::WlPointer, Option<WpCursorShapeDeviceV1>)>,
+}
+
+impl Seat {
+    fn drop_pointer(&mut self) {
+        if let Some((pointer, device)) = self.pointer.take() {
+            if let Some(device) = device {
+                device.destroy();
+            }
+            if pointer.version() >= 3 {
+                pointer.release();
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Globals {
+    compositor: Option<wl_compositor::WlCompositor>,
+    shm: Option<wl_shm::WlShm>,
+    layer_shell: Option<ZwlrLayerShellV1>,
+    viewporter: Option<WpViewporter>,
+    fractional: Option<WpFractionalScaleManagerV1>,
+    cursor_shape: Option<WpCursorShapeManagerV1>,
+}
+
+/// Cursor images, for compositors without `wp_cursor_shape_v1`.
+struct Cursor {
+    scale: u32,
+    theme: CursorTheme,
+    surface: wl_surface::WlSurface,
+}
+
+pub struct App {
+    config: Config,
+    zone: Zone,
+    time_zone: TimeZone,
+    zone_watch: Option<Watch>,
+    alarm: Alarm,
+    /// The alarm is set for the next minute.
+    armed: bool,
+    text: Text,
+    metrics: Option<Vec<LineMetrics>>,
+    children: Rc<RefCell<Children>>,
+
+    connection: Option<Connection>,
+    globals: Globals,
+    /// The globals present at startup are known.
+    ready: bool,
+    outputs: Vec<Output>,
+    seats: Vec<Seat>,
+    next_bar: u32,
+    cursor: Option<Cursor>,
+
+    pointer: Pointer<(u32, ItemId)>,
+    /// The bar under the pointer.
+    pointer_bar: Option<u32>,
+
+    /// Something shown may have changed.
+    dirty: bool,
+    fatal: Option<Error>,
+}
+
+impl App {
+    pub fn new(
+        runtime: &Runtime<Shared>,
+        config: Config,
+        children: Rc<RefCell<Children>>,
+    ) -> io::Result<Self> {
+        let zone = Zone::from_env();
+        // Before reading the zone, so that no change is missed.
+        let zone_watch = zone.file().and_then(|file| {
+            Watch::new(runtime, file)
+                .map_err(|e| eprintln!("specbar: cannot watch the time zone: {e}"))
+                .ok()
+        });
+        let time_zone = zone.load();
+        Ok(Self {
+            config,
+            zone,
+            time_zone,
+            zone_watch,
+            alarm: Alarm::new(runtime)?,
+            armed: false,
+            text: Text::default(),
+            metrics: None,
+            children,
+            connection: None,
+            globals: Globals::default(),
+            ready: false,
+            outputs: Vec::new(),
+            seats: Vec::new(),
+            next_bar: 1,
+            cursor: None,
+            pointer: Pointer::default(),
+            pointer_bar: None,
+            dirty: false,
+            fatal: None,
+        })
+    }
+
+    fn create_bars(&mut self, queue: &QueueHandle<Self>) {
+        let (Some(compositor), Some(layer_shell)) =
+            (&self.globals.compositor, &self.globals.layer_shell)
+        else {
+            return;
+        };
+        for output in &mut self.outputs {
+            if output.bar.is_some() || output.closed {
+                continue;
+            }
+            output.bar = Some(Bar::new(
+                self.next_bar,
+                self.config.panel.width,
+                &output.proxy,
+                compositor,
+                layer_shell,
+                self.globals.viewporter.as_ref(),
+                self.globals.fractional.as_ref(),
+                queue,
+            ));
+            self.next_bar += 1;
+        }
+    }
+
+    fn draw_bars(&mut self, queue: &QueueHandle<Self>) {
+        let Some(shm) = &self.globals.shm else {
+            return;
+        };
+        if !self
+            .outputs
+            .iter()
+            .any(|o| o.bar.as_ref().is_some_and(|b| b.size.is_some()))
+        {
+            return;
+        }
+        let lines = clock::lines(&self.config.clock.lines, Timestamp::now(), &self.time_zone);
+        let metrics = self.metrics.get_or_insert_with(|| {
+            let lines = &self.config.clock.lines;
+            lines
+                .iter()
+                .map(|l| self.text.line_metrics(&l.font))
+                .collect()
+        });
+        let content = Content {
+            clock: &lines,
+            clock_metrics: metrics,
+        };
+        for output in &mut self.outputs {
+            let Some(bar) = &mut output.bar else {
+                continue;
+            };
+            let Some(size) = bar.size else {
+                continue;
+            };
+            let id = bar.id;
+            let (scene, targets) = layout::layout(&self.config, &content, size, |item| {
+                self.pointer.state((id, item))
+            });
+            bar.targets = targets;
+            let scale = bar.scale(output.scale);
+            bar.draw(scene, size, scale, &mut self.text, shm, queue);
+        }
+    }
+
+    /// The clock only ticks while a bar shows it.
+    fn set_alarm(&mut self) {
+        let shown = self.outputs.iter().any(|o| o.bar.is_some());
+        if shown == self.armed {
+            return;
+        }
+        let next = shown.then(|| clock::next_minute(Timestamp::now().as_second()));
+        match self.alarm.set(next) {
+            Ok(()) => self.armed = shown,
+            Err(e) => eprintln!("specbar: cannot set the clock timer: {e}"),
+        }
+    }
+
+    fn bar_mut(&mut self, id: u32) -> Option<&mut Bar> {
+        self.outputs
+            .iter_mut()
+            .filter_map(|o| o.bar.as_mut())
+            .find(|b| b.id == id)
+    }
+
+    /// Forget the pointer if the bar under it has gone.
+    fn check_pointer(&mut self) {
+        if let Some(id) = self.pointer_bar
+            && self.bar_mut(id).is_none()
+        {
+            self.pointer_bar = None;
+            self.pointer.left();
+            self.dirty = true;
+        }
+    }
+
+    fn pointer_at(&mut self, id: u32, x: f64, y: f64) {
+        let target = self
+            .bar_mut(id)
+            .and_then(|bar| layout::target_at(&bar.targets, x, y));
+        self.pointer.moved(target.map(|item| (id, item)));
+        self.dirty = true;
+    }
+
+    fn click(&mut self, item: ItemId, button: u32) {
+        match self.config.panel.items.get(item.module) {
+            Some(Item::Clock) if button == BTN_LEFT => {
+                if let Some(command) = &self.config.clock.command {
+                    self.children.borrow_mut().shell(command);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The arrow, on entering a bar.
+    fn set_cursor(
+        &mut self,
+        pointer: &wl_pointer::WlPointer,
+        serial: u32,
+        scale: u32,
+        queue: &QueueHandle<Self>,
+    ) {
+        let device = self
+            .seats
+            .iter()
+            .filter_map(|s| s.pointer.as_ref())
+            .find(|(p, _)| p == pointer)
+            .and_then(|(_, device)| device.as_ref());
+        if let Some(device) = device {
+            device.set_shape(serial, Shape::Default);
+            return;
+        }
+
+        let (Some(connection), Some(shm), Some(compositor)) = (
+            &self.connection,
+            &self.globals.shm,
+            &self.globals.compositor,
+        ) else {
+            return;
+        };
+        if self.cursor.as_ref().is_none_or(|c| c.scale != scale) {
+            let size = std::env::var("XCURSOR_SIZE")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .filter(|s| (1..=256).contains(s))
+                .unwrap_or(24);
+            let Ok(theme) = CursorTheme::load(connection, shm.clone(), size * scale) else {
+                return;
+            };
+            if let Some(old) = self.cursor.take() {
+                old.surface.destroy();
+            }
+            self.cursor = Some(Cursor {
+                scale,
+                theme,
+                surface: compositor.create_surface(queue, 0),
+            });
+        }
+        let Some(cursor) = &mut self.cursor else {
+            return;
+        };
+        let name = if cursor.theme.get_cursor("default").is_some() {
+            "default"
+        } else {
+            "left_ptr"
+        };
+        let Some(image) = cursor.theme.get_cursor(name) else {
+            return;
+        };
+        let image = &image[0];
+        let (width, height) = image.dimensions();
+        let (x, y) = image.hotspot();
+        let scale = cursor.scale as i32;
+        if cursor.surface.version() >= 3 {
+            cursor.surface.set_buffer_scale(scale);
+        }
+        cursor.surface.attach(Some(image), 0, 0);
+        cursor.surface.damage(0, 0, width as i32, height as i32);
+        cursor.surface.commit();
+        pointer.set_cursor(
+            serial,
+            Some(&cursor.surface),
+            x as i32 / scale,
+            y as i32 / scale,
+        );
+    }
+}
+
+impl event_loop::App for App {
+    fn start(&mut self, connection: &Connection, queue: &QueueHandle<Self>) {
+        self.connection = Some(connection.clone());
+        let display = connection.display();
+        display.get_registry(queue, ());
+        display.sync(queue, Sync::Start);
+    }
+
+    fn update(&mut self, queue: &QueueHandle<Self>) -> Result<(), Error> {
+        if let Some(error) = self.fatal.take() {
+            return Err(error);
+        }
+        if std::mem::take(&mut self.dirty) && self.ready {
+            self.create_bars(queue);
+            self.check_pointer();
+            self.draw_bars(queue);
+        }
+        self.set_alarm();
+        Ok(())
+    }
+
+    fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        let mut woken = Poll::Pending;
+        if self.armed
+            && let Poll::Ready(result) = self.alarm.poll(cx)
+        {
+            if let Err(e) = result {
+                eprintln!("specbar: the clock timer failed: {e}");
+            }
+            self.armed = false;
+            self.dirty = true;
+            woken = Poll::Ready(());
+        }
+        if let Some(watch) = &self.zone_watch
+            && let Poll::Ready(result) = watch.poll(cx)
+        {
+            match result {
+                Ok(()) => self.time_zone = self.zone.load(),
+                Err(e) => {
+                    eprintln!("specbar: cannot watch the time zone: {e}");
+                    self.zone_watch = None;
+                }
+            }
+            self.dirty = true;
+            woken = Poll::Ready(());
+        }
+        woken
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for App {
+    fn event(
+        app: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } => {
+                macro_rules! bind {
+                    ($max:expr, $data:expr) => {
+                        registry.bind(name, version.min($max), queue, $data)
+                    };
+                }
+                let globals = &mut app.globals;
+                match interface.as_str() {
+                    "wl_compositor" => globals.compositor = Some(bind!(6, ())),
+                    "wl_shm" => globals.shm = Some(bind!(1, ())),
+                    "zwlr_layer_shell_v1" => globals.layer_shell = Some(bind!(4, ())),
+                    "wp_viewporter" => globals.viewporter = Some(bind!(1, ())),
+                    "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
+                    "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
+                    "wl_output" => {
+                        app.outputs.push(Output {
+                            name,
+                            proxy: bind!(4, name),
+                            scale: 1,
+                            bar: None,
+                            closes: 0,
+                            closed: false,
+                        });
+                        app.dirty = true;
+                    }
+                    "wl_seat" => app.seats.push(Seat {
+                        name,
+                        proxy: bind!(5, name),
+                        pointer: None,
+                    }),
+                    _ => {}
+                }
+            }
+            wl_registry::Event::GlobalRemove { name } => {
+                app.outputs.retain(|o| o.name != name);
+                app.seats.retain_mut(|seat| {
+                    if seat.name != name {
+                        return true;
+                    }
+                    seat.drop_pointer();
+                    if seat.proxy.version() >= 5 {
+                        seat.proxy.release();
+                    }
+                    false
+                });
+                app.dirty = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, Sync> for App {
+    fn event(
+        app: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        sync: &Sync,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let wl_callback::Event::Done { .. } = event else {
+            return;
+        };
+        match sync {
+            Sync::Start => {
+                app.ready = true;
+                let globals = &app.globals;
+                app.fatal = [
+                    (globals.compositor.is_none(), "wl_compositor"),
+                    (globals.shm.is_none(), "wl_shm"),
+                    (globals.layer_shell.is_none(), "zwlr_layer_shell_v1"),
+                ]
+                .into_iter()
+                .find(|(missing, _)| *missing)
+                .map(|(_, name)| Error::Missing(name));
+            }
+            Sync::Recreate(name) => {
+                if let Some(output) = app.outputs.iter_mut().find(|o| o.name == *name) {
+                    output.closed = false;
+                }
+            }
+        }
+        app.dirty = true;
+    }
+}
+
+impl Dispatch<wl_output::WlOutput, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &wl_output::WlOutput,
+        event: wl_output::Event,
+        name: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(output) = app.outputs.iter_mut().find(|o| o.name == *name) else {
+            return;
+        };
+        match event {
+            wl_output::Event::Scale { factor } => {
+                output.scale = u32::try_from(factor).unwrap_or(1).clamp(1, 8);
+            }
+            wl_output::Event::Done => app.dirty = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &ZwlrLayerSurfaceV1,
+        event: zwlr_layer_surface_v1::Event,
+        id: &u32,
+        connection: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwlr_layer_surface_v1::Event::Configure {
+                serial,
+                width,
+                height,
+            } => {
+                let width = match width {
+                    0 => app.config.panel.width,
+                    w => w,
+                };
+                let size = (width.min(MAX_LENGTH) as i32, height.min(MAX_LENGTH) as i32);
+                if let Some(bar) = app.bar_mut(*id) {
+                    bar.configure(serial, size);
+                    app.dirty = true;
+                }
+            }
+            zwlr_layer_surface_v1::Event::Closed => {
+                let Some(output) = app
+                    .outputs
+                    .iter_mut()
+                    .find(|o| o.bar.as_ref().is_some_and(|b| b.id == *id))
+                else {
+                    return;
+                };
+                output.bar = None;
+                output.closed = true;
+                output.closes += 1;
+                // Usually the output is going away, and its removal arrives before the answer.
+                if output.closes <= MAX_CLOSES {
+                    connection
+                        .display()
+                        .sync(queue, Sync::Recreate(output.name));
+                }
+                app.dirty = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_surface::WlSurface, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        id: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_surface::Event::PreferredBufferScale { factor } = event
+            && let Some(bar) = app.bar_mut(*id)
+        {
+            bar.preferred_scale = u32::try_from(factor).ok().filter(|f| (1..=8).contains(f));
+            app.dirty = true;
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, u32> for App {
+    fn event(
+        app: &mut Self,
+        _: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        id: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && let Some(bar) = app.bar_mut(*id)
+        {
+            bar.preferred_fraction = Some(scale).filter(|s| *s > 0);
+            app.dirty = true;
+        }
+    }
+}
+
+impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for App {
+    fn event(
+        app: &mut Self,
+        _: &wl_buffer::WlBuffer,
+        event: wl_buffer::Event,
+        free: &Arc<AtomicBool>,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_buffer::Event::Release = event {
+            free.store(true, Ordering::Relaxed);
+            // In case a draw waited for a buffer.
+            app.dirty = true;
+        }
+    }
+}
+
+impl Dispatch<wl_seat::WlSeat, u32> for App {
+    fn event(
+        app: &mut Self,
+        proxy: &wl_seat::WlSeat,
+        event: wl_seat::Event,
+        name: &u32,
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+        else {
+            return;
+        };
+        let Some(seat) = app.seats.iter_mut().find(|s| s.name == *name) else {
+            return;
+        };
+        if !capabilities.contains(wl_seat::Capability::Pointer) {
+            seat.drop_pointer();
+            app.pointer_bar = None;
+            app.pointer.left();
+            app.dirty = true;
+        } else if seat.pointer.is_none() {
+            let pointer = proxy.get_pointer(queue, ());
+            let device = app
+                .globals
+                .cursor_shape
+                .as_ref()
+                .map(|manager| manager.get_pointer(&pointer, queue, ()));
+            seat.pointer = Some((pointer, device));
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for App {
+    fn event(
+        app: &mut Self,
+        pointer: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_pointer::Event::Enter {
+                serial,
+                surface,
+                surface_x,
+                surface_y,
+            } => {
+                let Some((id, scale)) = app.outputs.iter().find_map(|o| {
+                    let bar = o.bar.as_ref().filter(|b| b.surface == surface)?;
+                    Some((bar.id, bar.scale(o.scale).div_ceil(crate::paint::UNSCALED)))
+                }) else {
+                    return;
+                };
+                app.pointer_bar = Some(id);
+                app.set_cursor(pointer, serial, scale, queue);
+                app.pointer_at(id, surface_x, surface_y);
+            }
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => {
+                if let Some(id) = app.pointer_bar {
+                    app.pointer_at(id, surface_x, surface_y);
+                }
+            }
+            wl_pointer::Event::Leave { .. } => {
+                app.pointer_bar = None;
+                app.pointer.left();
+                app.dirty = true;
+            }
+            wl_pointer::Event::Button {
+                button,
+                state: WEnum::Value(state),
+                ..
+            } => {
+                if state == wl_pointer::ButtonState::Pressed {
+                    app.pointer.pressed(button);
+                } else if let Some(((_, item), button)) = app.pointer.released(button) {
+                    app.click(item, button);
+                }
+                app.dirty = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(App: wl_compositor::WlCompositor);
+delegate_noop!(App: ignore wl_shm::WlShm);
+delegate_noop!(App: wl_shm_pool::WlShmPool);
+delegate_noop!(App: ZwlrLayerShellV1);
+delegate_noop!(App: WpViewporter);
+delegate_noop!(App: WpViewport);
+delegate_noop!(App: WpFractionalScaleManagerV1);
+delegate_noop!(App: WpCursorShapeManagerV1);
+delegate_noop!(App: WpCursorShapeDeviceV1);

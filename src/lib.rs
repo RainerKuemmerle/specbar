@@ -15,27 +15,49 @@ pub mod spawn;
 pub mod style;
 pub mod text;
 pub mod timer;
+pub mod wayland;
+
+use std::cell::RefCell;
+use std::future::poll_fn;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::Poll;
 
 use wayland_client::Connection;
 use zruntime::SharedRuntime;
 use zruntime::signal::{Signal, Signals};
 
+pub use config::Config;
 pub use error::Error;
 
 /// Runs the bar until SIGTERM or SIGINT, or until the Wayland connection fails.
-pub fn run() -> Result<(), Error> {
+pub fn run(config: Config) -> Result<(), Error> {
     zruntime::block_on(async {
         let runtime = SharedRuntime::current().map_err(Error::Setup)?;
         // Before connecting, so that a signal that arrives during startup is not lost.
-        let mut signals =
-            Signals::new(&runtime, [Signal::Terminate, Signal::Interrupt]).map_err(Error::Setup)?;
+        let mut signals = Signals::new(
+            &runtime,
+            [Signal::Terminate, Signal::Interrupt, Signal::Child],
+        )
+        .map_err(Error::Setup)?;
         let connection = Connection::connect_to_env().map_err(Error::Connect)?;
 
-        let mut bar = std::pin::pin!(event_loop::run(&connection));
-        let mut stop = std::pin::pin!(signals.recv());
-        std::future::poll_fn(|cx| {
-            if let std::task::Poll::Ready(signal) = stop.as_mut().poll(cx) {
-                return std::task::Poll::Ready(signal.map(drop).map_err(Error::Setup));
+        let children = Rc::new(RefCell::new(spawn::Children::default()));
+        let mut app =
+            wayland::App::new(&runtime, config, Rc::clone(&children)).map_err(Error::Setup)?;
+
+        let mut bar = pin!(event_loop::run(&connection, &mut app));
+        let mut stop = pin!(async {
+            loop {
+                match signals.recv().await {
+                    Ok(Signal::Child) => children.borrow_mut().reap(),
+                    other => return other,
+                }
+            }
+        });
+        poll_fn(|cx| {
+            if let Poll::Ready(signal) = stop.as_mut().poll(cx) {
+                return Poll::Ready(signal.map(drop).map_err(Error::Setup));
             }
             bar.as_mut()
                 .poll(cx)

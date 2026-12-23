@@ -102,7 +102,7 @@ adjustments, and places the launcher anywhere among the panel items.
 
 ## Assumptions
 
-- Entries and icons are read at startup; changes need a restart of specbar.
+- Entries are read at startup and icons when first drawn; changes need a restart of specbar.
 - `launcher.icon_theme` applies to the whole panel, so it lives in `[panel]`, for M3 and M6.
 - `Terminal=true`: none of the configured applications uses it; a config key is enough.
 - A launcher with nothing to show takes neither space nor spacing.

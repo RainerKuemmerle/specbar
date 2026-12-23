@@ -12,7 +12,7 @@
   (research R1); tests with temporary themes including cycles
 - [ ] T005 [P] `src/icons/decode.rs`: bounded PNG and SVG decoding and scaling (research R5); tests
   with hostile input
-- [ ] T006 `src/icons/mod.rs`: `Icons` with bounded cache and fallback image (data-model.md)
+- [ ] T006 `src/icons/mod.rs`: `Icons` with fallback image; cache bounds of data-model.md `Icon request`
 
 ## Phase 2: US1 See the launcher (P1), US4 Configure (P3)
 
@@ -30,7 +30,7 @@
 
 - [ ] T013 [US2] `src/launcher.rs`, `src/spawn.rs`: command for an entry (`Path`, `Terminal`,
   token variables, inherited ones removed); tests for arguments, environment and reaping
-- [ ] T014 [US2] `src/wayland/activation.rs`: tokens, deadline, bounded pending launches (R6)
+- [ ] T014 [US2] `src/wayland/activation.rs`: tokens, deadline, bounds of data-model.md `Pending launch` (R6)
 - [ ] T015 [US2] `src/wayland/app.rs`: bind the global, launch on left click with serial and seat
 - [ ] T016 [US2] `examples/activate.rs`: client that activates its window with its token
 

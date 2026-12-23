@@ -202,11 +202,36 @@ impl Session {
         }
     }
 
-    /// Everything asked for until the bar has been quiet for a while.
+    /// Reads until the bar has handled all events so far, however long that takes on a busy
+    /// machine. Requests are answered in order: a passing seat is bound, which shows that the
+    /// events were read, and then released, which shows that what they led to was sent.
+    fn settle(&mut self, seen: &mut Vec<Request>) {
+        const PASSING: u32 = 1000;
+        const RELEASE: u16 = 3;
+        global(&mut self.peer, REGISTRY, PASSING, "wl_seat", 5);
+        let seat = loop {
+            let next = self.read();
+            if (next.0, next.1) == (REGISTRY, 0) && next.2[0] == PASSING {
+                break bound(&next.2).1;
+            }
+            seen.push(next);
+        };
+        event(&mut self.peer, REGISTRY, 1, &[PASSING]);
+        loop {
+            let next = self.read();
+            if (next.0, next.1) == (seat, RELEASE) {
+                break;
+            }
+            seen.push(next);
+        }
+    }
+
+    /// Everything asked for until the bar has handled all events and been quiet for a while.
     pub fn drain(&mut self) -> Vec<Request> {
+        let mut seen = Vec::new();
+        self.settle(&mut seen);
         let quiet = Duration::from_millis(200);
         self.peer.set_read_timeout(Some(quiet)).unwrap();
-        let mut seen = Vec::new();
         while self.peer.peek_byte() {
             seen.push(self.read());
         }

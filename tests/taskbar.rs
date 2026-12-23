@@ -150,12 +150,13 @@ fn more_windows_than_are_listed() {
     }
     let mut writer = s.peer.try_clone().unwrap();
     let writing = std::thread::spawn(move || writer.write_all(&wire).unwrap());
+    // Before draining, which writes to the same socket.
+    writing.join().unwrap();
     let destroyed = s
         .drain()
         .iter()
         .filter(|r| r.1 == DESTROY && r.0 >= SERVER)
         .count();
-    writing.join().unwrap();
     assert_eq!(destroyed, 300 - 256);
     s.end();
 }

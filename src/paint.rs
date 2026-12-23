@@ -33,11 +33,17 @@ pub struct Image {
     pub data: Vec<u8>,
 }
 
+/// No bar needs more: a compositor that asks for it is not to exhaust the memory.
+const MAX_PIXELS: u64 = 1 << 24;
+
 /// Draws `scene` on a transparent image of the given logical size. Returns `None` for a size
-/// without pixels.
+/// without pixels, or with more than `MAX_PIXELS`.
 pub fn paint(scene: &[Op], width: i32, height: i32, scale: u32, text: &mut Text) -> Option<Image> {
     let width = u32::try_from(physical(width, scale)).ok()?;
     let height = u32::try_from(physical(height, scale)).ok()?;
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return None;
+    }
     let mut pixmap = Pixmap::new(width, height)?;
     for op in scene {
         match op {
@@ -242,5 +248,6 @@ mod tests {
     #[test]
     fn nothing_to_draw_on() {
         assert!(paint(&[], 0, 10, UNSCALED, &mut Text::default()).is_none());
+        assert!(paint(&[], 16384, 16384, UNSCALED, &mut Text::default()).is_none());
     }
 }

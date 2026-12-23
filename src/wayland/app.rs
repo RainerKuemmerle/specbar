@@ -250,7 +250,8 @@ impl App {
 
     /// The clock only ticks while a bar shows it.
     fn set_alarm(&mut self) {
-        let shown = self.outputs.iter().any(|o| o.bar.is_some());
+        let shown = self.config.panel.items.contains(&Item::Clock)
+            && self.outputs.iter().any(|o| o.bar.is_some());
         if shown == self.armed {
             return;
         }

@@ -15,10 +15,10 @@
 - [X] T003 [US1] `src/windows.rs`: data-model.md `Window.place`, `Window.used`; tests
 - [X] T004 [US1] `src/placement.rs`: apply a tree (research R3, R4), mismatch, boxes; a test per row
   of R4, reused ids, sticky, duplicate names
-- [ ] T005 [US1] `src/config.rs`, `examples/config.toml`: contracts/config.md; test
-- [ ] T006 [US1] `src/layout.rs`: boxes of equal height, current background, per-box pages (FR-008),
+- [X] T005 [US1] `src/config.rs`, `examples/config.toml`: contracts/config.md; test
+- [X] T006 [US1] `src/layout.rs`: boxes of equal height, current background, per-box pages (FR-008),
   `Part::Box`; tests with the numbers of research R6
-- [ ] T007 [US1] `src/wayland/workspaces.rs`: bind the manager when the IPC is configured, feed the
+- [X] T007 [US1] `src/wayland/workspaces.rs`: bind the manager when the IPC is configured, feed the
   model, activate
 
 ## Phase 3: US3 Never lose a window (P1)
@@ -27,13 +27,13 @@
   timeout, backoff (research R5, data-model.md `IPC state`); `tests/ipc.rs` against a fake socket:
   requests, events, coalescing, bad magic, oversize, truncation, timeout, refusal, disconnect,
   reconnect, no socket
-- [ ] T009 [US3] `src/wayland/app.rs`, `toplevels.rs`, `src/lib.rs`: drive the client, stamps, reads
+- [X] T009 [US3] `src/wayland/app.rs`, `toplevels.rs`, `src/lib.rs`: drive the client, stamps, reads
   on new handles and workspace changes, flat fallback
 
 ## Phase 4: US2 Mouse (P1)
 
-- [ ] T010 [US2] `src/wayland/app.rs`: box click, switch before acting in another box (FR-005)
-- [ ] T011 [US2] `tests/workspaces.rs`: the binary with fake compositor and fake IPC: placement,
+- [X] T010 [US2] `src/wayland/app.rs`: box click, switch before acting in another box (FR-005)
+- [X] T011 [US2] `tests/workspaces.rs`: the binary with fake compositor and fake IPC: placement,
   clicks in every box, sticky, held-back windows, loss and return of the IPC, mismatch
 
 ## Phase 5: US4 More applications (P3)

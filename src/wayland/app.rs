@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::io;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,18 +38,22 @@ use zruntime::{Runtime, Shared};
 use super::activation::{Activation, Click};
 use super::bar::Bar;
 use super::toplevels::{self, Toplevels};
+use super::workspaces::{self, ExtWorkspaces};
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
 use crate::config::{Action, Config, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
+use crate::ipc::client::{Client, Timing, Update};
 use crate::launcher;
 use crate::layout::{self, Content, ItemId, Part};
+use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::spawn::Children;
 use crate::text::{LineMetrics, Text};
 use crate::timer::{Alarm, Watch};
 use crate::windows::{Task, TaskState, Windows};
+use crate::workspaces::Workspaces;
 use crate::{Error, event_loop};
 
 /// Linux's codes of the mouse buttons.
@@ -167,9 +172,17 @@ pub struct App {
     pub(super) toplevels: Toplevels,
     /// Which icon the windows of an application get.
     apps: Apps,
-    /// What the taskbar shows, and the window that chooses its page.
+    /// What the taskbar shows, and the window that chooses its page. With `boxes`, one per
+    /// workspace, those are shown instead.
     tasks: Vec<Task>,
     anchor: Option<u64>,
+    boxes: Option<Vec<TaskBox>>,
+
+    pub(super) workspaces: Workspaces,
+    pub(super) ext: ExtWorkspaces,
+    /// Which window is on which workspace.
+    pub(super) ipc: Client,
+    placement: Placement,
 
     connection: Option<Connection>,
     globals: Globals,
@@ -205,7 +218,15 @@ impl App {
                 .ok()
         });
         let time_zone = zone.load();
+        let socket = std::env::var_os("LABWC_IPC_SOCK")
+            .filter(|path| !path.is_empty() && config.panel.items.contains(&Item::Taskbar))
+            .map(PathBuf::from);
         Ok(Self {
+            boxes: None,
+            workspaces: Workspaces::default(),
+            ext: ExtWorkspaces::default(),
+            ipc: Client::new(runtime, socket, Timing::default()),
+            placement: Placement::default(),
             icons: Icons::new(&config.panel.icon_theme),
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
@@ -298,6 +319,7 @@ impl App {
             clock: &lines,
             clock_metrics: metrics,
             tasks: &self.tasks,
+            boxes: self.boxes.as_deref(),
             anchor: self.anchor,
             more_metrics: metrics.first().copied().unwrap_or_default(),
         };
@@ -386,14 +408,58 @@ impl App {
     pub(super) fn tasks_changed(&mut self) {
         let tasks = self.windows.tasks();
         let anchor = self.windows.last_active();
-        if tasks != self.tasks || anchor != self.anchor {
-            (self.tasks, self.anchor) = (tasks, anchor);
+        // One box per workspace while the IPC places the windows, or is about to for the first
+        // time. Otherwise one list, so that no window is lost.
+        let placed = self.ipc.starting() || (self.ipc.up() && !self.placement.mismatch());
+        let boxes = (placed && !self.workspaces.list().is_empty())
+            .then(|| placement::boxes(&tasks, &self.workspaces));
+        if tasks != self.tasks || anchor != self.anchor || boxes != self.boxes {
+            (self.tasks, self.anchor, self.boxes) = (tasks, anchor, boxes);
             self.dirty = true;
         }
     }
 
-    /// What a button or the wheel does to the task of `window`.
-    fn act(&self, window: u64, action: Action, item: ItemId, seat: u32) {
+    /// The workspaces are complete.
+    pub(super) fn workspaces_done(&mut self) {
+        let epoch = self.workspaces.epoch();
+        if !self.workspaces.done() {
+            return;
+        }
+        // Names and order are what the tree is matched by. A mere switch needs no new one.
+        if self.workspaces.epoch() != epoch {
+            self.ipc.want_tree();
+        }
+        self.tasks_changed();
+    }
+
+    fn ipc_update(&mut self, update: Update) {
+        match update {
+            Update::Nothing => return,
+            Update::Tree(tree, stamp) => {
+                self.placement.apply(
+                    &tree,
+                    stamp,
+                    &mut self.windows,
+                    self.toplevels.objects(),
+                    &self.workspaces,
+                );
+            }
+            Update::Lost => self.placement.reset(&mut self.windows),
+        }
+        self.tasks_changed();
+    }
+
+    /// What a button or the wheel does to the task of `window`. In the box of another workspace
+    /// it first switches there, as tint2 does, except to close; and there is nothing to minimize
+    /// by a click.
+    fn act(&self, window: u64, mut action: Action, item: ItemId, seat: u32) {
+        let elsewhere = item.group != 0 && self.workspaces.current() != Some(item.group);
+        if elsewhere && !matches!(action, Action::Close | Action::None) {
+            self.ext.activate(item.group);
+            if action == Action::ToggleIconify {
+                action = Action::Toggle;
+            }
+        }
         let Some(state) = self.windows.get(window).map(|w| w.state) else {
             return;
         };
@@ -463,6 +529,7 @@ impl App {
                     (Part::Window(window), BTN_RIGHT) => (window, taskbar.mouse_right),
                     // Focusing the first of the next page turns to it.
                     (Part::More(window), BTN_LEFT) => (window, Action::Toggle),
+                    (Part::Box, BTN_LEFT) => return self.ext.activate(item.group),
                     _ => return,
                 };
                 self.act(window, action, item, seat);
@@ -596,6 +663,14 @@ impl event_loop::App for App {
 
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         let mut woken = self.activation.poll(cx);
+        let stamp = Stamp {
+            windows: self.windows.last_id(),
+            workspaces: self.workspaces.epoch(),
+        };
+        if let Poll::Ready(update) = self.ipc.poll(cx, stamp) {
+            self.ipc_update(update);
+            woken = Poll::Ready(());
+        }
         if self.armed
             && let Poll::Ready(result) = self.alarm.poll(cx)
         {
@@ -656,6 +731,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     {
                         // Alive as long as the connection, or until it says `finished`.
                         let _: ZwlrForeignToplevelManagerV1 = bind!(toplevels::VERSION, ());
+                    }
+                    "ext_workspace_manager_v1" if app.ipc.enabled() => {
+                        app.ext.manager = Some(bind!(workspaces::VERSION, ()));
                     }
                     "xdg_activation_v1" => {
                         let manager: XdgActivationV1 = bind!(1, ());

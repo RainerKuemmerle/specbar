@@ -38,6 +38,7 @@ task_padding = 4    # from the left border of a task to its icon
 task_background = "item"
 active_background = "task-active" # the focused window
 minimized_background = "item"
+current_background = "active" # box of the current workspace; "background" is the others
 icon_asb = [90, 0, 0]
 active_icon_asb = [100, 0, 0]
 minimized_icon_asb = [35, 0, 0]

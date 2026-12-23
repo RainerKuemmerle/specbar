@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::asb::Asb;
 use crate::config::{Config, Item};
+use crate::placement::TaskBox;
 use crate::scene::{Op, Rect, Scene};
 use crate::style::{Background, State};
 use crate::text::LineMetrics;
@@ -14,8 +15,9 @@ use crate::windows::{Task, TaskState};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemId {
     pub module: usize,
-    /// Which of the item's boxes, so that a window can be in several. The flat list has one, 0.
-    pub group: usize,
+    /// Which of the item's boxes, so that a window can be in several: the workspace of a box of
+    /// the taskbar, else 0.
+    pub group: u64,
     pub part: Part,
 }
 
@@ -27,6 +29,8 @@ pub enum Part {
     Window(u64),
     /// The cell standing for the tasks not shown; the window is the first of the next page.
     More(u64),
+    /// The free space of a workspace's box.
+    Box,
 }
 
 /// A clickable area, in logical pixels of the bar.
@@ -49,6 +53,8 @@ pub struct Content<'a> {
     pub clock_metrics: &'a [LineMetrics],
     /// The taskbar's entries, in order.
     pub tasks: &'a [Task],
+    /// One box per workspace in place of the one list of `tasks`.
+    pub boxes: Option<&'a [TaskBox]>,
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -115,17 +121,57 @@ pub fn layout(
         };
         match item {
             Item::Taskbar => {
-                push_box(&mut scene, config.taskbar.background, rect, State::Normal);
-                let hits = draw_tasks(&mut scene, config, content, rect, |part| state(id(part)));
                 // The whole width of the bar, as in tint2.
-                targets.extend(hits.into_iter().map(|(part, hit)| Target {
-                    id: id(part),
-                    rect: Rect {
-                        x: bounds.x,
-                        width: bounds.width,
-                        ..hit
-                    },
-                }));
+                let wide = |hit: Rect| Rect {
+                    x: bounds.x,
+                    width: bounds.width,
+                    ..hit
+                };
+                let Some(boxes) = content.boxes else {
+                    push_box(&mut scene, config.taskbar.background, rect, State::Normal);
+                    let hits = draw_tasks(
+                        &mut scene,
+                        config,
+                        (content.tasks, content.anchor),
+                        content.more_metrics,
+                        rect,
+                        |part| state(id(part)),
+                    );
+                    targets.extend(hits.into_iter().map(|(part, hit)| Target {
+                        id: id(part),
+                        rect: wide(hit),
+                    }));
+                    continue_below(&mut top, length, panel.spacing);
+                    continue;
+                };
+                for (task_box, rect) in boxes.iter().zip(shares(rect, boxes.len(), panel.spacing)) {
+                    let id = |part| ItemId {
+                        module,
+                        group: task_box.workspace,
+                        part,
+                    };
+                    let background = if task_box.current {
+                        config.taskbar.current_background
+                    } else {
+                        config.taskbar.background
+                    };
+                    push_box(&mut scene, background, rect, state(id(Part::Box)));
+                    let hits = draw_tasks(
+                        &mut scene,
+                        config,
+                        (&task_box.tasks, task_box.anchor),
+                        content.more_metrics,
+                        rect,
+                        |part| state(id(part)),
+                    );
+                    // The tasks first: the box is what is left.
+                    targets.extend(hits.into_iter().chain([(Part::Box, rect)]).map(
+                        |(part, hit)| Target {
+                            id: id(part),
+                            rect: wide(hit),
+                        },
+                    ));
+                }
             }
             Item::Launcher => {
                 draw_launcher(&mut scene, config, content, &launcher, rect, |index| {
@@ -149,11 +195,33 @@ pub fn layout(
                 targets.push(Target { id, rect });
             }
         }
-        if length > 0 {
-            top += length + panel.spacing as i32;
-        }
+        continue_below(&mut top, length, panel.spacing);
     }
     (scene, targets)
+}
+
+/// Moves `top` past an item of `length`; an empty one takes no spacing.
+fn continue_below(top: &mut i32, length: i32, spacing: u32) {
+    if length > 0 {
+        *top += length + spacing as i32;
+    }
+}
+
+/// `rect` cut into `count` equal rows, `spacing` apart, the first ones taking what is left over,
+/// as tint2 does.
+fn shares(rect: Rect, count: usize, spacing: u32) -> impl Iterator<Item = Rect> {
+    let count = i32::try_from(count).unwrap_or(i32::MAX).max(1);
+    let spacing = spacing as i32;
+    let room = rect
+        .height
+        .saturating_sub((count - 1).saturating_mul(spacing))
+        .max(0);
+    let (height, rest) = (room / count, room % count);
+    (0..count).map(move |n| Rect {
+        y: rect.y + n * (height + spacing) + n.min(rest),
+        height: height + i32::from(n < rest),
+        ..rect
+    })
 }
 
 fn border_of(background: Option<Background>) -> i32 {
@@ -312,7 +380,8 @@ impl Cells {
 fn draw_tasks(
     scene: &mut Scene,
     config: &Config,
-    content: &Content<'_>,
+    (tasks, anchor): (&[Task], Option<u64>),
+    more_metrics: LineMetrics,
     rect: Rect,
     state: impl Fn(Part) -> State,
 ) -> Vec<(Part, Rect)> {
@@ -320,10 +389,9 @@ fn draw_tasks(
     let border = border_of(taskbar.background);
     let [x, y] = taskbar.padding.map(|p| p as i32);
     let inner = rect.inset(border + x, border + y);
-    let tasks = content.tasks;
     let anchor = tasks
         .iter()
-        .position(|t| Some(t.window) == content.anchor)
+        .position(|t| Some(t.window) == anchor)
         .unwrap_or(0);
     let cells = Cells::new(
         tasks.len(),
@@ -383,7 +451,7 @@ fn draw_tasks(
         let part = Part::More(task.window);
         push_box(scene, taskbar.task_background, cell, state(part));
         if let Some(line) = config.clock.lines.first() {
-            let metrics = content.more_metrics;
+            let metrics = more_metrics;
             scene.push(Op::Text {
                 rect: cell,
                 text: format!("+{}", tasks.len() - cells.count),
@@ -462,6 +530,7 @@ mod tests {
             clock: &[],
             clock_metrics: &[],
             tasks: &[],
+            boxes: None,
             anchor: None,
             more_metrics: METRICS[0],
         }
@@ -694,6 +763,96 @@ mod tests {
         assert!(matches!(&scene[1], Op::Box { rect, .. } if *rect == cell(1)));
         assert_eq!(targets[1].rect, rect(36, 34));
         assert_eq!(target_at(&targets, 0.0, 35.5), None);
+    }
+
+    fn task_box(workspace: u64, current: bool, count: usize) -> TaskBox {
+        TaskBox {
+            workspace,
+            current,
+            tasks: tasks(count),
+            anchor: None,
+        }
+    }
+
+    #[test]
+    fn workspace_boxes_share_the_height_as_in_tint2() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Taskbar, Item::Clock];
+        let boxes = [
+            task_box(1, true, 0),
+            task_box(2, false, 2),
+            task_box(3, false, 0),
+            task_box(4, false, 20),
+        ];
+        let content = Content {
+            boxes: Some(&boxes),
+            clock: &["23 Dec".to_owned(), "18:42".to_owned()],
+            clock_metrics: &METRICS,
+            ..empty()
+        };
+        let pressed = ItemId {
+            module: 0,
+            group: 3,
+            part: Part::Box,
+        };
+        let (scene, targets) = layout(&config, &content, (42, 800), |id| {
+            if id == pressed {
+                State::Pressed
+            } else {
+                State::Normal
+            }
+        });
+        // tint2 with four desktops: rows 0..191, 193..384, 386..576, 578..768
+        let places = [(0, 191), (193, 191), (386, 190), (578, 190)];
+        let of_box = |group| {
+            targets
+                .iter()
+                .find(|t| t.id.group == group && t.id.part == Part::Box)
+                .unwrap()
+                .rect
+        };
+        for (n, (y, height)) in places.into_iter().enumerate() {
+            assert_eq!(of_box(n as u64 + 1), rect(y, height));
+        }
+        let paint = |y| {
+            scene.iter().find_map(|op| match op {
+                Op::Box { rect, paint, .. } if rect.y == y => Some(*paint),
+                _ => None,
+            })
+        };
+        let current = config.taskbar.current_background.unwrap().normal;
+        let other = config.taskbar.background.unwrap();
+        assert_eq!(paint(0), Some(current));
+        assert_eq!(paint(193), Some(other.normal));
+        assert_eq!(paint(386), Some(other.pressed));
+        // tasks are inside their box, and hit before it
+        let at = |y| target_at(&targets, 0.0, y).map(|id| (id.group, id.part));
+        assert_eq!(at(194.0), Some((2, Part::Window(1))));
+        assert_eq!(at(229.0), Some((2, Part::Window(2))));
+        assert_eq!(at(300.0), Some((2, Part::Box)));
+        assert_eq!(at(1.0), Some((1, Part::Box)));
+        assert_eq!(at(192.0), None);
+        // each box pages by itself
+        assert_eq!(at(578.0 + 1.0), Some((4, Part::Window(1))));
+        assert!(
+            targets
+                .iter()
+                .any(|t| t.id.group == 4 && matches!(t.id.part, Part::More(_)))
+        );
+    }
+
+    #[test]
+    fn boxes_that_do_not_fit_do_not_fail() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Taskbar];
+        let boxes: Vec<TaskBox> = (1..=64).map(|n| task_box(n, false, 3)).collect();
+        for height in [0, 1, 100, 800] {
+            let content = Content {
+                boxes: Some(&boxes),
+                ..empty()
+            };
+            layout(&config, &content, (42, height), |_| State::Normal);
+        }
     }
 
     #[test]

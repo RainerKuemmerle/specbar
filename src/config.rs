@@ -63,6 +63,8 @@ pub struct Taskbar {
     pub task_background: Option<Background>,
     pub active_background: Option<Background>,
     pub minimized_background: Option<Background>,
+    /// The box of the current workspace; `background` is the others and the flat list.
+    pub current_background: Option<Background>,
     pub icon_asb: Asb,
     pub active_icon_asb: Asb,
     pub minimized_icon_asb: Asb,
@@ -246,6 +248,7 @@ impl Default for Config {
                 task_background: item,
                 active_background: backgrounds.remove("task-active"),
                 minimized_background: item,
+                current_background: backgrounds.remove("active"),
                 icon_asb: Asb::new(90, 0, 0),
                 active_icon_asb: Asb::IDENTITY,
                 minimized_icon_asb: Asb::new(35, 0, 0),
@@ -317,6 +320,7 @@ struct FileTaskbar {
     task_background: Option<Spanned<String>>,
     active_background: Option<Spanned<String>>,
     minimized_background: Option<Spanned<String>>,
+    current_background: Option<Spanned<String>>,
     icon_asb: Option<Asb>,
     active_icon_asb: Option<Asb>,
     minimized_icon_asb: Option<Asb>,
@@ -471,6 +475,7 @@ impl Config {
         config.taskbar.task_background = backgrounds.get("item").copied();
         config.taskbar.active_background = backgrounds.get("task-active").copied();
         config.taskbar.minimized_background = backgrounds.get("item").copied();
+        config.taskbar.current_background = backgrounds.get("active").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -534,6 +539,11 @@ impl Config {
                 "minimized_background",
                 taskbar.minimized_background,
                 &mut target.minimized_background,
+            ),
+            (
+                "current_background",
+                taskbar.current_background,
+                &mut target.current_background,
             ),
         ] {
             if let Some(name) = name {
@@ -826,6 +836,21 @@ mod tests {
         assert_eq!(config.taskbar.mouse_scroll_down, Action::Iconify);
         assert_eq!(config.taskbar.active_background, None);
         assert_eq!(config.taskbar.minimized_icon_asb, Asb::new(50, 0, 0));
+    }
+
+    #[test]
+    fn the_box_of_the_current_workspace_has_its_own_background() {
+        let default = Config::default().taskbar;
+        assert_ne!(default.current_background, default.background);
+        let config = Config::parse("[taskbar]\ncurrent_background = \"none\"\n").unwrap();
+        assert_eq!(config.taskbar.current_background, None);
+        // a redefined "active" is used
+        let config = Config::parse("[background.active]\nfill = \"#010203 50\"\n").unwrap();
+        assert_ne!(
+            config.taskbar.current_background,
+            default.current_background
+        );
+        assert!(Config::parse("[taskbar]\ncurrent_background = \"nope\"\n").is_err());
     }
 
     #[test]

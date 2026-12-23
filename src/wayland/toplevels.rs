@@ -30,6 +30,13 @@ impl Toplevels {
             .map(|(id, _)| *id)
     }
 
+    /// The object id and the window of each handle, by which the IPC names them.
+    pub fn objects(&self) -> impl Iterator<Item = (u32, u64)> {
+        self.handles
+            .iter()
+            .map(|(id, handle)| (handle.id().protocol_id(), *id))
+    }
+
     /// Asks for what `action` means for a window in `state`, whose task is `active`. Nothing is
     /// asked for that already holds. `at` is where its task is, for minimize animations.
     pub fn act(
@@ -104,7 +111,11 @@ impl Dispatch<Manager, ()> for App {
     ) {
         match event {
             manager::Event::Toplevel { toplevel } => match app.windows.add() {
-                Some(id) => app.toplevels.handles.push((id, toplevel)),
+                Some(id) => {
+                    app.toplevels.handles.push((id, toplevel));
+                    // The IPC can only place a handle that is there when asked.
+                    app.ipc.want_tree();
+                }
                 None => toplevel.destroy(),
             },
             // No more events: what is listed would only grow stale.

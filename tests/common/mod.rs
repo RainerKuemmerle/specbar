@@ -1,9 +1,11 @@
 //! A compositor that only owns a socket, so that the binary can be tested without one.
 #![allow(dead_code)] // each test file uses its own part
 
+pub mod session;
+
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -29,12 +31,22 @@ impl Fake {
         self.dir.join("wayland-test")
     }
 
+    /// A path next to the socket.
+    pub fn file(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+
     /// Starts the binary with an environment that names only this socket.
     pub fn specbar(&self, args: &[&str]) -> Bar {
+        self.specbar_env(args, &[])
+    }
+
+    fn specbar_env(&self, args: &[&str], env: &[(&str, &Path)]) -> Bar {
         let child = Command::new(env!("CARGO_BIN_EXE_specbar"))
             .args(args)
             .env_clear()
             .env("WAYLAND_DISPLAY", self.socket())
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -49,9 +61,13 @@ impl Fake {
     }
 
     pub fn connected_with(&self, args: &[&str]) -> (Bar, UnixStream) {
+        self.connected_env(args, &[])
+    }
+
+    pub fn connected_env(&self, args: &[&str], env: &[(&str, &Path)]) -> (Bar, UnixStream) {
         let listener = UnixListener::bind(self.socket()).unwrap();
         listener.set_nonblocking(true).unwrap();
-        let mut bar = self.specbar(args);
+        let mut bar = self.specbar_env(args, env);
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut peer = loop {
             match listener.accept() {

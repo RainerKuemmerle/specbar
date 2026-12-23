@@ -70,3 +70,5 @@ scripts gives a readable tooltip of bounded size. Markup is shown as written.
 - Direction formatting characters are removed, so a title cannot reorder what is around it;
   right-to-left scripts still display right to left.
 - Menus (M6) are not built; the popup placement is written so that they can use it.
+- The 540 px wrap width assumes outputs of at least 600 logical pixels; on a narrower one a long
+  tooltip would cover the bar.

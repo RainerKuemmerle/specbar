@@ -73,6 +73,7 @@ impl Item {
     }
 
     fn note(&self, call: String) {
+        println!("{call}");
         self.log.lock().unwrap().push(call);
     }
 }

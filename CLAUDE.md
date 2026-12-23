@@ -81,11 +81,15 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in the `contracts/` of `specs/002-*` to `005-*`
+  format in the `contracts/` of `specs/002-*` to `006-*`
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/layout.rs`: panel items and their click targets (`ItemId`)
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
 - `src/pointer.rs`: hover, press and click
+- `src/tooltip.rs`: which item's tooltip is up, and how one looks; text from outside is bounded
+  and cleaned here. `src/wayland/app/tooltips.rs` gives each item its text and drives the popup
+- `src/wayland/popup.rs`: popups of a bar and where they go (menus can use it);
+  `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
@@ -105,7 +109,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
-  the taskbar (windows, pointer and wheel played by the fake compositor; its session is in
+  tooltips (the popup protocol), the taskbar (windows, pointer and wheel played by the fake
+  compositor; its session is in
   `tests/common/session.rs`), the IPC client against a fake socket, and both together
 
 ## Adding a module
@@ -116,6 +121,10 @@ Add an `Item` to `config.rs` with its table, give it a length and a draw arm in 
 A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a
 `Part`. Name things that can
 move, such as windows, by identity and never by position.
+
+A tooltip for the items of a module is an arm in `App::tip_text`
+(`src/wayland/app/tooltips.rs`); placing, drawing and updating it follow. The text may change at
+any time and may be anything.
 
 ## Rules of drawing
 

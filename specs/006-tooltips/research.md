@@ -21,3 +21,9 @@ variety.
 
 **R5 Input**: an empty input region, so the popup never takes the pointer; no grab. A menu (M6)
 adds a grab and keeps the region.
+
+**R6 Memory** (measured, release): the first tooltip adds about 0.2 MB of `LiberationSans`; CJK,
+Arabic, Hebrew and emoji titles about 4 MB of mapped fonts. A character that needs a search
+through all fonts (Thai, runes, hieroglyphs here) makes `cosmic-text` map many of them, once:
++20 MB file-backed, clean pages the kernel can drop, and +3 MB private. Keeping it is cheaper
+than reading the font list again after every such tooltip.

@@ -639,6 +639,8 @@ mod tests {
             .map(|i| Task {
                 window: i as u64 + 1,
                 icon: "x".into(),
+                place: Default::default(),
+                used: 0,
                 state: match i {
                     1 => TaskState::Minimized,
                     2 => TaskState::Active,

@@ -4,16 +4,16 @@
 
 ## Phase 1: Foundation
 
-- [ ] T001 [P] `src/workspaces.rs`: model of data-model.md `Workspace.name`, `Workspace.coordinates`,
+- [X] T001 [P] `src/workspaces.rs`: model of data-model.md `Workspace.name`, `Workspace.coordinates`,
   `Workspace.hidden`, atomic `done`, order (research R1), epoch; tests
-- [ ] T002 [P] `src/ipc/protocol.rs`: frame codec and tree parser (research R2, R3, R5; data-model.md
+- [X] T002 [P] `src/ipc/protocol.rs`: frame codec and tree parser (research R2, R3, R5; data-model.md
   `Tree`); tests with malformed, oversized, truncated, wrongly typed and unknown input;
   `serde_json` in `Cargo.toml`
 
 ## Phase 2: US1 See which window is where (P1)
 
-- [ ] T003 [US1] `src/windows.rs`: data-model.md `Window.place`, `Window.used`; tests
-- [ ] T004 [US1] `src/placement.rs`: apply a tree (research R3, R4), mismatch, boxes; a test per row
+- [X] T003 [US1] `src/windows.rs`: data-model.md `Window.place`, `Window.used`; tests
+- [X] T004 [US1] `src/placement.rs`: apply a tree (research R3, R4), mismatch, boxes; a test per row
   of R4, reused ids, sticky, duplicate names
 - [ ] T005 [US1] `src/config.rs`, `examples/config.toml`: contracts/config.md; test
 - [ ] T006 [US1] `src/layout.rs`: boxes of equal height, current background, per-box pages (FR-008),
@@ -23,7 +23,7 @@
 
 ## Phase 3: US3 Never lose a window (P1)
 
-- [ ] T008 [US3] `src/ipc/client.rs`: non-blocking connect, subscribe, one request at a time, reply
+- [X] T008 [US3] `src/ipc/client.rs`: non-blocking connect, subscribe, one request at a time, reply
   timeout, backoff (research R5, data-model.md `IPC state`); `tests/ipc.rs` against a fake socket:
   requests, events, coalescing, bad magic, oversize, truncation, timeout, refusal, disconnect,
   reconnect, no socket

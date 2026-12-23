@@ -14,8 +14,10 @@ jiff = "1"
 png = "0.18"
 # SVG icons. No text, fonts, embedded raster images or svgz.
 resvg = { version = "0.51", default-features = false }
-rustix = { version = "1.1", features = ["fs", "time"] }
+rustix = { version = "1.1", features = ["fs", "net", "time"] }
 serde = { version = "1", features = ["derive"] }
+# To read the labwc IPC.
+serde_json = "1"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 toml = "1"
 # Only to enable `log`: without it the backend prints its own lines to standard error.
@@ -27,5 +29,4 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 
 [dev-dependencies]
-rustix = { version = "1.1", features = ["net"] }
 zbus = { version = "6.8", features = ["p2p"] }

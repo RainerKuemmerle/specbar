@@ -16,6 +16,20 @@ pub struct WindowState {
     pub activated: bool,
 }
 
+/// The workspace a window is on, as far as is known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// Nothing that should know the window has been told yet.
+    #[default]
+    Pending,
+    /// Asked, and not told: it goes to the current workspace.
+    Unlisted,
+    /// Shown on all workspaces.
+    Sticky,
+    /// On the workspace with this identity.
+    On(u64),
+}
+
 #[derive(Debug, Default)]
 pub struct Window {
     /// Never used again for another window. Higher for a newer one.
@@ -27,6 +41,9 @@ pub struct Window {
     pub parent: Option<u64>,
     /// The icon name; empty for the generic one.
     pub icon: Rc<str>,
+    pub place: Place,
+    /// Higher for a window that was the active task later; zero if never.
+    used: u64,
     /// Shown from the first `done`.
     listed: bool,
     pending: Pending,
@@ -54,6 +71,9 @@ pub struct Task {
     pub window: u64,
     pub icon: Rc<str>,
     pub state: TaskState,
+    pub place: Place,
+    /// Higher for a task that was active later; zero if never.
+    pub used: u64,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +83,7 @@ pub struct Windows {
     last_id: u64,
     /// The task that was active most recently.
     last_active: Option<u64>,
+    last_use: u64,
 }
 
 /// At most `max` bytes, cut between characters.
@@ -91,6 +112,30 @@ impl Windows {
 
     pub fn get(&self, id: u64) -> Option<&Window> {
         self.list.iter().find(|w| w.id == id)
+    }
+
+    /// The highest number given to a window yet.
+    pub fn last_id(&self) -> u64 {
+        self.last_id
+    }
+
+    /// Takes in what is known of the windows up to `known`. A window of which `found` says
+    /// nothing keeps its place, or is unlisted if it had none. Later windows are left alone.
+    pub fn place(&mut self, known: u64, found: impl Fn(u64) -> Option<Place>) {
+        for window in self.list.iter_mut().filter(|w| w.id <= known) {
+            match found(window.id) {
+                Some(place) => window.place = place,
+                None if window.place == Place::Pending => window.place = Place::Unlisted,
+                None => {}
+            }
+        }
+    }
+
+    /// Nothing is known of any window's place any more.
+    pub fn unplace(&mut self) {
+        for window in &mut self.list {
+            window.place = Place::Pending;
+        }
     }
 
     fn get_mut(&mut self, id: u64) -> Option<&mut Window> {
@@ -194,7 +239,14 @@ impl Windows {
             .iter()
             .find(|w| w.listed && w.state.activated)
             .map(|w| self.root(w).id);
-        if active.is_some() {
+        if let Some(id) = active {
+            if self.last_active != active {
+                self.last_use += 1;
+                let used = self.last_use;
+                if let Some(window) = self.get_mut(id) {
+                    window.used = used;
+                }
+            }
             self.last_active = active;
         } else if self.last_active.is_some_and(|id| self.get(id).is_none()) {
             self.last_active = None;
@@ -215,6 +267,8 @@ impl Windows {
             .map(|w| Task {
                 window: w.id,
                 icon: Rc::clone(&w.icon),
+                place: w.place,
+                used: w.used,
                 state: if active.contains(&w.id) {
                     TaskState::Active
                 } else if w.state.minimized {
@@ -350,6 +404,46 @@ mod tests {
         windows.set_parent(a, Some(a));
         windows.done(a);
         assert_eq!(order(&windows), [a]);
+    }
+
+    #[test]
+    fn places_are_given_to_known_windows_only() {
+        let mut windows = Windows::default();
+        let a = open(&mut windows, "a");
+        let b = open(&mut windows, "b");
+        let known = windows.last_id();
+        let later = open(&mut windows, "c");
+        let places = |w: &Windows| w.tasks().iter().map(|t| t.place).collect::<Vec<_>>();
+        windows.place(known, |id| (id != b).then_some(Place::On(7)));
+        assert_eq!(
+            places(&windows),
+            [Place::On(7), Place::Unlisted, Place::Pending]
+        );
+        // silence moves nothing that has a place
+        windows.place(later, |id| (id == b).then_some(Place::Sticky));
+        assert_eq!(
+            places(&windows),
+            [Place::On(7), Place::Sticky, Place::Unlisted]
+        );
+        windows.unplace();
+        assert_eq!(places(&windows), [Place::Pending; 3]);
+        assert_eq!(windows.get(a).unwrap().place, Place::Pending);
+    }
+
+    #[test]
+    fn use_is_stamped_in_order() {
+        let mut windows = Windows::default();
+        let a = open(&mut windows, "a");
+        let b = open(&mut windows, "b");
+        let used = |w: &Windows| w.tasks().iter().map(|t| t.used).collect::<Vec<_>>();
+        assert_eq!(used(&windows), [0, 0]);
+        state(&mut windows, b, false, true);
+        state(&mut windows, b, false, false);
+        state(&mut windows, a, false, true);
+        assert_eq!(used(&windows), [2, 1]);
+        // still active: no new stamp, so nothing to redraw
+        state(&mut windows, a, false, true);
+        assert_eq!(used(&windows), [2, 1]);
     }
 
     #[test]

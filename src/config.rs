@@ -1,5 +1,6 @@
 //! The configuration file: format, defaults and validation.
-//! See `specs/002-bar-with-clock/contracts/config.md`.
+//! See `specs/002-bar-with-clock/contracts/config.md` and
+//! `specs/003-launcher/contracts/config.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -10,6 +11,7 @@ use serde::Deserialize;
 use serde::de::{Deserializer, Error as _};
 use toml::Spanned;
 
+use crate::asb::Asb;
 use crate::style::{Background, Color, Paint};
 
 /// No configuration needs more than this.
@@ -19,6 +21,7 @@ const MAX_FILE: u64 = 1 << 20;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Item {
+    Launcher,
     /// Fills the space that the other items leave. Empty until there is a taskbar.
     Taskbar,
     Clock,
@@ -28,6 +31,7 @@ pub enum Item {
 pub struct Config {
     pub panel: Panel,
     pub clock: Clock,
+    pub launcher: Launcher,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +42,27 @@ pub struct Panel {
     pub padding: [u32; 2],
     pub spacing: u32,
     pub background: Option<Background>,
+    /// The icon theme of all modules.
+    pub icon_theme: String,
+    /// Applied to an icon under the pointer, after the module's own adjustment.
+    pub hover_icon_asb: Asb,
+    pub pressed_icon_asb: Asb,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Launcher {
+    /// Desktop entry files; a leading `~` is the home directory.
+    pub apps: Vec<String>,
+    pub icon_size: u32,
+    pub background: Option<Background>,
+    pub icon_background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between icons.
+    pub spacing: u32,
+    pub icon_asb: Asb,
+    /// Put before the command of an entry with `Terminal=true`.
+    pub terminal: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,7 +160,8 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
 
 impl Default for Config {
     fn default() -> Self {
-        let box_ = builtin_backgrounds().remove("box");
+        let mut backgrounds = builtin_backgrounds();
+        let box_ = backgrounds.remove("box");
         let line = |format: &str, size| Line {
             format: format.to_owned(),
             font: Font {
@@ -146,10 +172,29 @@ impl Default for Config {
         Self {
             panel: Panel {
                 width: 42,
-                items: vec![Item::Taskbar, Item::Clock],
+                items: vec![Item::Launcher, Item::Taskbar, Item::Clock],
                 padding: [0, 0],
                 spacing: 2,
                 background: None,
+                icon_theme: "Adwaita".to_owned(),
+                hover_icon_asb: Asb::new(100, 0, 10),
+                pressed_icon_asb: Asb::new(100, 0, 25),
+            },
+            launcher: Launcher {
+                apps: [
+                    "/usr/share/applications/firefox.desktop",
+                    "/usr/share/applications/org.gnome.Nautilus.desktop",
+                    "~/.local/share/applications/editor.desktop",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                icon_size: 24,
+                background: box_,
+                icon_background: backgrounds.remove("item"),
+                padding: [5, 5],
+                spacing: 1,
+                icon_asb: Asb::IDENTITY,
+                terminal: vec!["x-terminal-emulator".to_owned(), "-e".to_owned()],
             },
             clock: Clock {
                 background: box_,
@@ -170,6 +215,7 @@ impl Default for Config {
 struct File {
     panel: FilePanel,
     clock: FileClock,
+    launcher: FileLauncher,
     background: BTreeMap<String, FileBackground>,
 }
 
@@ -181,6 +227,22 @@ struct FilePanel {
     padding: Option<[Bounded<0, 1000>; 2]>,
     spacing: Option<Bounded<0, 1000>>,
     background: Option<Spanned<String>>,
+    icon_theme: Option<String>,
+    hover_icon_asb: Option<Asb>,
+    pressed_icon_asb: Option<Asb>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileLauncher {
+    apps: Option<Vec<String>>,
+    icon_size: Option<Bounded<1, 256>>,
+    background: Option<Spanned<String>>,
+    icon_background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    icon_asb: Option<Asb>,
+    terminal: Option<Spanned<Vec<String>>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -265,6 +327,26 @@ impl<'de> Deserialize<'de> for Font {
     }
 }
 
+impl<'de> Deserialize<'de> for Asb {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let [alpha, saturation, brightness] = <[i64; 3]>::deserialize(deserializer)?;
+        let within = |value: i64, low: i64| {
+            if (low..=100).contains(&value) {
+                Ok(value)
+            } else {
+                Err(D::Error::custom(format!(
+                    "{value} is not within {low} to 100"
+                )))
+            }
+        };
+        Ok(Self::new(
+            within(alpha, 0)? as u8,
+            within(saturation, -100)? as i8,
+            within(brightness, -100)? as i8,
+        ))
+    }
+}
+
 /// A `strftime` format that can format a time.
 struct Format(String);
 
@@ -301,6 +383,8 @@ impl Config {
                 .map(|(name, background)| (name, background.resolve())),
         );
         config.clock.background = backgrounds.get("box").copied();
+        config.launcher.background = backgrounds.get("box").copied();
+        config.launcher.icon_background = backgrounds.get("item").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -334,6 +418,46 @@ impl Config {
         }
         if let Some(name) = panel.background {
             config.panel.background = lookup("panel.background", name)?;
+        }
+
+        if let Some(theme) = panel.icon_theme {
+            config.panel.icon_theme = theme;
+        }
+        if let Some(asb) = panel.hover_icon_asb {
+            config.panel.hover_icon_asb = asb;
+        }
+        if let Some(asb) = panel.pressed_icon_asb {
+            config.panel.pressed_icon_asb = asb;
+        }
+
+        let launcher = file.launcher;
+        if let Some(apps) = launcher.apps {
+            config.launcher.apps = apps;
+        }
+        if let Some(size) = launcher.icon_size {
+            config.launcher.icon_size = size.0;
+        }
+        if let Some(name) = launcher.background {
+            config.launcher.background = lookup("launcher.background", name)?;
+        }
+        if let Some(name) = launcher.icon_background {
+            config.launcher.icon_background = lookup("launcher.icon_background", name)?;
+        }
+        if let Some(padding) = launcher.padding {
+            config.launcher.padding = padding.map(|p| p.0);
+        }
+        if let Some(spacing) = launcher.spacing {
+            config.launcher.spacing = spacing.0;
+        }
+        if let Some(asb) = launcher.icon_asb {
+            config.launcher.icon_asb = asb;
+        }
+        if let Some(terminal) = launcher.terminal {
+            if terminal.get_ref().first().is_none_or(String::is_empty) {
+                let what = "launcher.terminal: expected a program".to_owned();
+                return Err(invalid_at(text, terminal.span().start, what));
+            }
+            config.launcher.terminal = terminal.into_inner();
         }
 
         let clock = file.clock;
@@ -461,6 +585,27 @@ mod tests {
     }
 
     #[test]
+    fn the_launcher_and_icon_keys() {
+        let config = Config::parse(
+            "[panel]\nicon_theme = \"hicolor\"\npressed_icon_asb = [90, -5, 0]\n\
+             [launcher]\napps = [\"~/a.desktop\"]\nicon_size = 32\nbackground = \"none\"\n\
+             padding = [1, 2]\nterminal = [\"foot\"]\n[background.item]\nfill = \"#000000\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.icon_theme, "hicolor");
+        assert_eq!(config.panel.pressed_icon_asb, Asb::new(90, -5, 0));
+        assert_eq!(config.panel.hover_icon_asb, Asb::new(100, 0, 10));
+        assert_eq!(config.launcher.apps, ["~/a.desktop"]);
+        assert_eq!(config.launcher.icon_size, 32);
+        assert_eq!(config.launcher.background, None);
+        assert_eq!(config.launcher.padding, [1, 2]);
+        assert_eq!(config.launcher.spacing, 1);
+        assert_eq!(config.launcher.terminal, ["foot"]);
+        let fill = config.launcher.icon_background.unwrap().normal.fill;
+        assert_eq!(fill, Color::rgb(0, 100));
+    }
+
+    #[test]
     fn errors_name_line_and_key() {
         for (text, line, key) in [
             ("[panel]\nwidht = 1\n", "line 2", "widht"),
@@ -481,6 +626,19 @@ mod tests {
                 "panel.background",
             ),
             ("[clock]\nlines = []\n", "line 2", "clock.lines"),
+            (
+                "[panel]\nhover_icon_asb = [101, 0, 0]\n",
+                "line 2",
+                "hover_icon_asb",
+            ),
+            ("[launcher]\nicon_asb = [100, 0]\n", "line 2", "icon_asb"),
+            ("[launcher]\nicon_size = 0\n", "line 2", "icon_size"),
+            ("[launcher]\nterminal = []\n", "line 2", "launcher.terminal"),
+            (
+                "[launcher]\nicon_background = \"no\"\n",
+                "line 2",
+                "launcher.icon_background",
+            ),
             (
                 "[clock]\nlines = [{ format = \"%H:%\", font = \"a 8\" }]\n",
                 "line 2",

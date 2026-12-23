@@ -11,6 +11,7 @@ pub mod error;
 pub mod event_loop;
 pub mod file;
 pub mod icons;
+pub mod launcher;
 pub mod layout;
 pub mod paint;
 pub mod pointer;

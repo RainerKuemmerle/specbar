@@ -26,15 +26,20 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
 };
 use zruntime::{Runtime, Shared};
 
+use super::activation::{Activation, Click};
 use super::bar::Bar;
 use crate::clock::{self, Zone};
 use crate::config::{Config, Item};
+use crate::desktop::Entry;
+use crate::icons::Icons;
+use crate::launcher;
 use crate::layout::{self, Content, ItemId};
 use crate::pointer::Pointer;
 use crate::spawn::Children;
@@ -55,6 +60,27 @@ pub enum Sync {
     Start,
     /// Recreate the closed bar of this output, unless it has gone in the meantime.
     Recreate(u32),
+}
+
+/// The launcher's applications and the icon of each.
+struct Entries {
+    list: Vec<Entry>,
+    icons: Vec<Rc<str>>,
+}
+
+impl Entries {
+    fn load(config: &Config) -> Self {
+        let list = if config.panel.items.contains(&Item::Launcher) {
+            launcher::load(&config.launcher.apps)
+        } else {
+            Vec::new()
+        };
+        let icons = list
+            .iter()
+            .map(|e| e.icon.as_deref().unwrap_or_default().into())
+            .collect();
+        Self { list, icons }
+    }
 }
 
 struct Output {
@@ -126,6 +152,10 @@ pub struct App {
     text: Text,
     metrics: Option<Vec<LineMetrics>>,
     children: Rc<RefCell<Children>>,
+    icons: Icons,
+    /// Read when a bar is first drawn.
+    entries: Option<Entries>,
+    pub(super) activation: Activation,
 
     connection: Option<Connection>,
     globals: Globals,
@@ -160,6 +190,9 @@ impl App {
         });
         let time_zone = zone.load();
         Ok(Self {
+            icons: Icons::new(&config.panel.icon_theme),
+            entries: None,
+            activation: Activation::new(runtime, Rc::clone(&children)),
             step: clock::step(&config.clock.lines),
             config,
             zone,
@@ -221,13 +254,19 @@ impl App {
         }
         let lines = clock::lines(&self.config.clock.lines, Timestamp::now(), &self.time_zone);
         let metrics = self.metrics.get_or_insert_with(|| {
-            let lines = &self.config.clock.lines;
+            // No font is read for a clock that is not shown.
+            let shown = self.config.panel.items.contains(&Item::Clock);
+            let lines: &[_] = if shown { &self.config.clock.lines } else { &[] };
             lines
                 .iter()
                 .map(|l| self.text.line_metrics(&l.font))
                 .collect()
         });
+        let entries = self
+            .entries
+            .get_or_insert_with(|| Entries::load(&self.config));
         let content = Content {
+            launcher: &entries.icons,
             clock: &lines,
             clock_metrics: metrics,
         };
@@ -244,7 +283,15 @@ impl App {
             });
             bar.targets = targets;
             let scale = bar.scale(output.scale);
-            bar.draw(scene, size, scale, &mut self.text, shm, queue);
+            bar.draw(
+                scene,
+                size,
+                scale,
+                &mut self.text,
+                &mut self.icons,
+                shm,
+                queue,
+            );
         }
     }
 
@@ -288,12 +335,38 @@ impl App {
         self.dirty = true;
     }
 
-    fn click(&mut self, item: ItemId, button: u32) {
+    fn click(
+        &mut self,
+        item: ItemId,
+        button: u32,
+        (serial, seat): (u32, u32),
+        queue: &QueueHandle<Self>,
+    ) {
         match self.config.panel.items.get(item.module) {
             Some(Item::Clock) if button == BTN_LEFT => {
                 if let Some(command) = &self.config.clock.command {
                     self.children.borrow_mut().shell(command);
                 }
+            }
+            Some(Item::Launcher) if button == BTN_LEFT => {
+                let entry = self.entries.as_ref().and_then(|e| e.list.get(item.index));
+                let Some(entry) = entry else {
+                    return;
+                };
+                let command = launcher::command(entry, &self.config.launcher.terminal);
+                let seat = self.seats.iter().find(|s| s.name == seat);
+                let surface = self
+                    .outputs
+                    .iter()
+                    .filter_map(|o| o.bar.as_ref())
+                    .find(|b| Some(b.id) == self.pointer_bar)
+                    .map(|b| &b.surface);
+                let click = seat.zip(surface).map(|(seat, surface)| Click {
+                    serial,
+                    seat: &seat.proxy,
+                    surface,
+                });
+                self.activation.launch(command, click, queue);
             }
             _ => {}
         }
@@ -395,7 +468,7 @@ impl event_loop::App for App {
     }
 
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
-        let mut woken = Poll::Pending;
+        let mut woken = self.activation.poll(cx);
         if self.armed
             && let Poll::Ready(result) = self.alarm.poll(cx)
         {
@@ -451,6 +524,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wp_viewporter" => globals.viewporter = Some(bind!(1, ())),
                     "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
                     "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
+                    "xdg_activation_v1" => {
+                        let manager: XdgActivationV1 = bind!(1, ());
+                        app.activation.manager = Some(manager);
+                    }
                     "wl_output" => {
                         app.outputs.push(Output {
                             name,
@@ -672,7 +749,7 @@ impl Dispatch<wl_seat::WlSeat, u32> for App {
             app.pointer.left();
             app.dirty = true;
         } else if seat.pointer.is_none() {
-            let pointer = proxy.get_pointer(queue, ());
+            let pointer = proxy.get_pointer(queue, *name);
             let device = app
                 .globals
                 .cursor_shape
@@ -683,12 +760,12 @@ impl Dispatch<wl_seat::WlSeat, u32> for App {
     }
 }
 
-impl Dispatch<wl_pointer::WlPointer, ()> for App {
+impl Dispatch<wl_pointer::WlPointer, u32> for App {
     fn event(
         app: &mut Self,
         pointer: &wl_pointer::WlPointer,
         event: wl_pointer::Event,
-        _: &(),
+        seat: &u32,
         _: &Connection,
         queue: &QueueHandle<Self>,
     ) {
@@ -724,6 +801,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for App {
                 app.dirty = true;
             }
             wl_pointer::Event::Button {
+                serial,
                 button,
                 state: WEnum::Value(state),
                 ..
@@ -731,7 +809,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for App {
                 if state == wl_pointer::ButtonState::Pressed {
                     app.pointer.pressed(button);
                 } else if let Some(((_, item), button)) = app.pointer.released(button) {
-                    app.click(item, button);
+                    app.click(item, button, (serial, *seat), queue);
                 }
                 app.dirty = true;
             }

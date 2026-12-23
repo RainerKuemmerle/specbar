@@ -1,6 +1,9 @@
 //! What a bar shows, in logical pixels. Two equal scenes look the same, so that a bar is only
 //! drawn again when its scene changes.
 
+use std::rc::Rc;
+
+use crate::asb::Asb;
 use crate::config::Font;
 use crate::style::{Color, Paint};
 
@@ -38,6 +41,12 @@ pub enum Op {
         rect: Rect,
         paint: Paint,
         border_width: u32,
+    },
+    /// An icon filling `rect`, by theme name or path, with two adjustments.
+    Icon {
+        rect: Rect,
+        name: Rc<str>,
+        adjust: [Asb; 2],
     },
     /// One line of text, centred horizontally in `rect` and clipped to it.
     Text {

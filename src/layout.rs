@@ -1,6 +1,9 @@
 //! Places the panel items along the bar, from top to bottom, and asks each to draw itself.
 //! Every item registers what can be clicked, so that modules share hover and click handling.
 
+use std::rc::Rc;
+
+use crate::asb::Asb;
 use crate::config::{Config, Item};
 use crate::scene::{Op, Rect, Scene};
 use crate::style::{Background, State};
@@ -26,6 +29,8 @@ pub fn target_at(targets: &[Target], x: f64, y: f64) -> Option<ItemId> {
 
 /// What the modules show and how their text measures.
 pub struct Content<'a> {
+    /// The icon of each launcher entry; empty for one without.
+    pub launcher: &'a [Rc<str>],
     /// The clock's lines, formatted.
     pub clock: &'a [String],
     pub clock_metrics: &'a [LineMetrics],
@@ -52,6 +57,7 @@ pub fn layout(
     let [x, y] = panel.padding.map(|p| p as i32);
     let area = bounds.inset(border + x, border + y);
 
+    let launcher = Grid::launcher(config, content.launcher.len(), area.width);
     // `None` fills what the others leave.
     let lengths: Vec<Option<i32>> = panel
         .items
@@ -59,9 +65,12 @@ pub fn layout(
         .map(|item| match item {
             Item::Taskbar => None,
             Item::Clock => Some(clock_length(config, content)),
+            Item::Launcher => Some(launcher.length),
         })
         .collect();
-    let gaps = panel.spacing as i32 * (lengths.len() as i32 - 1).max(0);
+    // An item that shows nothing takes no spacing either.
+    let shown = lengths.iter().filter(|l| **l != Some(0)).count() as i32;
+    let gaps = panel.spacing as i32 * (shown - 1).max(0);
     let fixed: i32 = lengths.iter().flatten().sum();
     let fillers = lengths.iter().filter(|l| l.is_none()).count() as i32;
     let mut free = (area.height - fixed - gaps).max(0);
@@ -82,13 +91,31 @@ pub fn layout(
         };
         match item {
             Item::Taskbar => {}
+            Item::Launcher => {
+                draw_launcher(&mut scene, config, content, &launcher, rect, |index| {
+                    state(ItemId { module, index })
+                });
+                targets.extend((0..content.launcher.len()).map(|index| {
+                    let mut hit = launcher.cell(index, rect);
+                    // With one column, the whole width of the bar, as in tint2.
+                    if launcher.columns == 1 {
+                        (hit.x, hit.width) = (bounds.x, bounds.width);
+                    }
+                    Target {
+                        id: ItemId { module, index },
+                        rect: hit,
+                    }
+                }));
+            }
             Item::Clock => {
                 let id = ItemId { module, index: 0 };
                 draw_clock(&mut scene, config, content, rect, state(id));
                 targets.push(Target { id, rect });
             }
         }
-        top += length + panel.spacing as i32;
+        if length > 0 {
+            top += length + panel.spacing as i32;
+        }
     }
     (scene, targets)
 }
@@ -103,6 +130,88 @@ fn push_box(scene: &mut Scene, background: Option<Background>, rect: Rect, state
             rect,
             paint: background.paint(state),
             border_width: background.border_width,
+        });
+    }
+}
+
+/// Icons in rows, as tint2 arranges them on a vertical panel.
+struct Grid {
+    size: i32,
+    columns: i32,
+    /// From the left and top of the item to the first icon.
+    offset: (i32, i32),
+    spacing: i32,
+    /// Of the whole item; zero without icons.
+    length: i32,
+}
+
+impl Grid {
+    fn launcher(config: &Config, count: usize, width: i32) -> Self {
+        let launcher = &config.launcher;
+        let border = border_of(launcher.background);
+        let [x, y] = launcher.padding.map(|p| p as i32);
+        let spacing = launcher.spacing as i32;
+        let inner = width - 2 * (border + x);
+        let size = inner.min(launcher.icon_size as i32).max(0);
+        let columns = ((inner + spacing) / (size + spacing).max(1)).max(1);
+        // What is left over is split, the smaller half on the left.
+        let margin = (inner - (columns - 1) * (size + spacing) - size).max(0);
+        let rows = i32::try_from(count)
+            .unwrap_or(i32::MAX)
+            .saturating_add(columns - 1)
+            / columns;
+        let length = if rows == 0 || size == 0 {
+            0
+        } else {
+            rows.saturating_mul(size + spacing)
+                .saturating_add(2 * (border + y) - spacing)
+        };
+        Self {
+            size,
+            columns,
+            offset: (border + x + margin / 2, border + y),
+            spacing,
+            length,
+        }
+    }
+
+    fn cell(&self, index: usize, item: Rect) -> Rect {
+        let index = i32::try_from(index).unwrap_or(i32::MAX);
+        let step = self.size + self.spacing;
+        Rect {
+            x: item.x + self.offset.0 + index % self.columns * step,
+            y: (item.y + self.offset.1).saturating_add((index / self.columns).saturating_mul(step)),
+            width: self.size,
+            height: self.size,
+        }
+    }
+}
+
+fn draw_launcher(
+    scene: &mut Scene,
+    config: &Config,
+    content: &Content<'_>,
+    grid: &Grid,
+    rect: Rect,
+    state: impl Fn(usize) -> State,
+) {
+    if grid.length == 0 {
+        return;
+    }
+    push_box(scene, config.launcher.background, rect, State::Normal);
+    for (index, name) in content.launcher.iter().enumerate() {
+        let cell = grid.cell(index, rect);
+        let state = state(index);
+        push_box(scene, config.launcher.icon_background, cell, state);
+        let effect = match state {
+            State::Normal => Asb::IDENTITY,
+            State::Hover => config.panel.hover_icon_asb,
+            State::Pressed => config.panel.pressed_icon_asb,
+        };
+        scene.push(Op::Icon {
+            rect: cell,
+            name: Rc::clone(name),
+            adjust: [config.launcher.icon_asb, effect],
         });
     }
 }
@@ -159,6 +268,7 @@ mod tests {
 
     fn build(config: &Config, state: State) -> (Scene, Vec<Target>) {
         let content = Content {
+            launcher: &[],
             clock: &["23 Dec".to_owned(), "18:42".to_owned()],
             clock_metrics: &METRICS,
         };
@@ -183,7 +293,7 @@ mod tests {
         assert_eq!(
             targets[0].id,
             ItemId {
-                module: 1,
+                module: 2,
                 index: 0
             }
         );
@@ -194,10 +304,94 @@ mod tests {
             .iter()
             .map(|op| match op {
                 Op::Text { rect, baseline, .. } => (rect.x, rect.y, rect.width, *baseline),
-                Op::Box { .. } => panic!("a box"),
+                _ => panic!("not text"),
             })
             .collect();
         assert_eq!(lines, [(2, 772, 38, 9), (2, 783, 38, 12)]);
+    }
+
+    fn build_launcher(config: &Config, icons: usize, hovered: usize) -> (Scene, Vec<Target>) {
+        let names: Vec<Rc<str>> = (0..icons).map(|i| i.to_string().into()).collect();
+        let content = Content {
+            launcher: &names,
+            clock: &[],
+            clock_metrics: &[],
+        };
+        layout(config, &content, (config.panel.width as i32, 800), |id| {
+            if id.index == hovered {
+                State::Pressed
+            } else {
+                State::Normal
+            }
+        })
+    }
+
+    fn icons(scene: &Scene) -> Vec<(Rect, [Asb; 2])> {
+        scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Icon { rect, adjust, .. } => Some((*rect, *adjust)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_launcher_is_laid_out_as_in_tint2() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Launcher];
+        let (scene, targets) = build_launcher(&config, 3, 1);
+        assert!(matches!(&scene[0], Op::Box { rect: r, .. } if *r == rect(0, 86)));
+        let square = |y| Rect {
+            x: 9,
+            y,
+            width: 24,
+            height: 24,
+        };
+        let drawn = icons(&scene);
+        let rects: Vec<_> = drawn.iter().map(|d| d.0).collect();
+        assert_eq!(rects, [square(6), square(31), square(56)]);
+        assert_eq!(drawn[0].1, [Asb::IDENTITY; 2]);
+        assert_eq!(drawn[1].1, [Asb::IDENTITY, Asb::new(100, 0, 25)]);
+        // the whole width of the bar is clickable
+        assert_eq!(targets.len(), 3);
+        assert_eq!(targets[1].rect, rect(31, 24));
+        assert_eq!(target_at(&targets, 0.0, 31.0).map(|id| id.index), Some(1));
+        assert_eq!(target_at(&targets, 20.0, 30.5), None);
+    }
+
+    #[test]
+    fn a_wide_bar_takes_several_columns() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Launcher];
+        config.panel.width = 64;
+        // 52 px inside: two columns of 24 and 3 px to share
+        let (scene, targets) = build_launcher(&config, 3, 9);
+        let places: Vec<_> = icons(&scene).iter().map(|d| (d.0.x, d.0.y)).collect();
+        assert_eq!(places, [(7, 6), (32, 6), (7, 31)]);
+        assert_eq!(targets[1].rect.width, 24);
+        assert!(matches!(&scene[0], Op::Box { rect, .. } if rect.height == 61));
+
+        // a narrow bar makes the icons smaller
+        config.panel.width = 30;
+        let (scene, _) = build_launcher(&config, 1, 9);
+        assert_eq!(icons(&scene)[0].0.width, 18);
+        config.panel.width = 1;
+        assert!(build_launcher(&config, 3, 9).0.is_empty());
+    }
+
+    #[test]
+    fn an_empty_launcher_takes_no_room() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Launcher, Item::Clock];
+        let content = Content {
+            launcher: &[],
+            clock: &[],
+            clock_metrics: &[],
+        };
+        let (scene, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
+        assert_eq!(scene.len(), 1);
+        assert_eq!(targets[0].rect.y, 0);
     }
 
     #[test]
@@ -237,6 +431,7 @@ mod tests {
     #[test]
     fn a_tiny_bar_does_not_fail() {
         let content = Content {
+            launcher: &[],
             clock: &[],
             clock_metrics: &[],
         };

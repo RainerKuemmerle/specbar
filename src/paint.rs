@@ -2,6 +2,7 @@
 
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
+use crate::icons::Icons;
 use crate::scene::{Op, Rect};
 use crate::style::Color;
 use crate::text::{Text, pixels};
@@ -38,7 +39,14 @@ const MAX_PIXELS: u64 = 1 << 24;
 
 /// Draws `scene` on a transparent image of the given logical size. Returns `None` for a size
 /// without pixels, or with more than `MAX_PIXELS`.
-pub fn paint(scene: &[Op], width: i32, height: i32, scale: u32, text: &mut Text) -> Option<Image> {
+pub fn paint(
+    scene: &[Op],
+    width: i32,
+    height: i32,
+    scale: u32,
+    text: &mut Text,
+    icons: &mut Icons,
+) -> Option<Image> {
     let width = u32::try_from(physical(width, scale)).ok()?;
     let height = u32::try_from(physical(height, scale)).ok()?;
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
@@ -89,6 +97,21 @@ pub fn paint(scene: &[Op], width: i32, height: i32, scale: u32, text: &mut Text)
                     },
                 ] {
                     fill(&mut pixmap, side, paint.border);
+                }
+            }
+            Op::Icon { rect, name, adjust } => {
+                let target = scale_rect(*rect, scale);
+                // Rendered at the device pixels it covers, so that it stays sharp.
+                let side = target.width.min(target.height).max(0);
+                if let Some(icon) = icons.get(name, side.unsigned_abs(), *adjust) {
+                    pixmap.draw_pixmap(
+                        target.x + (target.width - side) / 2,
+                        target.y + (target.height - side) / 2,
+                        icon.as_ref().as_ref(),
+                        &PixmapPaint::default(),
+                        Transform::identity(),
+                        None,
+                    );
                 }
             }
             Op::Text {
@@ -181,6 +204,33 @@ mod tests {
     use super::*;
     use crate::style::Paint;
 
+    fn no_icons() -> Icons {
+        Icons::with_dirs("none", Default::default())
+    }
+
+    #[test]
+    fn an_icon_covers_its_device_pixels() {
+        let scene = [Op::Icon {
+            rect: Rect {
+                x: 2,
+                y: 2,
+                width: 8,
+                height: 8,
+            },
+            name: "".into(),
+            adjust: Default::default(),
+        }];
+        for scale in [120, 150, 240] {
+            let mut icons = no_icons();
+            let image = paint(&scene, 12, 12, scale, &mut Text::default(), &mut icons).unwrap();
+            // the placeholder has a margin of an eighth
+            let side = physical(8, scale) as u32;
+            let at = physical(2, scale) as u32 + side / 8;
+            assert_eq!(pixel(&image, at, at)[3], 255, "{scale}");
+            assert_eq!(pixel(&image, at - 1, at - 1)[3], 0, "{scale}");
+        }
+    }
+
     fn pixel(image: &Image, x: u32, y: u32) -> [u8; 4] {
         let start = ((y * image.width + x) * 4) as usize;
         image.data[start..start + 4].try_into().unwrap()
@@ -212,7 +262,8 @@ mod tests {
         let red = [0, 0, 255, 255];
         let blue = [255, 0, 0, 255];
         for (scale, border) in [(120, 1), (150, 1), (180, 2), (240, 2)] {
-            let image = paint(&scene, 10, 10, scale, &mut Text::default()).unwrap();
+            let image =
+                paint(&scene, 10, 10, scale, &mut Text::default(), &mut no_icons()).unwrap();
             let top = physical(2, scale) as u32;
             assert_eq!(image.width, physical(10, scale) as u32);
             assert_eq!(pixel(&image, 0, top - 1), [0; 4], "{scale}");
@@ -241,13 +292,31 @@ mod tests {
             },
             border_width: 0,
         }];
-        let image = paint(&scene, 3, 3, UNSCALED, &mut Text::default()).unwrap();
+        let image = paint(
+            &scene,
+            3,
+            3,
+            UNSCALED,
+            &mut Text::default(),
+            &mut no_icons(),
+        )
+        .unwrap();
         assert_eq!(pixel(&image, 1, 1), [64, 64, 64, 128]);
     }
 
     #[test]
     fn nothing_to_draw_on() {
-        assert!(paint(&[], 0, 10, UNSCALED, &mut Text::default()).is_none());
-        assert!(paint(&[], 16384, 16384, UNSCALED, &mut Text::default()).is_none());
+        assert!(paint(&[], 0, 10, UNSCALED, &mut Text::default(), &mut no_icons()).is_none());
+        assert!(
+            paint(
+                &[],
+                16384,
+                16384,
+                UNSCALED,
+                &mut Text::default(),
+                &mut no_icons()
+            )
+            .is_none()
+        );
     }
 }

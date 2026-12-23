@@ -16,6 +16,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 use super::App;
 use super::shm::Buffers;
+use crate::icons::Icons;
 use crate::layout::Target;
 use crate::paint::{self, UNSCALED};
 use crate::scene::Scene;
@@ -105,12 +106,14 @@ impl Bar {
     }
 
     /// Shows `scene` unless the surface already does.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         scene: Scene,
         size: (i32, i32),
         scale: u32,
         text: &mut Text,
+        icons: &mut Icons,
         shm: &wl_shm::WlShm,
         queue: &QueueHandle<App>,
     ) {
@@ -121,7 +124,7 @@ impl Bar {
         {
             return;
         }
-        let Some(image) = paint::paint(&scene, size.0, size.1, scale, text) else {
+        let Some(image) = paint::paint(&scene, size.0, size.1, scale, text, icons) else {
             return;
         };
         let buffer = match self.buffers.write(&image, shm, queue) {

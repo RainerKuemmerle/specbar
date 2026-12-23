@@ -47,7 +47,7 @@ Tests are requested: the constitution requires them.
 ## Phase 7: Polish
 
 - [X] T012 Run the three checks on a clean checkout
-- [ ] T013 Run the manual checks of quickstart.md in headless labwc and record the results there
+- [X] T013 Run the manual checks of quickstart.md in headless labwc and record the results there
 
 ## Dependencies
 

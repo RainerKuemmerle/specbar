@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Roadmap milestone M0: a runnable specbar that connects to the compositor, idles in one
 event loop without polling, stops cleanly, and reports a missing or lost compositor connection.

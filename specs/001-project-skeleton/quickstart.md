@@ -18,4 +18,17 @@ Manual checks in the headless compositor:
 
 ## Results
 
-Not run yet.
+Run on 2026-12-23 against headless labwc (debug build). All passed.
+
+| Check | Result |
+|---|---|
+| 1. Idle 10 s | one task; 2 voluntary and 2 involuntary context switches both before and after |
+| 2. SIGTERM, SIGINT | status 0, no output |
+| 3. labwc killed by PID | status 1 after 14 ms: `specbar: lost the Wayland connection: Io error: Broken pipe (os error 32)` |
+| 4. No display, and a wrong `WAYLAND_DISPLAY` | status 1: `specbar: cannot connect to the Wayland compositor: Could not find wayland compositor` |
+
+In check 3 the rig itself exits with 124, because its compositor is gone.
+
+Not verified: CI on GitHub (no remote; the YAML parses), building with exactly Rust 1.89, D-Bus
+against a bus daemon (the test uses a peer-to-peer pair), and a signal in the first milliseconds of
+startup.

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::asb::Asb;
 use crate::config::{Config, Item};
 use crate::placement::TaskBox;
-use crate::scene::{Align, Op, Rect, Scene};
+use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, State};
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
@@ -31,6 +31,8 @@ pub enum Part {
     More(u64),
     /// The free space of a workspace's box.
     Box,
+    /// A tray icon, by the item's own number.
+    Tray(u64),
 }
 
 /// A clickable area, in logical pixels of the bar.
@@ -44,6 +46,15 @@ pub fn target_at(targets: &[Target], x: f64, y: f64) -> Option<ItemId> {
     targets.iter().find(|t| t.rect.contains(x, y)).map(|t| t.id)
 }
 
+/// One icon of the tray.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrayIcon {
+    pub key: u64,
+    pub picture: Picture,
+    /// Drawn over the lower right quarter.
+    pub overlay: Option<Picture>,
+}
+
 /// What the modules show and how their text measures.
 pub struct Content<'a> {
     /// The icon of each launcher entry; empty for one without.
@@ -55,6 +66,8 @@ pub struct Content<'a> {
     pub tasks: &'a [Task],
     /// One box per workspace in place of the one list of `tasks`.
     pub boxes: Option<&'a [TaskBox]>,
+    /// The tray's icons; `None` while there is no tray at all.
+    pub tray: Option<&'a [TrayIcon]>,
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -83,6 +96,7 @@ pub fn layout(
     let area = bounds.inset(border + x, border + y);
 
     let launcher = Grid::launcher(config, content.launcher.len(), area.width);
+    let tray = Grid::tray(config, content.tray.map(<[_]>::len), area.width);
     // `None` fills what the others leave.
     let lengths: Vec<Option<i32>> = panel
         .items
@@ -91,6 +105,7 @@ pub fn layout(
             Item::Taskbar => None,
             Item::Clock => Some(clock_length(config, content)),
             Item::Launcher => Some(launcher.length),
+            Item::Tray => Some(tray.length),
         })
         .collect();
     // An item that shows nothing takes no spacing either.
@@ -189,6 +204,22 @@ pub fn layout(
                     }
                 }));
             }
+            Item::Tray => {
+                let Some(icons) = content.tray else {
+                    continue;
+                };
+                push_box(&mut scene, config.tray.background, rect, State::Normal);
+                for (index, icon) in icons.iter().enumerate() {
+                    let cell = tray.cell(index, rect);
+                    let id = id(Part::Tray(icon.key));
+                    draw_tray_icon(&mut scene, config, icon, cell, state(id));
+                    let mut hit = cell;
+                    if tray.columns == 1 {
+                        (hit.x, hit.width) = (bounds.x, bounds.width);
+                    }
+                    targets.push(Target { id, rect: hit });
+                }
+            }
             Item::Clock => {
                 let id = id(Part::Entry(0));
                 draw_clock(&mut scene, config, content, rect, state(id));
@@ -250,13 +281,52 @@ struct Grid {
 }
 
 impl Grid {
+    /// Nothing at all without icons.
     fn launcher(config: &Config, count: usize, width: i32) -> Self {
         let launcher = &config.launcher;
-        let border = border_of(launcher.background);
-        let [x, y] = launcher.padding.map(|p| p as i32);
-        let spacing = launcher.spacing as i32;
+        let grid = Self::new(
+            count,
+            width,
+            launcher.icon_size,
+            border_of(launcher.background),
+            launcher.padding,
+            launcher.spacing,
+        );
+        if count == 0 || grid.size == 0 {
+            return Self { length: 0, ..grid };
+        }
+        grid
+    }
+
+    /// An empty tray keeps its box, as tint2's does; without a bus there is none.
+    fn tray(config: &Config, count: Option<usize>, width: i32) -> Self {
+        let tray = &config.tray;
+        let grid = Self::new(
+            count.unwrap_or(0),
+            width,
+            tray.icon_size,
+            border_of(tray.background),
+            tray.padding,
+            tray.spacing,
+        );
+        if count.is_none() {
+            return Self { length: 0, ..grid };
+        }
+        grid
+    }
+
+    fn new(
+        count: usize,
+        width: i32,
+        icon_size: u32,
+        border: i32,
+        padding: [u32; 2],
+        spacing: u32,
+    ) -> Self {
+        let [x, y] = padding.map(|p| p as i32);
+        let spacing = spacing as i32;
         let inner = width - 2 * (border + x);
-        let size = inner.min(launcher.icon_size as i32).max(0);
+        let size = inner.min(icon_size as i32).max(0);
         let columns = ((inner + spacing) / (size + spacing).max(1)).max(1);
         // What is left over is split, the smaller half on the left.
         let margin = (inner - (columns - 1) * (size + spacing) - size).max(0);
@@ -264,12 +334,10 @@ impl Grid {
             .unwrap_or(i32::MAX)
             .saturating_add(columns - 1)
             / columns;
-        let length = if rows == 0 || size == 0 {
-            0
-        } else {
-            rows.saturating_mul(size + spacing)
-                .saturating_add(2 * (border + y) - spacing)
-        };
+        let length = rows
+            .saturating_mul(size + spacing)
+            .saturating_add(2 * (border + y) - spacing)
+            .max(0);
         Self {
             size,
             columns,
@@ -311,6 +379,32 @@ fn draw_launcher(
             rect: cell,
             name: Rc::clone(name),
             adjust: [config.launcher.icon_asb, effect(config, state)],
+        });
+    }
+}
+
+fn draw_tray_icon(scene: &mut Scene, config: &Config, icon: &TrayIcon, cell: Rect, state: State) {
+    if cell.width == 0 {
+        return;
+    }
+    push_box(scene, config.tray.icon_background, cell, state);
+    let adjust = [config.tray.icon_asb, Asb::IDENTITY];
+    scene.push(Op::Image {
+        rect: cell,
+        picture: icon.picture.clone(),
+        adjust,
+    });
+    if let Some(overlay) = &icon.overlay {
+        let (width, height) = (cell.width / 2, cell.height / 2);
+        scene.push(Op::Image {
+            rect: Rect {
+                x: cell.x + cell.width - width,
+                y: cell.y + cell.height - height,
+                width,
+                height,
+            },
+            picture: overlay.clone(),
+            adjust,
         });
     }
 }
@@ -533,6 +627,7 @@ mod tests {
             clock_metrics: &[],
             tasks: &[],
             boxes: None,
+            tray: None,
             anchor: None,
             more_metrics: METRICS[0],
         }
@@ -566,7 +661,7 @@ mod tests {
         assert_eq!(
             targets[0].id,
             ItemId {
-                module: 2,
+                module: 3,
                 group: 0,
                 part: Part::Entry(0)
             }
@@ -583,6 +678,68 @@ mod tests {
             })
             .collect();
         assert_eq!(lines, [(2, 772, 38, 9), (2, 783, 38, 12)]);
+    }
+
+    /// Launcher, taskbar, tray and clock, with `count` tray icons.
+    fn build_tray(count: Option<u64>) -> (Scene, Vec<Target>) {
+        let icons: Option<Vec<TrayIcon>> = count.map(|n| {
+            (1..=n)
+                .map(|key| TrayIcon {
+                    key,
+                    picture: Picture::Named {
+                        name: "x".into(),
+                        revision: 0,
+                    },
+                    overlay: None,
+                })
+                .collect()
+        });
+        let content = Content {
+            clock: &["23 Dec".to_owned(), "18:42".to_owned()],
+            clock_metrics: &METRICS,
+            tray: icons.as_deref(),
+            ..empty()
+        };
+        layout(&Config::default(), &content, (42, 800), |_| State::Normal)
+    }
+
+    /// As measured with tint2: 11 px empty, 36 with one icon, 61 with two.
+    #[test]
+    fn the_tray_sits_above_the_clock_as_in_tint2() {
+        for (count, height) in [(0, 11), (1, 36), (2, 61)] {
+            let (scene, targets) = build_tray(Some(count));
+            let top = 800 - 30 - 2 - height;
+            let boxed = |r: Rect| {
+                scene
+                    .iter()
+                    .any(|op| matches!(op, Op::Box { rect, .. } if *rect == r))
+            };
+            assert!(boxed(rect(top, height)), "{count}");
+            assert!(boxed(rect(0, top - 2)), "the taskbar gives way");
+            assert_eq!(targets.len(), count as usize + 1);
+            if count == 2 {
+                assert_eq!(targets[0].id.part, Part::Tray(1));
+                // the whole width of the bar, one spacing apart
+                assert_eq!(targets[0].rect, rect(top + 6, 24));
+                assert_eq!(targets[1].rect, rect(top + 31, 24));
+                let at: Vec<_> = scene
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::Image { rect, .. } => Some((rect.x, rect.width)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(at, [(9, 24), (9, 24)]);
+            }
+        }
+        // no bus: no box and no gap
+        let (scene, targets) = build_tray(None);
+        assert_eq!(targets.len(), 1);
+        assert!(
+            scene
+                .iter()
+                .any(|op| matches!(op, Op::Box { rect: r, .. } if *r == rect(0, 768)))
+        );
     }
 
     fn build_launcher(config: &Config, icons: usize, hovered: usize) -> (Scene, Vec<Target>) {
@@ -728,6 +885,7 @@ mod tests {
         let tasks = tasks(count);
         let content = Content {
             tasks: &tasks,
+            tray: None,
             anchor: Some(anchor),
             ..empty()
         };

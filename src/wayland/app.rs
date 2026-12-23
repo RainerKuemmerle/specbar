@@ -42,8 +42,10 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 use zruntime::{Runtime, Shared};
 
 mod tooltips;
+mod tray;
 
 use self::tooltips::Tooltips;
+use self::tray::TrayState;
 use super::activation::{Activation, Click};
 use super::bar::Bar;
 use super::popup::Popup;
@@ -193,6 +195,8 @@ pub struct App {
     anchor: Option<u64>,
     boxes: Option<Vec<TaskBox>>,
 
+    tray: TrayState,
+
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
     /// Which window is on which workspace.
@@ -236,7 +240,9 @@ impl App {
         let socket = std::env::var_os("LABWC_IPC_SOCK")
             .filter(|path| !path.is_empty() && config.panel.items.contains(&Item::Taskbar))
             .map(PathBuf::from);
+        let tray = TrayState::new(&config);
         Ok(Self {
+            tray,
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
@@ -341,6 +347,7 @@ impl App {
             clock_metrics: metrics,
             tasks: &self.tasks,
             boxes: self.boxes.as_deref(),
+            tray: self.tray.shown(),
             anchor: self.anchor,
             more_metrics: metrics.first().copied().unwrap_or_default(),
         };
@@ -525,6 +532,9 @@ impl App {
         let Some((_, item)) = over else {
             return;
         };
+        if let Part::Tray(key) = item.part {
+            return self.tray_scroll(key, notches);
+        }
         let Part::Window(window) = item.part else {
             return;
         };
@@ -568,6 +578,12 @@ impl App {
                     _ => return,
                 };
                 self.act(window, action, item, seat);
+            }
+            Some(Item::Tray) => {
+                let Part::Tray(key) = item.part else {
+                    return;
+                };
+                self.tray_click(key, button, (serial, seat), queue);
             }
             Some(Item::Clock) if button == BTN_LEFT => {
                 if let Some(command) = &self.config.clock.command {
@@ -687,6 +703,7 @@ impl event_loop::App for App {
         if let Some(error) = self.fatal.take() {
             return Err(error);
         }
+        self.update_tray();
         if std::mem::take(&mut self.dirty) && self.ready {
             self.create_bars(queue);
             self.check_pointer();
@@ -707,6 +724,9 @@ impl event_loop::App for App {
         };
         if let Poll::Ready(update) = self.ipc.poll(cx, stamp) {
             self.ipc_update(update);
+            woken = Poll::Ready(());
+        }
+        if self.tray.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.tooltips.poll(cx).is_ready() {

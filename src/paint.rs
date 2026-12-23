@@ -1,9 +1,11 @@
 //! Rasterizes a scene at an output scale.
 
+use std::rc::Rc;
+
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::icons::Icons;
-use crate::scene::{Align, Op, Rect};
+use crate::scene::{Align, Op, Picture, Rect};
 use crate::style::Color;
 use crate::text::{GlyphImage, Text, pixels};
 
@@ -100,19 +102,25 @@ pub fn paint(
                 }
             }
             Op::Icon { rect, name, adjust } => {
-                let target = scale_rect(*rect, scale);
-                // Rendered at the device pixels it covers, so that it stays sharp.
-                let side = target.width.min(target.height).max(0);
-                if let Some(icon) = icons.get(name, side.unsigned_abs(), *adjust) {
-                    pixmap.draw_pixmap(
-                        target.x + (target.width - side) / 2,
-                        target.y + (target.height - side) / 2,
-                        icon.as_ref().as_ref(),
-                        &PixmapPaint::default(),
-                        Transform::identity(),
-                        None,
-                    );
-                }
+                draw_icon(&mut pixmap, scale_rect(*rect, scale), |side| {
+                    icons.get(name, side, *adjust)
+                });
+            }
+            Op::Image {
+                rect,
+                picture,
+                adjust,
+            } => {
+                draw_icon(
+                    &mut pixmap,
+                    scale_rect(*rect, scale),
+                    |side| match picture {
+                        Picture::Named { name, revision } => {
+                            icons.get_revision(name, *revision, side, *adjust)
+                        }
+                        Picture::Pixels(image) => icons.pixels(image, side, *adjust),
+                    },
+                );
             }
             Op::Text {
                 rect,
@@ -160,6 +168,22 @@ pub fn paint(
         height,
         data,
     })
+}
+
+/// Draws an icon into the middle of `target`, rendered at the device pixels it covers, so that it
+/// stays sharp.
+fn draw_icon(pixmap: &mut Pixmap, target: Rect, icon: impl FnOnce(u32) -> Option<Rc<Pixmap>>) {
+    let side = target.width.min(target.height).max(0);
+    if let Some(icon) = icon(side.unsigned_abs()) {
+        pixmap.draw_pixmap(
+            target.x + (target.width - side) / 2,
+            target.y + (target.height - side) / 2,
+            icon.as_ref().as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+    }
 }
 
 fn fill(pixmap: &mut Pixmap, rect: Rect, color: Color) {
@@ -238,6 +262,36 @@ mod tests {
 
     fn no_icons() -> Icons {
         Icons::with_dirs("none", Default::default())
+    }
+
+    #[test]
+    fn pixels_from_an_item_are_scaled_to_the_cell() {
+        let image = Rc::new(crate::tray::Image {
+            width: 2,
+            height: 2,
+            rgba: [10, 20, 30, 255].repeat(4),
+        });
+        let scene = [Op::Image {
+            rect: Rect {
+                x: 1,
+                y: 1,
+                width: 4,
+                height: 4,
+            },
+            picture: Picture::Pixels(image),
+            adjust: Default::default(),
+        }];
+        for scale in [120, 180] {
+            let mut icons = no_icons();
+            let painted = paint(&scene, 6, 6, scale, &mut Text::default(), &mut icons).unwrap();
+            let inside = physical(3, scale) as u32;
+            assert_eq!(
+                pixel(&painted, inside, inside),
+                [30, 20, 10, 255],
+                "{scale}"
+            );
+            assert_eq!(pixel(&painted, 0, 0)[3], 0, "{scale}");
+        }
     }
 
     #[test]

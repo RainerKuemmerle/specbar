@@ -6,6 +6,7 @@ use std::rc::Rc;
 use crate::asb::Asb;
 use crate::config::Font;
 use crate::style::{Color, Paint};
+use crate::tray::Image;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -43,6 +44,17 @@ pub enum Align {
     Right,
 }
 
+/// Where the pixels of an [`Op::Image`] come from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Picture {
+    /// An icon by theme name or path. `revision` tells the versions of a file apart.
+    Named {
+        name: Rc<str>,
+        revision: u64,
+    },
+    Pixels(Rc<Image>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// A filled rectangle with a border inside its edges.
@@ -55,6 +67,12 @@ pub enum Op {
     Icon {
         rect: Rect,
         name: Rc<str>,
+        adjust: [Asb; 2],
+    },
+    /// An icon that an application gives, filling `rect`.
+    Image {
+        rect: Rect,
+        picture: Picture,
         adjust: [Asb; 2],
     },
     /// One line of text in `rect`, clipped to it.

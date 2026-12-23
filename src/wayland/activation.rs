@@ -20,6 +20,7 @@ use zruntime::{Runtime, Shared, Sleep};
 use super::App;
 use crate::launcher;
 use crate::spawn::Children;
+use crate::tray;
 
 /// How long a click waits for its token.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -35,10 +36,16 @@ pub struct Click<'a> {
     pub surface: &'a wl_surface::WlSurface,
 }
 
+/// What a token is for.
+enum Then {
+    Run(Command),
+    Tray(tray::Command),
+}
+
 struct Pending {
     id: u32,
     token: XdgActivationTokenV1,
-    command: Command,
+    then: Then,
     deadline: Pin<Box<Sleep<Shared>>>,
 }
 
@@ -48,6 +55,8 @@ pub struct Activation {
     children: Rc<RefCell<Children>>,
     pending: Vec<Pending>,
     next: u32,
+    /// Actions of the tray that have their token, or gave up on it.
+    ready: Vec<tray::Command>,
 }
 
 impl Activation {
@@ -58,16 +67,35 @@ impl Activation {
             children,
             pending: Vec::new(),
             next: 0,
+            ready: Vec::new(),
         }
     }
 
     /// Starts `command` once the compositor has given a token for `click`, or without one.
     pub fn launch(&mut self, command: Command, click: Option<Click<'_>>, queue: &QueueHandle<App>) {
+        self.ask(Then::Run(command), click, queue);
+    }
+
+    /// Hands `action` back through [`Self::take_ready`], with a token for `click` if one is given.
+    pub fn tray(
+        &mut self,
+        action: tray::Command,
+        click: Option<Click<'_>>,
+        queue: &QueueHandle<App>,
+    ) {
+        self.ask(Then::Tray(action), click, queue);
+    }
+
+    pub fn take_ready(&mut self) -> Vec<tray::Command> {
+        std::mem::take(&mut self.ready)
+    }
+
+    fn ask(&mut self, then: Then, click: Option<Click<'_>>, queue: &QueueHandle<App>) {
         let (Some(manager), Some(click)) = (&self.manager, click) else {
-            return self.start(command, None);
+            return self.finish(then, None);
         };
         if self.pending.len() >= MAX_PENDING {
-            return self.start(command, None);
+            return self.finish(then, None);
         }
         self.next = self.next.wrapping_add(1);
         let token = manager.get_activation_token(queue, self.next);
@@ -77,7 +105,7 @@ impl Activation {
         self.pending.push(Pending {
             id: self.next,
             token,
-            command,
+            then,
             deadline: Box::pin(self.runtime.sleep(PATIENCE)),
         });
     }
@@ -88,7 +116,7 @@ impl Activation {
         };
         let pending = self.pending.remove(index);
         pending.token.destroy();
-        self.start(pending.command, usable(token));
+        self.finish(pending.then, usable(token));
     }
 
     /// Starts the commands whose token did not come in time.
@@ -102,10 +130,24 @@ impl Activation {
             }
             let pending = self.pending.remove(index);
             pending.token.destroy();
-            self.start(pending.command, None);
+            self.finish(pending.then, None);
             woken = Poll::Ready(());
         }
         woken
+    }
+
+    fn finish(&mut self, then: Then, token: Option<&str>) {
+        match then {
+            Then::Run(command) => self.start(command, token),
+            Then::Tray(mut action) => {
+                if let tray::Command::Activate { token: slot, .. }
+                | tray::Command::Secondary { token: slot, .. } = &mut action
+                {
+                    *slot = token.map(str::to_owned);
+                }
+                self.ready.push(action);
+            }
+        }
     }
 
     fn start(&self, mut command: Command, token: Option<&str>) {

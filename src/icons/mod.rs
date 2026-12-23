@@ -10,6 +10,7 @@ use std::rc::Rc;
 use tiny_skia::Pixmap;
 
 use crate::asb::Asb;
+use crate::tray::Image;
 use theme::{Dirs, Themes};
 
 /// The largest size rendered, in device pixels.
@@ -24,6 +25,7 @@ struct Key {
     name: String,
     px: u32,
     adjust: [Asb; 2],
+    revision: u64,
 }
 
 pub struct Icons {
@@ -60,6 +62,17 @@ impl Icons {
     /// adjusted by one adjustment after the other. A missing or broken one gives the fallback
     /// image. `None` only for a size of zero or an absurd one.
     pub fn get(&mut self, name: &str, px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {
+        self.get_revision(name, 0, px, adjust)
+    }
+
+    /// As [`Self::get`], for a file that may be written again: another `revision` reads it anew.
+    pub fn get_revision(
+        &mut self,
+        name: &str,
+        revision: u64,
+        px: u32,
+        adjust: [Asb; 2],
+    ) -> Option<Rc<Pixmap>> {
         if px == 0 || px > MAX_PIXELS {
             return None;
         }
@@ -67,6 +80,7 @@ impl Icons {
             name: name.to_owned(),
             px,
             adjust,
+            revision,
         };
         if let Some(found) = self.cache.iter().position(|(k, _)| *k == key) {
             let used = self.cache.remove(found);
@@ -83,6 +97,23 @@ impl Icons {
         }
         self.cache.push((key, Rc::clone(&image)));
         Some(image)
+    }
+
+    /// An image that is already pixels, scaled to a square of `px` and adjusted. Not cached: it
+    /// is small, and an application may change it often.
+    pub fn pixels(&mut self, image: &Image, px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {
+        if px == 0 || px > MAX_PIXELS {
+            return None;
+        }
+        let size = (image.width, image.height);
+        if image.rgba.len() as u64 != u64::from(size.0) * u64::from(size.1) * 4 || size.0 == 0 {
+            return None;
+        }
+        let mut rgba = decode::fit(&image.rgba, size, px);
+        for asb in adjust {
+            asb.apply(&mut rgba);
+        }
+        premultiplied(rgba, px).map(Rc::new)
     }
 
     /// Whether there is a file for the theme icon `name`.

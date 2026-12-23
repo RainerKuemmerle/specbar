@@ -2,7 +2,7 @@
 //! See `specs/002-bar-with-clock/contracts/config.md` and
 //! `specs/003-launcher/contracts/config.md`, `specs/004-taskbar/contracts/config.md`,
 //! `specs/005-workspace-taskbars/contracts/config.md` and
-//! `specs/006-tooltips/contracts/config.md`.
+//! `specs/006-tooltips/contracts/config.md`; all keys are in `docs/configuration.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -26,6 +26,8 @@ pub enum Item {
     Launcher,
     /// One icon per window. Fills the space that the other items leave.
     Taskbar,
+    /// The icons of applications that run in the background.
+    Tray,
     Clock,
 }
 
@@ -36,6 +38,19 @@ pub struct Config {
     pub launcher: Launcher,
     pub taskbar: Taskbar,
     pub tooltip: Tooltip,
+    pub tray: Tray,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tray {
+    pub background: Option<Background>,
+    pub icon_background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between icons.
+    pub spacing: u32,
+    pub icon_size: u32,
+    pub icon_asb: Asb,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,7 +247,7 @@ impl Default for Config {
         Self {
             panel: Panel {
                 width: 42,
-                items: vec![Item::Launcher, Item::Taskbar, Item::Clock],
+                items: vec![Item::Launcher, Item::Taskbar, Item::Tray, Item::Clock],
                 padding: [0, 0],
                 spacing: 2,
                 background: None,
@@ -285,6 +300,14 @@ impl Default for Config {
                 tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
                 lines: vec![line("%d %b", 8.0), line("%H:%M", 10.0)],
             },
+            tray: Tray {
+                background: box_,
+                icon_background: None,
+                padding: [5, 5],
+                spacing: 1,
+                icon_size: 24,
+                icon_asb: Asb::IDENTITY,
+            },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
@@ -310,7 +333,19 @@ struct File {
     launcher: FileLauncher,
     taskbar: FileTaskbar,
     tooltip: FileTooltip,
+    tray: FileTray,
     background: BTreeMap<String, FileBackground>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileTray {
+    background: Option<Spanned<String>>,
+    icon_background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    icon_size: Option<Bounded<1, 256>>,
+    icon_asb: Option<Asb>,
 }
 
 #[derive(Default, Deserialize)]
@@ -520,6 +555,7 @@ impl Config {
         config.taskbar.minimized_background = backgrounds.get("item").copied();
         config.taskbar.current_background = backgrounds.get("active").copied();
         config.tooltip.background = backgrounds.get("tooltip").copied();
+        config.tray.background = backgrounds.get("box").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -563,6 +599,26 @@ impl Config {
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
+        }
+
+        let tray = file.tray;
+        if let Some(name) = tray.background {
+            config.tray.background = lookup("tray.background", name)?;
+        }
+        if let Some(name) = tray.icon_background {
+            config.tray.icon_background = lookup("tray.icon_background", name)?;
+        }
+        if let Some(padding) = tray.padding {
+            config.tray.padding = padding.map(|p| p.0);
+        }
+        if let Some(spacing) = tray.spacing {
+            config.tray.spacing = spacing.0;
+        }
+        if let Some(size) = tray.icon_size {
+            config.tray.icon_size = size.0;
+        }
+        if let Some(asb) = tray.icon_asb {
+            config.tray.icon_asb = asb;
         }
 
         let tooltip = file.tooltip;

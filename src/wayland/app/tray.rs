@@ -1,0 +1,176 @@
+//! The tray of the bars: one for all of them, the picture of each item, and what a click does.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
+use std::task::{Context, Poll};
+
+use wayland_client::QueueHandle;
+use zruntime::{Runtime, Shared};
+
+use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
+use crate::config::{Config, Item};
+use crate::icons::Icons;
+use crate::layout::TrayIcon;
+use crate::scene::Picture;
+use crate::tray::{self, Command, Notice, Timing, Tray, themed};
+use crate::wayland::activation::Click;
+
+pub(super) struct TrayState {
+    tray: Tray,
+    /// Nothing more to start: it runs, or is not wanted.
+    started: bool,
+    icons: Vec<TrayIcon>,
+}
+
+impl TrayState {
+    pub(super) fn new(config: &Config) -> Self {
+        Self {
+            tray: Tray::off(),
+            started: !config.panel.items.contains(&Item::Tray),
+            icons: Vec::new(),
+        }
+    }
+
+    /// Joins the bus. Only once there is a bar to show the icons on: a bar that cannot run must
+    /// not take the watcher's name.
+    pub(super) fn start(&mut self, runtime: &Runtime<Shared>) {
+        if !std::mem::replace(&mut self.started, true) {
+            self.tray = Tray::new(runtime, tray::session_address(), Timing::default());
+        }
+    }
+
+    pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        self.tray.poll(cx)
+    }
+
+    /// The icons to lay out, or `None` for no tray.
+    pub(super) fn shown(&self) -> Option<&[TrayIcon]> {
+        self.tray.present().then_some(&self.icons)
+    }
+
+    pub(super) fn tooltip(&self, key: u64) -> Option<String> {
+        Some(self.tray.item(key)?.tooltip())
+    }
+}
+
+/// Another number whenever a file is written again.
+fn revision(path: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    if let Ok(data) = std::fs::metadata(path) {
+        (data.len(), data.modified().ok()).hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Where an icon's pixels come from: a file that the item names or keeps in its own directory,
+/// the theme, the item's pixels, or else the theme's fallback.
+fn picture(icon: &tray::Icon, theme_path: &str, px: u32, icons: &mut Icons) -> Picture {
+    let named = |name: &str, revision| Picture::Named {
+        name: Rc::from(name),
+        revision,
+    };
+    let name = icon.name.as_str();
+    if name.starts_with('/') && std::path::Path::new(name).is_file() {
+        return named(name, revision(name));
+    }
+    let own = themed::find(theme_path, name, px);
+    if let Some(path) = own.as_deref().and_then(|p| p.to_str()) {
+        return named(path, revision(path));
+    }
+    if !name.is_empty() && icons.has(name) {
+        return named(name, 0);
+    }
+    match icon.image(px) {
+        Some(image) => Picture::Pixels(image),
+        None => named(name, 0),
+    }
+}
+
+impl App {
+    /// Takes over what the tray has to tell, and sends what waited for a token.
+    pub(super) fn update_tray(&mut self) {
+        if self.ready && !self.outputs.is_empty() {
+            self.tray.start(&self.runtime);
+        }
+        for action in self.activation.take_ready() {
+            self.tray.tray.send(action);
+        }
+        for notice in self.tray.tray.take_notices() {
+            let Notice::WantsMenu { key, x, y } = notice;
+            self.tray.tray.send(Command::ContextMenu { key, x, y });
+        }
+        if !self.tray.tray.take_changed() {
+            return;
+        }
+        // Room for any output scale.
+        let px = self.config.tray.icon_size * 2;
+        let items = self.tray.tray.items();
+        let icons = &mut self.icons;
+        self.tray.icons = items
+            .iter()
+            .map(|item| {
+                let path = &item.props.theme_path;
+                let overlay = &item.props.overlay;
+                TrayIcon {
+                    key: item.key,
+                    picture: picture(item.icon(), path, px, icons),
+                    overlay: (!overlay.is_empty()).then(|| picture(overlay, path, px / 2, icons)),
+                }
+            })
+            .collect();
+        self.dirty = true;
+    }
+
+    /// Left activates, middle is the secondary action, right asks for the menu.
+    pub(super) fn tray_click(
+        &mut self,
+        key: u64,
+        button: u32,
+        (serial, seat): (u32, u32),
+        queue: &QueueHandle<Self>,
+    ) {
+        let Some(item) = self.tray.tray.item(key) else {
+            return;
+        };
+        // On the output, where the bar is at the left edge: nothing better is known.
+        let (x, y) = (self.pointer_at.0 as i32, self.pointer_at.1 as i32);
+        let menu = Command::ContextMenu { key, x, y };
+        let action = match button {
+            BTN_LEFT if !item.props.item_is_menu => Command::Activate {
+                key,
+                x,
+                y,
+                token: None,
+            },
+            BTN_LEFT | BTN_RIGHT => return self.tray.tray.send(menu),
+            BTN_MIDDLE => Command::Secondary {
+                key,
+                x,
+                y,
+                token: None,
+            },
+            _ => return,
+        };
+        let seat = self.seats.iter().find(|s| s.name == seat);
+        let surface = self
+            .outputs
+            .iter()
+            .filter_map(|o| o.bar.as_ref())
+            .find(|b| Some(b.id) == self.pointer_bar)
+            .map(|b| b.surface());
+        let click = seat.zip(surface).map(|(seat, surface)| Click {
+            serial,
+            seat: &seat.proxy,
+            surface,
+        });
+        self.activation.tray(action, click, queue);
+    }
+
+    /// One call for each notch, negative for up.
+    pub(super) fn tray_scroll(&mut self, key: u64, notches: i32) {
+        for _ in 0..notches.unsigned_abs() {
+            let delta = notches.signum();
+            self.tray.tray.send(Command::Scroll { key, delta });
+        }
+    }
+}

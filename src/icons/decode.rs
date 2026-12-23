@@ -108,7 +108,7 @@ fn render(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
 
 /// Scales straight RGBA to fit a square of `px`: area averaging down, bilinear up. Colours are
 /// weighted by their alpha, so that transparent pixels do not darken the edges.
-fn fit(rgba: &[u8], (width, height): (u32, u32), px: u32) -> Vec<u8> {
+pub(super) fn fit(rgba: &[u8], (width, height): (u32, u32), px: u32) -> Vec<u8> {
     if (width, height) == (px, px) {
         return rgba.to_vec();
     }

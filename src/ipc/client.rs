@@ -231,7 +231,7 @@ fn serve(
     let read = link
         .socket
         .poll_read_with(cx, |mut socket| socket.read(&mut chunk));
-    match read {
+    let update = match read {
         Poll::Ready(Ok(0)) => return Err("closed".to_owned()),
         Poll::Ready(Ok(count)) => {
             link.decoder.push(&chunk[..count]);
@@ -257,16 +257,17 @@ fn serve(
             if link.subscribed && link.asked.is_none() {
                 link.deadline = None;
             }
-            return Ok(Poll::Ready(update));
+            Poll::Ready(update)
         }
         Poll::Ready(Err(e)) => return Err(e.to_string()),
-        Poll::Pending => {}
-    }
+        Poll::Pending => Poll::Pending,
+    };
 
+    // Also after a read: a peer that keeps sending events does not thereby answer.
     if let Some(deadline) = &mut link.deadline
         && deadline.as_mut().poll(cx).is_ready()
     {
         return Err("no reply".to_owned());
     }
-    Ok(Poll::Pending)
+    Ok(update)
 }

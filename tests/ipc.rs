@@ -251,6 +251,25 @@ fn a_reply_that_never_comes_ends_the_connection() {
 }
 
 #[test]
+fn a_flood_of_events_is_no_reply() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, mut peer) = up(&runtime, &server).await;
+        client.want_tree();
+        settle(&runtime, &mut client, 1).await;
+        let started = Instant::now();
+        let mut lost = false;
+        while !lost && started.elapsed() < TIMING.reply * 4 {
+            // the client may have hung up already
+            let _ = peer.write_all(&frame(EVENT_WINDOW, b"{}"));
+            let updates = run(&runtime, &mut client, 1, Duration::from_millis(5)).await;
+            lost = updates.contains(&Update::Lost);
+        }
+        assert!(lost);
+    });
+}
+
+#[test]
 fn a_refused_subscription_ends_the_connection() {
     on_loop(async |runtime| {
         let server = Server::new();

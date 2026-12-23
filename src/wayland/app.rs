@@ -436,6 +436,7 @@ impl App {
         match update {
             Update::Nothing => return,
             Update::Tree(tree, stamp) => {
+                let before = self.placement.mismatch();
                 self.placement.apply(
                     &tree,
                     stamp,
@@ -443,6 +444,11 @@ impl App {
                     self.toplevels.objects(),
                     &self.workspaces,
                 );
+                if self.placement.mismatch() && !before {
+                    eprintln!(
+                        "specbar: labwc IPC: it knows none of the windows; showing one list of them"
+                    );
+                }
             }
             Update::Lost => self.placement.reset(&mut self.windows),
         }

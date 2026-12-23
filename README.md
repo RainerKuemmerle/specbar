@@ -6,13 +6,13 @@ shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes, tray and clock">
 
-| Workspaces | Launcher | Tooltip |
-|---|---|---|
-| <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> |
+| Workspaces | Launcher | Tooltip | Tray |
+|---|---|---|---|
+| <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons above the clock, with the tooltip of the first"> |
 
 The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The pictures come from a headless compositor, with test
-windows and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
+windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
 
 ## What it does
 

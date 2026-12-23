@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Roadmap milestone M1: an empty bar with a clock. It proves the surface, the styling model
 that later modules build on, text rendering and pointer input. The reference look is that
@@ -112,7 +112,8 @@ panel items. Mistakes are reported clearly.
 - **SC-001**: With defaults, the clock box matches tint2's in size, colours and text position
   within 2 px.
 - **SC-002**: The clock changes within 1 second of the minute.
-- **SC-003**: With the bar shown and the pointer idle, specbar wakes at most once a minute.
+- **SC-003**: With the bar shown and the pointer idle, specbar wakes only for the minute tick and the
+  compositor's answer to the redraw.
 - **SC-004**: Each invalid configuration tested is reported with its key and a non-zero status.
 
 ## Assumptions

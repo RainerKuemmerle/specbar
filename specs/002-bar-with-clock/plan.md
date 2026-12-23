@@ -70,6 +70,8 @@ No roundtrips.
 ```text
 src/{main,lib,error,event_loop,config,style,layout,pointer,scene,paint,text,clock,timer,spawn}.rs
 src/wayland/{mod,app,bar,shm}.rs
+examples/vpointer.rs      virtual pointer for the headless rig
+tests/surfaces.rs         missing globals and closed surfaces
 examples/config.toml      the built-in defaults, written out
 tests/config.rs           bad files are reported; the example equals the defaults
 ```

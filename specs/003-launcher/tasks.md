@@ -36,5 +36,5 @@
 
 ## Phase 5: Verification and docs
 
-- [ ] T017 Run quickstart.md in the headless rig, fix differences, record results there
-- [ ] T018 `CLAUDE.md`, spec status, contract link from the 002 config contract
+- [X] T017 Run quickstart.md in the headless rig, fix differences, record results there
+- [X] T018 `CLAUDE.md`, spec status, contract link from the 002 config contract

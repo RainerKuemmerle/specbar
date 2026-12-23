@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Roadmap milestone M2: a launcher panel item that starts the applications named by
 `.desktop` files, looking like tint2's launcher.

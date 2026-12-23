@@ -34,6 +34,10 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - Use `grim -o HEADLESS-1` at fractional scales. Set `GTK_USE_PORTAL=0 NO_AT_BRIDGE=1` for GTK
   test clients.
 - Never let a click run a real program: configure a stub as `clock.command`.
+- Never start the real launcher applications: configure `launcher.apps` with stub entries.
+  `target/debug/examples/activate TITLE [FILE]` is a window that activates itself with its token
+  once FILE exists.
+- A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
 
 ### tint2 for comparison
@@ -57,16 +61,22 @@ Run with `TIMEOUT=90`.
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in `specs/002-bar-with-clock/contracts/config.md`
+  format in `specs/002-bar-with-clock/contracts/config.md` and `specs/003-launcher/contracts/`
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/layout.rs`: panel items and their click targets (`ItemId`)
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
 - `src/pointer.rs`: hover, press and click
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
-- `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers
+- `src/desktop.rs`, `src/launcher.rs`: desktop entries, and the commands that start them
+- `src/icons/`: theme lookup, bounded PNG/SVG decoding and the cache. All modules get icons from
+  `Icons::get(name_or_path, device_pixels, adjust)`, drawn with `Op::Icon`
+- `src/asb.rs`: tint2's alpha/saturation/brightness (`*_asb`)
+- `src/file.rs`: bounded reading of files
+- `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers,
+  starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
-- `tests/`: exit statuses, configuration errors, idleness, surfaces, D-Bus on the loop
+- `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop
 
 ## Adding a module
 

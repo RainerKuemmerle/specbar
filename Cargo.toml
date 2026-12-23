@@ -27,4 +27,5 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 
 [dev-dependencies]
+rustix = { version = "1.1", features = ["net"] }
 zbus = { version = "6.8", features = ["p2p"] }

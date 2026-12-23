@@ -5,37 +5,12 @@ mod common;
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 
-use common::Fake;
+use common::{Fake, until};
 
 // Object ids as the client hands them out: it never reuses one that was not deleted.
 const DISPLAY: u32 = 1;
 const REGISTRY: u32 = 2;
 const START: u32 = 3;
-
-/// The next request: object, opcode and the arguments as words.
-fn request(peer: &mut UnixStream) -> (u32, u16, Vec<u32>) {
-    let mut header = [0; 8];
-    peer.read_exact(&mut header).unwrap();
-    let object = u32::from_ne_bytes(header[..4].try_into().unwrap());
-    let second = u32::from_ne_bytes(header[4..].try_into().unwrap());
-    let mut body = vec![0; (second >> 16) as usize - 8];
-    peer.read_exact(&mut body).unwrap();
-    let words = body
-        .chunks(4)
-        .map(|w| u32::from_ne_bytes(w.try_into().unwrap()))
-        .collect();
-    (object, second as u16, words)
-}
-
-/// Requests up to and including the first of this object and opcode.
-fn until(peer: &mut UnixStream, object: u32, opcode: u16) -> Vec<u32> {
-    loop {
-        let (o, code, words) = request(peer);
-        if (o, code) == (object, opcode) {
-            return words;
-        }
-    }
-}
 
 /// Announces globals, then answers the first `sync`.
 fn start(peer: &mut UnixStream, globals: &[(&str, u32)]) {

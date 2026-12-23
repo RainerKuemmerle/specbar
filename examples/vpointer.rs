@@ -2,8 +2,12 @@
 //! Never run it on a live session.
 //!
 //! ```text
-//! vpointer move X Y | down | up | right-down | right-up | scroll-up | scroll-down | sleep MS ...
+//! vpointer move X Y | down | up | right-down | right-up | middle-down | middle-up
+//!          | scroll-up | scroll-down | notch-up | notch-down | swipe AMOUNT | sleep MS ...
 //! ```
+//!
+//! `scroll-*` moves the wheel axis by one notch's distance, `notch-*` also says that it is one
+//! notch, and `swipe` moves it by AMOUNT as a finger on a touchpad does.
 //!
 //! Positions are in the output layout, taken to be 1280x800 unless `SPECBAR_LAYOUT=WxH` says
 //! otherwise.
@@ -11,7 +15,7 @@
 use std::time::Duration;
 
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::wl_pointer::{Axis, ButtonState};
+use wayland_client::protocol::wl_pointer::{Axis, AxisSource, ButtonState};
 use wayland_client::protocol::wl_registry;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
@@ -67,6 +71,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "up" => pointer.button(time, 0x110, ButtonState::Released),
             "right-down" => pointer.button(time, 0x111, ButtonState::Pressed),
             "right-up" => pointer.button(time, 0x111, ButtonState::Released),
+            "middle-down" => pointer.button(time, 0x112, ButtonState::Pressed),
+            "middle-up" => pointer.button(time, 0x112, ButtonState::Released),
+            "notch-up" => pointer.axis_discrete(time, Axis::VerticalScroll, -15.0, -1),
+            "notch-down" => pointer.axis_discrete(time, Axis::VerticalScroll, 15.0, 1),
+            "swipe" => {
+                let amount = args.next().ok_or("a number is missing")?.parse::<f64>()?;
+                pointer.axis_source(AxisSource::Finger);
+                pointer.axis(time, Axis::VerticalScroll, amount);
+            }
             "scroll-up" => pointer.axis(time, Axis::VerticalScroll, -15.0),
             "scroll-down" => pointer.axis(time, Axis::VerticalScroll, 15.0),
             "sleep" => {

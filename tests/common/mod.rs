@@ -45,9 +45,13 @@ impl Fake {
 
     /// Starts the binary and waits until it has sent its first request.
     pub fn connected(&self) -> (Bar, UnixStream) {
+        self.connected_with(&[])
+    }
+
+    pub fn connected_with(&self, args: &[&str]) -> (Bar, UnixStream) {
         let listener = UnixListener::bind(self.socket()).unwrap();
         listener.set_nonblocking(true).unwrap();
-        let mut bar = self.specbar(&[]);
+        let mut bar = self.specbar(args);
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut peer = loop {
             match listener.accept() {
@@ -145,6 +149,31 @@ pub fn event(peer: &mut UnixStream, object: u32, opcode: u16, words: &[u32]) {
         event.extend_from_slice(&word.to_ne_bytes());
     }
     peer.write_all(&event).unwrap();
+}
+
+/// The next request: object, opcode and the arguments as words.
+pub fn request(peer: &mut UnixStream) -> (u32, u16, Vec<u32>) {
+    let mut header = [0; 8];
+    peer.read_exact(&mut header).unwrap();
+    let object = u32::from_ne_bytes(header[..4].try_into().unwrap());
+    let second = u32::from_ne_bytes(header[4..].try_into().unwrap());
+    let mut body = vec![0; (second >> 16) as usize - 8];
+    peer.read_exact(&mut body).unwrap();
+    let words = body
+        .chunks(4)
+        .map(|w| u32::from_ne_bytes(w.try_into().unwrap()))
+        .collect();
+    (object, second as u16, words)
+}
+
+/// Requests up to and including the first of this object and opcode.
+pub fn until(peer: &mut UnixStream, object: u32, opcode: u16) -> Vec<u32> {
+    loop {
+        let (o, code, words) = request(peer);
+        if (o, code) == (object, opcode) {
+            return words;
+        }
+    }
 }
 
 /// `wl_registry.global`

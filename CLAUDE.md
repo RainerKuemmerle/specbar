@@ -13,7 +13,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Plain `cargo test` must not need a compositor, a network or a real D-Bus bus.
+Plain `cargo test` must not need a compositor, a network or a real D-Bus bus. `tests/tray.rs`
+starts a private `dbus-daemon` of its own, and says so if there is none.
 
 ## User documentation
 
@@ -58,6 +59,10 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
   on standard input (open, child, title, close...; see its header). `wlrctl toplevel find
   app_id:X state:minimized` tells their state. `vpointer` also has the other buttons, wheel
   notches and touchpad swipes; after `wlr-randr` set `SPECBAR_LAYOUT=WxH` to the layout's size.
+- `target/debug/examples/tray_item TITLE [KEY=VALUE...]` is a tray item (see its header), also a
+  misbehaving one. Only ever on the rig's private bus: never run specbar or items against the
+  desktop's bus, which has real applications on it.
+- With two outputs, `grim` of the whole layout finds a tooltip; `-o` only one of them.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
 
@@ -108,6 +113,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/wayland/popup.rs`: popups of a bar and where they go (menus can use it);
   `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
+- `src/tray/`: StatusNotifierItem over the session bus, no Wayland or drawing. `host.rs` is one
+  future (watcher and host roles, items, actions, reconnect), `props.rs` reads and bounds what an
+  item says, `watcher.rs` the interface served, `themed.rs` the item's own icon directory.
+  `src/wayland/app/tray.rs` picks each icon and handles clicks
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
@@ -128,7 +137,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
   tooltips (the popup protocol), the taskbar (windows, pointer and wheel played by the fake
   compositor; its session is in
-  `tests/common/session.rs`), the IPC client against a fake socket, both together, and the user
+  `tests/common/session.rs`), the IPC client against a fake socket, both together,
+  the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), and the user
   documentation (`docs.rs`)
 
 ## Adding a module

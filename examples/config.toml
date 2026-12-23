@@ -1,6 +1,6 @@
 # specbar configuration: these are the built-in defaults, which look like the reference tint2rc.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
-# Format: config.md under contracts/ in specs/002-bar-with-clock to 005-workspace-taskbars.
+# Format: config.md under contracts/ in specs/002-bar-with-clock to 006-tooltips.
 # Lengths are logical pixels.
 
 [panel]
@@ -27,6 +27,14 @@ padding = [5, 5] # inside the border
 spacing = 1      # between icons
 icon_asb = [100, 0, 0]
 terminal = ["x-terminal-emulator", "-e"] # before the command of a Terminal=true entry
+
+[tooltip]
+background = "tooltip"
+padding = [3, 3] # inside the border
+font = "Liberation Sans 10"
+color = "#e7e7e7 80"
+show_delay = 0 # milliseconds
+hide_delay = 0
 
 [taskbar]
 background = "box"
@@ -83,6 +91,7 @@ padding = [1, 1] # inside the border
 spacing = 0      # between lines
 color = "#e7e7e7 80"
 command = "gsimplecal" # left click, run by `sh -c`; "" for none
+tooltip = "%Y-%m-%d %H:%M:%S" # ticks each second while shown; "" for none
 lines = [
     { format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" },
     { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" },

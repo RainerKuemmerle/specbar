@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use cosmic_text::{
-    Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, fontdb,
+    Attrs, Buffer, Family, FontSystem, Hinting, Metrics, Shaping, SwashCache, SwashContent, Wrap,
+    fontdb,
 };
 
 use crate::config::Font;
@@ -26,6 +27,14 @@ struct Fonts {
     cache: SwashCache,
 }
 
+/// One line of wrapped text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub text: String,
+    /// Its paragraph reads from right to left.
+    pub rtl: bool,
+}
+
 /// The height of a line of one font, in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LineMetrics {
@@ -40,9 +49,18 @@ pub struct Glyph<'a> {
     pub y: i32,
     pub width: usize,
     pub height: usize,
-    /// Coverage, one byte per pixel. Colour glyphs are reduced to their alpha.
-    pub coverage: std::borrow::Cow<'a, [u8]>,
+    pub image: GlyphImage<'a>,
 }
+
+pub enum GlyphImage<'a> {
+    /// Coverage, one byte per pixel, to be filled with the text's colour.
+    Mask(&'a [u8]),
+    /// Of a colour font, such as emoji: RGBA with straight alpha.
+    Color(&'a [u8]),
+}
+
+/// Glyph images kept for reuse. Window titles can name any number of them.
+const MAX_CACHED_GLYPHS: usize = 1024;
 
 fn load() -> Fonts {
     let mut db = fontdb::Database::new();
@@ -71,6 +89,15 @@ impl Text {
         self.fonts.get_or_insert_with(load)
     }
 
+    /// Drops the glyph images once there are many, after text of arbitrary content.
+    pub fn trim(&mut self) {
+        if let Some(fonts) = &mut self.fonts
+            && fonts.cache.image_cache.len() > MAX_CACHED_GLYPHS
+        {
+            fonts.cache.image_cache = Default::default();
+        }
+    }
+
     /// The family to ask for: `font`'s, or monospace if there is none of that name.
     fn family<'f>(&mut self, font: &'f Font) -> Family<'f> {
         let known = self
@@ -90,6 +117,37 @@ impl Text {
             self.missing.push(font.family.clone());
         }
         Family::Monospace
+    }
+
+    /// Breaks `text` into lines of at most `width` physical pixels, at words where possible and
+    /// at its newlines.
+    pub fn wrap(&mut self, text: &str, font: &Font, size: f32, width: f32) -> Vec<Line> {
+        let family = self.family(font);
+        let system = &mut self.fonts().system;
+        let mut buffer = Buffer::new(system, Metrics::new(size, size * 2.0));
+        // Whole-pixel advances, as they are drawn.
+        buffer.set_hinting(Hinting::Enabled);
+        buffer.set_wrap(Wrap::WordOrGlyph);
+        buffer.set_size(Some(width), None);
+        let attrs = Attrs::new().family(family);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(system, false);
+        buffer
+            .layout_runs()
+            .map(|run| {
+                let start = run.glyphs.iter().map(|g| g.start).min().unwrap_or(0);
+                let end = run.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+                Line {
+                    text: run
+                        .text
+                        .get(start..end)
+                        .unwrap_or_default()
+                        .trim_end()
+                        .to_owned(),
+                    rtl: run.rtl,
+                }
+            })
+            .collect()
     }
 
     /// Ascent and descent are rounded up separately, as Pango does.
@@ -146,7 +204,10 @@ impl Text {
         // Advances are whole pixels, as with Pango's metrics hinting, so that every glyph sits
         // on the pixel grid and nothing is blurred.
         let mut pen = 0;
-        for glyph in run.glyphs {
+        // Right-to-left runs come in reading order; the pen goes from left to right.
+        let mut glyphs: Vec<_> = run.glyphs.iter().collect();
+        glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
+        for glyph in glyphs {
             let physical = glyph.physical((0.0, 0.0), 1.0);
             let mut key = physical.cache_key;
             key.x_bin = cosmic_text::SubpixelBin::Zero;
@@ -155,9 +216,9 @@ impl Text {
             let Some(image) = cache.get_image(system, key) else {
                 continue;
             };
-            let coverage = match image.content {
-                SwashContent::Mask => std::borrow::Cow::Borrowed(image.data.as_slice()),
-                SwashContent::Color => image.data.as_chunks::<4>().0.iter().map(|p| p[3]).collect(),
+            let pixels = match image.content {
+                SwashContent::Mask => GlyphImage::Mask(&image.data),
+                SwashContent::Color => GlyphImage::Color(&image.data),
                 SwashContent::SubpixelMask => continue,
             };
             draw(Glyph {
@@ -165,7 +226,7 @@ impl Text {
                 y: physical.y - image.placement.top,
                 width: image.placement.width as usize,
                 height: image.placement.height as usize,
-                coverage,
+                image: pixels,
             });
         }
         pen

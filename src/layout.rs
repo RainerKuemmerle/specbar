@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::asb::Asb;
 use crate::config::{Config, Item};
 use crate::placement::TaskBox;
-use crate::scene::{Op, Rect, Scene};
+use crate::scene::{Align, Op, Rect, Scene};
 use crate::style::{Background, State};
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
@@ -457,6 +457,7 @@ fn draw_tasks(
                 text: format!("+{}", tasks.len() - cells.count),
                 font: line.font.clone(),
                 color: config.clock.color,
+                align: Align::Center,
                 baseline: (cell.height - metrics.height) / 2 + metrics.ascent,
             });
         }
@@ -503,6 +504,7 @@ fn draw_clock(scene: &mut Scene, config: &Config, content: &Content<'_>, rect: R
             text: text.clone(),
             font: line.font.clone(),
             color: clock.color,
+            align: Align::Center,
             baseline: metrics.ascent,
         });
         top += metrics.height + clock.spacing as i32;

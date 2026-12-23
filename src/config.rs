@@ -1,7 +1,8 @@
 //! The configuration file: format, defaults and validation.
 //! See `specs/002-bar-with-clock/contracts/config.md` and
-//! `specs/003-launcher/contracts/config.md`, `specs/004-taskbar/contracts/config.md` and
-//! `specs/005-workspace-taskbars/contracts/config.md`.
+//! `specs/003-launcher/contracts/config.md`, `specs/004-taskbar/contracts/config.md`,
+//! `specs/005-workspace-taskbars/contracts/config.md` and
+//! `specs/006-tooltips/contracts/config.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,6 +35,20 @@ pub struct Config {
     pub clock: Clock,
     pub launcher: Launcher,
     pub taskbar: Taskbar,
+    pub tooltip: Tooltip,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tooltip {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub color: Color,
+    /// Milliseconds before the first one is shown.
+    pub show_delay: u32,
+    /// Milliseconds before it goes once the pointer has left.
+    pub hide_delay: u32,
 }
 
 /// What a mouse button or a notch of the wheel does to a task, by tint2's names.
@@ -117,6 +132,8 @@ pub struct Clock {
     pub color: Color,
     /// Run by `sh -c` on a left click.
     pub command: Option<String>,
+    /// The format of its tooltip; empty for none.
+    pub tooltip: String,
     pub lines: Vec<Line>,
 }
 
@@ -265,7 +282,19 @@ impl Default for Config {
                 spacing: 0,
                 color: Color::rgb(0xe7e7e7, 80),
                 command: Some("gsimplecal".to_owned()),
+                tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
                 lines: vec![line("%d %b", 8.0), line("%H:%M", 10.0)],
+            },
+            tooltip: Tooltip {
+                background: backgrounds.remove("tooltip"),
+                padding: [3, 3],
+                font: Font {
+                    family: "Liberation Sans".to_owned(),
+                    size: 10.0,
+                },
+                color: Color::rgb(0xe7e7e7, 80),
+                show_delay: 0,
+                hide_delay: 0,
             },
         }
     }
@@ -280,7 +309,19 @@ struct File {
     clock: FileClock,
     launcher: FileLauncher,
     taskbar: FileTaskbar,
+    tooltip: FileTooltip,
     background: BTreeMap<String, FileBackground>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileTooltip {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    color: Option<Color>,
+    show_delay: Option<Bounded<0, 60000>>,
+    hide_delay: Option<Bounded<0, 60000>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -340,6 +381,7 @@ struct FileClock {
     spacing: Option<Bounded<0, 1000>>,
     color: Option<Color>,
     command: Option<String>,
+    tooltip: Option<Format>,
     lines: Option<Spanned<Vec<FileLine>>>,
 }
 
@@ -477,6 +519,7 @@ impl Config {
         config.taskbar.active_background = backgrounds.get("task-active").copied();
         config.taskbar.minimized_background = backgrounds.get("item").copied();
         config.taskbar.current_background = backgrounds.get("active").copied();
+        config.tooltip.background = backgrounds.get("tooltip").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -520,6 +563,26 @@ impl Config {
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
+        }
+
+        let tooltip = file.tooltip;
+        if let Some(name) = tooltip.background {
+            config.tooltip.background = lookup("tooltip.background", name)?;
+        }
+        if let Some(padding) = tooltip.padding {
+            config.tooltip.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = tooltip.font {
+            config.tooltip.font = font;
+        }
+        if let Some(color) = tooltip.color {
+            config.tooltip.color = color;
+        }
+        if let Some(delay) = tooltip.show_delay {
+            config.tooltip.show_delay = delay.0;
+        }
+        if let Some(delay) = tooltip.hide_delay {
+            config.tooltip.hide_delay = delay.0;
         }
 
         let taskbar = file.taskbar;
@@ -628,6 +691,9 @@ impl Config {
         if let Some(command) = clock.command {
             config.clock.command = Some(command).filter(|c| !c.trim().is_empty());
         }
+        if let Some(format) = clock.tooltip {
+            config.clock.tooltip = format.0;
+        }
         if let Some(lines) = clock.lines {
             if !(1..=4).contains(&lines.get_ref().len()) {
                 let what = "clock.lines: expected 1 to 4 lines".to_owned();
@@ -707,6 +773,29 @@ mod tests {
         assert_eq!(config.clock.padding, [3, 4]);
         assert_eq!(config.clock.command, None);
         assert_eq!(config.clock.lines, Config::default().clock.lines);
+    }
+
+    #[test]
+    fn the_tooltip_and_its_clock_format() {
+        let config = Config::parse(
+            "[tooltip]\nbackground = \"box\"\npadding = [1, 2]\nfont = \"Mono 9\"\n\
+             color = \"#000000\"\nshow_delay = 500\nhide_delay = 100\n[clock]\ntooltip = \"\"\n",
+        )
+        .unwrap();
+        let tooltip = &config.tooltip;
+        assert_eq!(tooltip.background, config.clock.background);
+        assert_eq!(tooltip.padding, [1, 2]);
+        assert_eq!(tooltip.font.family, "Mono");
+        assert_eq!(tooltip.color, Color::rgb(0, 100));
+        assert_eq!((tooltip.show_delay, tooltip.hide_delay), (500, 100));
+        assert_eq!(config.clock.tooltip, "");
+
+        let redefined = Config::parse("[background.tooltip]\nfill = \"#010203\"\n").unwrap();
+        let background = redefined.tooltip.background.unwrap();
+        assert_eq!(background.normal.fill, Color::rgb(0x010203, 100));
+        assert!(error("[tooltip]\nshow_delay = 60001\n").contains("show_delay"));
+        assert!(error("[tooltip]\ndelay = 1\n").contains("delay"));
+        assert!(error("[clock]\ntooltip = \"%!\"\n").contains("invalid time format"));
     }
 
     #[test]

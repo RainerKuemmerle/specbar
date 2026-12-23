@@ -3,9 +3,9 @@
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::icons::Icons;
-use crate::scene::{Op, Rect};
+use crate::scene::{Align, Op, Rect};
 use crate::style::Color;
-use crate::text::{Text, pixels};
+use crate::text::{GlyphImage, Text, pixels};
 
 /// Scales are in 120ths, as `wp_fractional_scale_v1` gives them.
 pub const UNSCALED: u32 = 120;
@@ -119,19 +119,34 @@ pub fn paint(
                 text: line,
                 font,
                 color,
+                align,
                 baseline,
             } => {
                 let clip = scale_rect(*rect, scale);
                 let size = pixels(font.size) * scale as f32 / UNSCALED as f32;
                 let mut glyphs = Vec::new();
                 let advance = text.glyphs(line, font, size, |g| {
-                    glyphs.push((g.x, g.y, g.width, g.height, g.coverage.into_owned()));
+                    let (colored, data) = match g.image {
+                        GlyphImage::Mask(data) => (false, data),
+                        GlyphImage::Color(data) => (true, data),
+                    };
+                    glyphs.push((g.x, g.y, g.width, g.height, colored, data.to_vec()));
                 });
-                let left = clip.x + (clip.width - advance + 1).div_euclid(2);
+                let left = clip.x
+                    + match align {
+                        Align::Left => 0,
+                        Align::Center => (clip.width - advance + 1).div_euclid(2),
+                        Align::Right => clip.width - advance,
+                    };
                 let base = physical(rect.y + baseline, scale);
-                for (x, y, w, h, coverage) in glyphs {
+                for (x, y, w, h, colored, data) in glyphs {
                     let origin = (left + x, base + y);
-                    blend(&mut pixmap, clip, origin, (w, h), &coverage, *color);
+                    let source = if colored {
+                        Source::Pixels(&data)
+                    } else {
+                        Source::Mask(&data, *color)
+                    };
+                    blend(&mut pixmap, clip, origin, (w, h), source);
                 }
             }
         }
@@ -168,29 +183,46 @@ fn fill(pixmap: &mut Pixmap, rect: Rect, color: Color) {
     );
 }
 
-/// Composites `color` through a coverage mask, within `clip`.
+/// What a glyph is made of.
+enum Source<'a> {
+    /// A colour through a coverage mask.
+    Mask(&'a [u8], Color),
+    /// RGBA with straight alpha.
+    Pixels(&'a [u8]),
+}
+
+/// Composites a glyph image within `clip`.
 fn blend(
     pixmap: &mut Pixmap,
     clip: Rect,
     (left, top): (i32, i32),
     (width, height): (usize, usize),
-    coverage: &[u8],
-    color: Color,
+    source: Source<'_>,
 ) {
     let (image_width, image_height) = (pixmap.width() as i32, pixmap.height() as i32);
     let data = pixmap.data_mut();
     // Rounded division by 255.
     let mul = |a: u32, b: u32| (a * b + 127) / 255;
-    for (row, line) in coverage.chunks_exact(width.max(1)).take(height).enumerate() {
-        for (column, &cover) in line.iter().enumerate() {
+    for row in 0..height {
+        for column in 0..width {
+            let at = row * width + column;
+            let (rgb, alpha) = match source {
+                Source::Mask(coverage, color) => {
+                    let cover = coverage.get(at).map_or(0, |c| u32::from(*c));
+                    ([color.r, color.g, color.b], mul(cover, u32::from(color.a)))
+                }
+                Source::Pixels(pixels) => match pixels.get(at * 4..at * 4 + 4) {
+                    Some(&[r, g, b, a]) => ([r, g, b], u32::from(a)),
+                    _ => ([0; 3], 0),
+                },
+            };
             let (x, y) = (left + column as i32, top + row as i32);
             let outside = x < 0 || y < 0 || x >= image_width || y >= image_height;
-            if cover == 0 || outside || !clip.contains(f64::from(x), f64::from(y)) {
+            if alpha == 0 || outside || !clip.contains(f64::from(x), f64::from(y)) {
                 continue;
             }
-            let alpha = mul(u32::from(cover), u32::from(color.a));
             let start = (y * image_width + x) as usize * 4;
-            let source = [color.r, color.g, color.b, 255];
+            let source = [rgb[0], rgb[1], rgb[2], 255];
             for (dest, source) in data[start..start + 4].iter_mut().zip(source) {
                 let over = mul(u32::from(source), alpha) + mul(u32::from(*dest), 255 - alpha);
                 *dest = over.min(255) as u8;

@@ -34,6 +34,15 @@ impl Rect {
     }
 }
 
+/// Where a line goes along the width of its rectangle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// A filled rectangle with a border inside its edges.
@@ -48,12 +57,13 @@ pub enum Op {
         name: Rc<str>,
         adjust: [Asb; 2],
     },
-    /// One line of text, centred horizontally in `rect` and clipped to it.
+    /// One line of text in `rect`, clipped to it.
     Text {
         rect: Rect,
         text: String,
         font: Font,
         color: Color,
+        align: Align,
         /// From the top of `rect` to the baseline.
         baseline: i32,
     },

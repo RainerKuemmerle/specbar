@@ -4,11 +4,11 @@
 
 ## Phase 1: Foundation
 
-- [ ] T001 [P] `src/config.rs`, `examples/config.toml`: contracts/config.md (`[tooltip]`,
+- [X] T001 [P] `src/config.rs`, `examples/config.toml`: contracts/config.md (`[tooltip]`,
   `clock.tooltip`); tests
-- [ ] T002 [P] `src/text.rs`, `src/scene.rs`, `src/paint.rs`: visual order of right-to-left, colour
+- [X] T002 [P] `src/text.rs`, `src/scene.rs`, `src/paint.rs`: visual order of right-to-left, colour
   glyphs, text alignment, glyph cache trim (research R4); tests
-- [ ] T003 [P] `src/tooltip.rs`: data-model.md `Prepared text` and `Hover`; wrapping and the scene
+- [X] T003 [P] `src/tooltip.rs`: data-model.md `Prepared text` and `Hover`; wrapping and the scene
   with its size (FR-002, FR-005); tests
 - [ ] T004 `src/wayland/canvas.rs`, `bar.rs`: take buffers and drawing out of the bar
 

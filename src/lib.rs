@@ -23,6 +23,7 @@ pub mod spawn;
 pub mod style;
 pub mod text;
 pub mod timer;
+pub mod tooltip;
 pub mod wayland;
 pub mod windows;
 pub mod workspaces;

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Roadmap milestone M4: tint2's `taskbar_mode = multi_desktop`. One box per workspace, the
 current one highlighted, each holding its windows. Also: match application ids by the program an

@@ -1,6 +1,7 @@
 //! The configuration file: format, defaults and validation.
 //! See `specs/002-bar-with-clock/contracts/config.md` and
-//! `specs/003-launcher/contracts/config.md` and `specs/004-taskbar/contracts/config.md`.
+//! `specs/003-launcher/contracts/config.md`, `specs/004-taskbar/contracts/config.md` and
+//! `specs/005-workspace-taskbars/contracts/config.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;

@@ -21,4 +21,24 @@ SUPER`) to `GoToDesktop`, `SendToDesktop` (`follow` no), `ToggleOmnipresent`, `I
 
 ## Results
 
-(filled in by the verification task)
+2026-12-23, labwc `a9bbdff8` built from `../labwc`, four workspaces, 1280x800, scale 1,
+screenshots looked at. All passed unless said.
+
+1. Four windows, three with one id and title, moved to other workspaces: each in its box.
+2. tint2 17.0.1 with four desktops: box rows 0-190, 193-383, 386-575 and 578-767 in both. Border
+   shades differ by up to 5 of 255 on the current box and 1 elsewhere (cairo's rounding).
+3. Sticky in every box, and after switching; off: only on the current one. Minimized windows stay
+   in their box. Rename, two alike, a fifth workspace, then only two: boxes and windows followed.
+4. Left on a free box switches; right, middle, wheel there do nothing. In other boxes: left
+   switches and focuses (restoring a minimized one, not minimizing an active sticky one), wheel
+   and right switch and act, middle closes without switching. Press, then release elsewhere:
+   nothing.
+5. 14 windows in one box: pages with `+9` and `+5`; the click pages, and from another workspace
+   switches.
+6. Two outputs, one unplugged and plugged again: both bars alike.
+7. `/usr/bin/labwc` 0.20.3 (older tree without `handles`): flat list, said once on stderr. The
+   same with the bar in its own PID namespace.
+8. Idle, 4 workspaces and 2 windows, debug build: no wakeup in 30 s between minute ticks.
+
+Not tried: the live session; scales other than 1 with boxes; a real loss of the IPC while labwc
+runs (covered by the fake socket tests); touchpad scrolling on boxes.

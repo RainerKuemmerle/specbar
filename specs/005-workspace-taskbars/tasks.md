@@ -42,8 +42,8 @@
 
 ## Phase 6: Verification and docs
 
-- [ ] T013 Run quickstart.md in the rig, fix differences, record results there
-- [ ] T014 `CLAUDE.md`, spec status
+- [X] T013 Run quickstart.md in the rig, fix differences, record results there
+- [X] T014 `CLAUDE.md`, spec status
 
 ## Dependencies
 

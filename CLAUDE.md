@@ -65,13 +65,23 @@ tint2 sees only X11 windows, and segfaults when one appears unless the root wind
 the windows). Its panel may then be missing from `grim`; read the window's own pixels with
 python-xlib `get_image`.
 
+### Workspaces and the IPC
+
+The IPC is that of the maintainer's labwc fork: build it from `../labwc` (read only, build
+directory elsewhere) and run the rig with `LABWC_BIN` set to it. `/usr/bin/labwc` may be older,
+which the bar shows as one flat list. Give `LABWC_CONFIG` an `rc.xml` with `<desktops><names>`
+and keybinds (`GoToDesktop`, `SendToDesktop` with `follow` no, `ToggleOmnipresent`, `Iconify`),
+and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfigure` is
+`kill -HUP $LABWC_PID`. A PID mismatch: run the bar in `bwrap --unshare-pid --die-with-parent
+--dev-bind / / --proc /proc`.
+
 ## Layout
 
 - `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in the `contracts/` of `specs/002-*`, `003-*` and `004-*`
+  format in the `contracts/` of `specs/002-*` to `005-*`
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/layout.rs`: panel items and their click targets (`ItemId`)
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
@@ -80,6 +90,11 @@ python-xlib `get_image`.
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
+- `src/workspaces.rs`: the workspaces; `src/wayland/workspaces.rs` feeds it and switches
+- `src/ipc/`: the labwc IPC (`LABWC_IPC_SOCK`): `protocol.rs` frames and tree, `client.rs` the
+  socket on the loop, with timeout and backoff
+- `src/placement.rs`: which window is in which workspace's box. Read
+  `specs/005-workspace-taskbars/research.md` (races) before changing it
 - `src/apps.rs`: which icon the windows of an application id get, from `.desktop` files
 - `src/desktop.rs`, `src/launcher.rs`: desktop entries, and the commands that start them
 - `src/icons/`: theme lookup, bounded PNG/SVG decoding and the cache. All modules get icons from
@@ -90,14 +105,16 @@ python-xlib `get_image`.
   starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
-  the taskbar (windows, pointer and wheel played by the fake compositor)
+  the taskbar (windows, pointer and wheel played by the fake compositor; its session is in
+  `tests/common/session.rs`), the IPC client against a fake socket, and both together
 
 ## Adding a module
 
 Add an `Item` to `config.rs` with its table, give it a length and a draw arm in `layout.rs`
 (registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
 `App::dirty` when its state changes; bars are redrawn only if their scene differs.
-A target is named by `ItemId`: the module, its box (`group`) and a `Part`. Name things that can
+A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a
+`Part`. Name things that can
 move, such as windows, by identity and never by position.
 
 ## Rules of drawing

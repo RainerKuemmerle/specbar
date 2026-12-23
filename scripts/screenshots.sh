@@ -1,0 +1,211 @@
+#!/bin/sh
+# Make the images in docs/images/ in the headless rig: the same windows, icons, background and
+# configuration every time, and nothing from the home directory of whoever runs it.
+#
+# Usage: LABWC_BIN=/path/to/labwc scripts/screenshots.sh
+#
+# LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md).
+# Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
+# Ubuntu Mono and Liberation Sans installed system-wide. The clock shows the current time in UTC,
+# so images with the clock in them differ from run to run.
+set -eu
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+
+# The output, in pixels; at scale 2 the layout is half of it.
+WIDTH=1600
+HEIGHT=1280
+
+press() {
+    wlrctl keyboard type "$1" modifiers SUPER
+    sleep 0.4
+}
+
+window() {
+    echo "open org.example.$1 $2" >&3
+    sleep 0.6
+}
+
+# shot NAME [WxH+X+Y in logical pixels]
+shot() {
+    grim "$SHOTS/full.png"
+    if [ $# -gt 1 ]; then
+        size=${2%%+*}
+        at=${2#*+}
+        crop="$((${size%x*} * 2))x$((${size#*x} * 2))+$((${at%+*} * 2))+$((${at#*+} * 2))"
+    else
+        crop="${WIDTH}x${HEIGHT}+0+0"
+    fi
+    magick "$SHOTS/full.png" -crop "$crop" +repage -strip \
+        -define png:exclude-chunks=date,time -define png:compression-level=9 "$SHOTS/$1.png"
+    rm "$SHOTS/full.png"
+}
+
+# hover_shot NAME X Y CROP: with the pointer resting at X Y
+hover_shot() {
+    "$repo/target/debug/examples/vpointer" move "$2" "$3" sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot "$1" "$4"
+    wait "$pointer"
+}
+
+inside() {
+    [ -n "${LABWC_IPC_SOCK:-}" ] || {
+        echo "screenshots: this labwc has no IPC; set LABWC_BIN to the fork's build" >&2
+        exit 1
+    }
+    wlr-randr --output HEADLESS-1 --on --custom-mode "${WIDTH}x${HEIGHT}" --scale 2
+    export SPECBAR_LAYOUT="$((WIDTH / 2))x$((HEIGHT / 2))"
+
+    magick -size "${WIDTH}x${HEIGHT}" gradient:'#35577d-#141e30' -depth 8 -strip "$SHOTS/background.png"
+    swaybg -m fill -i "$SHOTS/background.png" &
+    background=$!
+    "$repo/target/debug/specbar" 2>"$SHOTS/specbar.log" &
+    bar=$!
+    mkfifo "$SHOTS/commands"
+    TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page \
+        "$repo/target/debug/examples/toplevels" <"$SHOTS/commands" >"$SHOTS/windows.log" &
+    windows=$!
+    exec 3>"$SHOTS/commands"
+    sleep 1
+
+    # Workspace 1. The keys W-F1 to W-F3 put the focused window in its place.
+    window Terminal "Terminal - cargo test"
+    press a
+    window Files "Files - Downloads"
+    window Notes "Shopping list"
+    press b
+    press s # on all workspaces
+    window Web "Wayland protocols explorer - layer shell, version 4 - Web Browser"
+    press c
+
+    press 2
+    window Editor "main.rs - Text Editor"
+    window Terminal "Terminal - server log"
+    press 3
+    window Web "Weather - Web Browser"
+    press 1
+
+    wlrctl toplevel minimize app_id:org.example.Files
+    sleep 0.4
+    wlrctl toplevel focus app_id:org.example.Web title:"Wayland protocols explorer - layer shell, version 4 - Web Browser"
+    sleep 1
+
+    "$repo/target/debug/examples/vpointer" move 600 600
+    sleep 0.5
+    shot desktop
+    # The four boxes, between the launcher and the clock.
+    shot workspaces 42x508+0+88
+    # The second launcher icon.
+    hover_shot launcher 21 43 190x108+0+0
+    # The fourth task of the first box: the focused window.
+    hover_shot tooltip 21 196 480x70+0+161
+
+    if grep -q 'IPC' "$SHOTS/specbar.log"; then
+        cat "$SHOTS/specbar.log" >&2
+        echo "screenshots: the bar could not use the IPC" >&2
+        exit 1
+    fi
+    cat "$SHOTS/specbar.log" >&2
+    echo quit >&3
+    kill "$bar" "$background"
+    wait "$windows" "$bar" "$background" || true
+}
+
+# Everything the bar, the compositor and the test windows may read, in a directory of our own.
+prepare() {
+    home=$1
+    mkdir -p "$home/.config/specbar" "$home/.local/share/applications" "$home/icons" \
+        "$home/labwc" "$home/shots"
+
+    # Simple icons of our own.
+    icon() {
+        printf '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">%s</svg>\n' "$2" \
+            >"$home/icons/$1.svg"
+    }
+    icon Terminal '<rect x="3" y="6" width="42" height="36" rx="5" fill="#23272e" stroke="#c8ccd4" stroke-width="2"/><path d="M11 16l9 8-9 8" fill="none" stroke="#7ee787" stroke-width="4"/><path d="M24 33h13" stroke="#e6e6e6" stroke-width="4"/>'
+    icon Web '<circle cx="24" cy="24" r="21" fill="#2f81f7"/><g fill="none" stroke="#ffffff" stroke-width="2.5"><ellipse cx="24" cy="24" rx="9" ry="20"/><path d="M4 24h40M8 13h32M8 35h32"/></g>'
+    icon Files '<path d="M4 10h15l5 5h20v25H4z" fill="#c98a1b"/><path d="M4 19h40v21H4z" fill="#f2b43c"/>'
+    icon Editor '<path d="M9 3h22l9 9v33H9z" fill="#f4f4f2"/><path d="M15 16h13M15 23h19M15 30h19M15 37h11" stroke="#59636e" stroke-width="3"/><path d="M28 41l13-19 6 4-13 19-7 2z" fill="#d9534f"/>'
+    icon Notes '<path d="M6 6h36v27l-9 9H6z" fill="#ffe066"/><path d="M42 33h-9v9z" fill="#d9b92e"/><path d="M13 16h22M13 23h22M13 30h14" stroke="#7a6a1d" stroke-width="3"/>'
+
+    for entry in "Terminal:Terminal" "Web:Web Browser" "Files:Files" "Editor:Text Editor" \
+        "Notes:Notes"; do
+        id=${entry%%:*}
+        printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' \
+            "${entry#*:}" "$home/icons/$id.svg" \
+            >"$home/.local/share/applications/org.example.$id.desktop"
+    done
+
+    cat >"$home/.config/specbar/config.toml" <<CONFIG
+[launcher]
+apps = [
+    "~/.local/share/applications/org.example.Web.desktop",
+    "~/.local/share/applications/org.example.Files.desktop",
+    "~/.local/share/applications/org.example.Terminal.desktop",
+]
+
+[clock]
+command = ""
+lines = [
+    { format = "%d %b", font = "Ubuntu Mono 8" },
+    { format = "%H:%M", font = "Ubuntu Mono 10" },
+]
+CONFIG
+
+    move() {
+        printf '<keybind key="W-%s"><action name="MoveTo" x="%s" y="%s"/></keybind>\n' "$@"
+    }
+    {
+        echo '<?xml version="1.0"?><labwc_config>'
+        echo '<theme><font><name>Liberation Sans</name><size>10</size></font></theme>'
+        echo '<windowRules><windowRule identifier="org.example.*" serverDecoration="yes"/></windowRules>'
+        echo '<desktops><names><name>1</name><name>2</name><name>3</name><name>4</name></names>'
+        echo '<popupTime>0</popupTime></desktops><keyboard>'
+        for n in 1 2 3 4; do
+            printf '<keybind key="W-%s"><action name="GoToDesktop" to="%s"/></keybind>\n' "$n" "$n"
+        done
+        echo '<keybind key="W-s"><action name="ToggleOmnipresent"/></keybind>'
+        move a 80 30
+        move b 340 70
+        move c 190 250
+        echo '</keyboard></labwc_config>'
+    } >"$home/labwc/rc.xml"
+}
+
+if [ "${1:-}" = --inside ]; then
+    inside
+    exit
+fi
+
+: "${LABWC_BIN:?set it to a labwc with the IPC, see the header of this script}"
+for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick; do
+    command -v "$tool" >/dev/null || {
+        echo "screenshots: $tool not found" >&2
+        exit 1
+    }
+done
+LABWC_BIN=$(command -v "$LABWC_BIN")
+case $LABWC_BIN in
+/*) ;;
+*) LABWC_BIN=$PWD/$LABWC_BIN ;;
+esac
+(cd "$repo" && cargo build --bins --examples)
+
+home=$(mktemp -d "${TMPDIR:-/tmp}/specbar-shots.XXXXXX")
+trap 'rm -rf "$home"' EXIT
+prepare "$home"
+
+# A clean environment: only what is named here reaches the pictures.
+env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
+    XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=90 \
+    "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
+
+mkdir -p "$repo/docs/images"
+for name in desktop workspaces launcher tooltip; do
+    cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
+done
+ls -l "$repo/docs/images"

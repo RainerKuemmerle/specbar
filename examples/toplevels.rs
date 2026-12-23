@@ -16,6 +16,9 @@
 //! It prints `N state [maximized] [activated]` when that changes and `N close` when asked to
 //! close, which it then does unless the application id starts with `stubborn`. It ends on `quit`
 //! or after `TOPLEVELS_SECONDS` (120).
+//!
+//! Each window is a small one of a single colour. For pictures, `TOPLEVELS_SIZE=WxH` sets another
+//! size and `TOPLEVELS_LOOK=page` draws lines as of a document, dark for every other window.
 
 use std::fs::File;
 use std::io::{BufRead, Write};
@@ -30,8 +33,7 @@ use wayland_client::protocol::{
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-const WIDTH: i32 = 240;
-const HEIGHT: i32 = 160;
+const SIZE: (i32, i32) = (240, 160);
 
 struct Window {
     app_id: String,
@@ -62,13 +64,64 @@ impl State {
     }
 }
 
-/// A plain buffer, in a colour of its own.
+/// What the windows look like, from the environment.
+#[derive(Clone, Copy)]
+struct Look {
+    width: i32,
+    height: i32,
+    page: bool,
+}
+
+impl Look {
+    fn from_env() -> Self {
+        let size = std::env::var("TOPLEVELS_SIZE").ok().and_then(|size| {
+            let (width, height) = size.split_once('x')?;
+            let side = |s: &str| s.parse().ok().filter(|s| (1..=4096).contains(s));
+            Some((side(width)?, side(height)?))
+        });
+        let (width, height) = size.unwrap_or(SIZE);
+        let page = std::env::var("TOPLEVELS_LOOK").is_ok_and(|look| look == "page");
+        Self {
+            width,
+            height,
+            page,
+        }
+    }
+
+    fn colour(self, n: usize, x: i32, y: i32) -> u32 {
+        const PLAIN: [u32; 6] = [0xa04040, 0x40a040, 0x4040a0, 0xa0a040, 0xa040a0, 0x40a0a0];
+        if !self.page {
+            return PLAIN[n % PLAIN.len()];
+        }
+        let (paper, ink, mark) = if n.is_multiple_of(2) {
+            (0x1d2127, 0x6b7585, 0x8fbf7f)
+        } else {
+            (0xf4f4f2, 0xb4b7bc, 0x4a78b0)
+        };
+        // Lines of 8 pixels, 14 apart, of lengths that differ but are always the same.
+        let (row, within) = ((y - 20) / 22, (y - 20) % 22);
+        let length = (self.width - 48) * (40 + (row * 37 + n as i32 * 53) % 57) / 100;
+        if y < 20 || within >= 8 || row % 6 == 5 || y > self.height - 20 {
+            paper
+        } else if (24..24 + length).contains(&x) {
+            if row % 6 == 0 && x < 24 + length / 2 {
+                mark
+            } else {
+                ink
+            }
+        } else {
+            paper
+        }
+    }
+}
+
+/// The buffer of window `n`.
 fn buffer(
     n: usize,
+    look: Look,
     shm: &wl_shm::WlShm,
     handle: &QueueHandle<State>,
 ) -> Result<wl_buffer::WlBuffer, Box<dyn std::error::Error>> {
-    const COLOURS: [u32; 6] = [0xa04040, 0x40a040, 0x4040a0, 0xa0a040, 0xa040a0, 0x40a0a0];
     let path = std::env::temp_dir().join(format!("toplevels-{}-{n}", std::process::id()));
     let mut file = File::options()
         .read(true)
@@ -76,12 +129,16 @@ fn buffer(
         .create_new(true)
         .open(&path)?;
     std::fs::remove_file(&path)?;
-    let size = WIDTH * HEIGHT * 4;
-    let pixel = COLOURS[n % COLOURS.len()].to_le_bytes();
-    file.write_all(&pixel.repeat((WIDTH * HEIGHT) as usize))?;
+    let Look { width, height, .. } = look;
+    let size = width * height * 4;
+    let pixels: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| look.colour(n, x, y).to_le_bytes()))
+        .flatten()
+        .collect();
+    file.write_all(&pixels)?;
     let pool = shm.create_pool(file.as_fd(), size, handle, ());
     let format = wl_shm::Format::Xrgb8888;
-    let buffer = pool.create_buffer(0, WIDTH, HEIGHT, WIDTH * 4, format, handle, ());
+    let buffer = pool.create_buffer(0, width, height, width * 4, format, handle, ());
     pool.destroy();
     Ok(buffer)
 }
@@ -111,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(120);
+    let look = Look::from_env();
     let start = Instant::now();
     let mut state = State::default();
     while start.elapsed() < Duration::from_secs(seconds) {
@@ -144,7 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         surface,
                         xdg,
                         toplevel,
-                        buffer: buffer(n, &shm, &handle)?,
+                        buffer: buffer(n, look, &shm, &handle)?,
                         states: String::new(),
                         reported: None,
                         mapped: false,

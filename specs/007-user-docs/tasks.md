@@ -2,9 +2,9 @@
 
 ## US3 and US1: screenshots
 
-- [ ] T001 Window size and look options in `examples/toplevels.rs`
-- [ ] T002 [US3] `scripts/screenshots.sh`
-- [ ] T003 [US1] Make `docs/images/`, look at each image, run twice and compare
+- [x] T001 Window size and look options in `examples/toplevels.rs`
+- [x] T002 [US3] `scripts/screenshots.sh`
+- [x] T003 [US1] Make `docs/images/`, look at each image, run twice and compare
 
 ## US2: guides
 

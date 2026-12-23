@@ -4,5 +4,6 @@ mod activation;
 mod app;
 mod bar;
 mod shm;
+mod toplevels;
 
 pub use app::App;

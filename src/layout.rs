@@ -8,12 +8,25 @@ use crate::config::{Config, Item};
 use crate::scene::{Op, Rect, Scene};
 use crate::style::{Background, State};
 use crate::text::LineMetrics;
+use crate::windows::{Task, TaskState};
 
-/// Something clickable: the panel item at index `module`, and a part of it chosen by that item.
+/// Something clickable: a part of the panel item at index `module`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemId {
     pub module: usize,
-    pub index: usize,
+    /// Which of the item's boxes, so that a window can be in several. The flat list has one, 0.
+    pub group: usize,
+    pub part: Part,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// By position: a launcher icon, or 0 for the clock.
+    Entry(usize),
+    /// By the window's own number, so that a click cannot reach one that slid into its place.
+    Window(u64),
+    /// The cell standing for the tasks not shown; the window is the first of the next page.
+    More(u64),
 }
 
 /// A clickable area, in logical pixels of the bar.
@@ -34,6 +47,12 @@ pub struct Content<'a> {
     /// The clock's lines, formatted.
     pub clock: &'a [String],
     pub clock_metrics: &'a [LineMetrics],
+    /// The taskbar's entries, in order.
+    pub tasks: &'a [Task],
+    /// The window that was active last, which chooses the page of too many tasks.
+    pub anchor: Option<u64>,
+    /// Of the clock's first font, for the count of tasks not shown.
+    pub more_metrics: LineMetrics,
 }
 
 /// The scene and targets of a bar of the given size. `state` tells how the pointer treats an item.
@@ -89,11 +108,28 @@ pub fn layout(
             height: length,
             ..area
         };
+        let id = |part| ItemId {
+            module,
+            group: 0,
+            part,
+        };
         match item {
-            Item::Taskbar => {}
+            Item::Taskbar => {
+                push_box(&mut scene, config.taskbar.background, rect, State::Normal);
+                let hits = draw_tasks(&mut scene, config, content, rect, |part| state(id(part)));
+                // The whole width of the bar, as in tint2.
+                targets.extend(hits.into_iter().map(|(part, hit)| Target {
+                    id: id(part),
+                    rect: Rect {
+                        x: bounds.x,
+                        width: bounds.width,
+                        ..hit
+                    },
+                }));
+            }
             Item::Launcher => {
                 draw_launcher(&mut scene, config, content, &launcher, rect, |index| {
-                    state(ItemId { module, index })
+                    state(id(Part::Entry(index)))
                 });
                 targets.extend((0..content.launcher.len()).map(|index| {
                     let mut hit = launcher.cell(index, rect);
@@ -102,13 +138,13 @@ pub fn layout(
                         (hit.x, hit.width) = (bounds.x, bounds.width);
                     }
                     Target {
-                        id: ItemId { module, index },
+                        id: id(Part::Entry(index)),
                         rect: hit,
                     }
                 }));
             }
             Item::Clock => {
-                let id = ItemId { module, index: 0 };
+                let id = id(Part::Entry(0));
                 draw_clock(&mut scene, config, content, rect, state(id));
                 targets.push(Target { id, rect });
             }
@@ -203,16 +239,170 @@ fn draw_launcher(
         let cell = grid.cell(index, rect);
         let state = state(index);
         push_box(scene, config.launcher.icon_background, cell, state);
-        let effect = match state {
-            State::Normal => Asb::IDENTITY,
-            State::Hover => config.panel.hover_icon_asb,
-            State::Pressed => config.panel.pressed_icon_asb,
-        };
         scene.push(Op::Icon {
             rect: cell,
             name: Rc::clone(name),
-            adjust: [config.launcher.icon_asb, effect],
+            adjust: [config.launcher.icon_asb, effect(config, state)],
         });
+    }
+}
+
+/// Where the tasks go along the box, and which of them.
+#[derive(Debug, PartialEq)]
+struct Cells {
+    /// The tasks shown.
+    first: usize,
+    count: usize,
+    /// Top and height of each, then of the cell for the rest.
+    tasks: Vec<(i32, i32)>,
+    more: Option<(i32, i32)>,
+}
+
+impl Cells {
+    /// tint2's arrangement while the cells are at least `min` high: all of `max`, or else the
+    /// space shared evenly, the first cells taking what is left over. Then pages of `min`, the
+    /// one with the task at `anchor`, and a last cell for the rest.
+    fn new(count: usize, anchor: usize, free: i32, spacing: i32, min: i32, max: i32) -> Self {
+        let n = i32::try_from(count).unwrap_or(i32::MAX);
+        let max = max.max(1);
+        let min = min.clamp(1, max);
+        let fits = (free.max(0).saturating_add(spacing)) / (min + spacing);
+        // Cells that share the space, and how many of them hold tasks.
+        let (cells, page) = if n <= fits {
+            (n, n)
+        } else {
+            (fits, if fits > 1 { fits - 1 } else { fits })
+        };
+        if cells <= 0 {
+            return Self {
+                first: 0,
+                count: 0,
+                tasks: Vec::new(),
+                more: None,
+            };
+        }
+        let room = free - (cells - 1) * spacing;
+        let (mut height, mut rest) = (room / cells, room % cells);
+        if height >= max {
+            (height, rest) = (max, 0);
+        }
+        let mut top = 0;
+        let mut places: Vec<(i32, i32)> = (0..cells)
+            .map(|i| {
+                let place = (top, height + i32::from(i < rest));
+                top += place.1 + spacing;
+                place
+            })
+            .collect();
+        let page = page as usize;
+        let first = anchor.min(count.saturating_sub(1)) / page * page;
+        let shown = page.min(count - first);
+        let more = (count > shown && places.len() > page).then(|| places[page]);
+        places.truncate(shown);
+        Self {
+            first,
+            count: shown,
+            tasks: places,
+            more,
+        }
+    }
+}
+
+/// Draws the tasks into `rect`; returns what each cell stands for and where it is.
+fn draw_tasks(
+    scene: &mut Scene,
+    config: &Config,
+    content: &Content<'_>,
+    rect: Rect,
+    state: impl Fn(Part) -> State,
+) -> Vec<(Part, Rect)> {
+    let taskbar = &config.taskbar;
+    let border = border_of(taskbar.background);
+    let [x, y] = taskbar.padding.map(|p| p as i32);
+    let inner = rect.inset(border + x, border + y);
+    let tasks = content.tasks;
+    let anchor = tasks
+        .iter()
+        .position(|t| Some(t.window) == content.anchor)
+        .unwrap_or(0);
+    let cells = Cells::new(
+        tasks.len(),
+        anchor,
+        inner.height,
+        taskbar.spacing as i32,
+        taskbar.task_min_size as i32,
+        taskbar.task_size as i32,
+    );
+    if inner.width == 0 {
+        return Vec::new();
+    }
+    let place = |(top, height): (i32, i32)| Rect {
+        y: inner.y + top,
+        height,
+        ..inner
+    };
+    // One border for all states, so that focus moves no icon.
+    let edge = border_of(taskbar.task_background);
+    let full = (taskbar.task_size as i32).min(inner.width) - 2 * edge;
+    let mut hits = Vec::new();
+    for (task, at) in tasks.iter().skip(cells.first).zip(&cells.tasks) {
+        let cell = place(*at);
+        let part = Part::Window(task.window);
+        let state = state(part);
+        let (background, asb) = match task.state {
+            TaskState::Normal => (taskbar.task_background, taskbar.icon_asb),
+            TaskState::Active => (taskbar.active_background, taskbar.active_icon_asb),
+            TaskState::Minimized => (taskbar.minimized_background, taskbar.minimized_icon_asb),
+        };
+        push_box(scene, background, cell, state);
+        let size = (full.min(cell.height - 2 * edge)).max(0);
+        if size > 0 {
+            // At tint2's place when full size; a smaller one keeps the same centre.
+            let left = edge + taskbar.task_padding as i32 + (full - size) / 2;
+            let left = left.min(cell.width - edge - size).max(0);
+            scene.push(Op::Icon {
+                rect: Rect {
+                    x: cell.x + left,
+                    y: cell.y + (cell.height - size) / 2,
+                    width: size,
+                    height: size,
+                },
+                name: Rc::clone(&task.icon),
+                adjust: [asb, effect(config, state)],
+            });
+        }
+        hits.push((part, cell));
+    }
+    let next = if cells.first + cells.count < tasks.len() {
+        cells.first + cells.count
+    } else {
+        0
+    };
+    if let (Some(at), Some(task)) = (cells.more, tasks.get(next)) {
+        let cell = place(at);
+        let part = Part::More(task.window);
+        push_box(scene, taskbar.task_background, cell, state(part));
+        if let Some(line) = config.clock.lines.first() {
+            let metrics = content.more_metrics;
+            scene.push(Op::Text {
+                rect: cell,
+                text: format!("+{}", tasks.len() - cells.count),
+                font: line.font.clone(),
+                color: config.clock.color,
+                baseline: (cell.height - metrics.height) / 2 + metrics.ascent,
+            });
+        }
+        hits.push((part, cell));
+    }
+    hits
+}
+
+/// The adjustment of an icon for the pointer.
+fn effect(config: &Config, state: State) -> Asb {
+    match state {
+        State::Normal => Asb::IDENTITY,
+        State::Hover => config.panel.hover_icon_asb,
+        State::Pressed => config.panel.pressed_icon_asb,
     }
 }
 
@@ -266,11 +456,23 @@ mod tests {
         },
     ];
 
+    fn empty() -> Content<'static> {
+        Content {
+            launcher: &[],
+            clock: &[],
+            clock_metrics: &[],
+            tasks: &[],
+            anchor: None,
+            more_metrics: METRICS[0],
+        }
+    }
+
     fn build(config: &Config, state: State) -> (Scene, Vec<Target>) {
         let content = Content {
             launcher: &[],
             clock: &["23 Dec".to_owned(), "18:42".to_owned()],
             clock_metrics: &METRICS,
+            ..empty()
         };
         layout(config, &content, (42, 800), |_| state)
     }
@@ -294,13 +496,15 @@ mod tests {
             targets[0].id,
             ItemId {
                 module: 2,
-                index: 0
+                group: 0,
+                part: Part::Entry(0)
             }
         );
-        // nothing but the clock: the rest stays transparent
-        assert_eq!(scene.len(), 3);
-        assert!(matches!(&scene[0], Op::Box { rect: r, .. } if *r == rect(770, 30)));
-        let lines: Vec<_> = scene[1..]
+        // the empty taskbar fills the rest
+        assert_eq!(scene.len(), 4);
+        assert!(matches!(&scene[0], Op::Box { rect: r, .. } if *r == rect(0, 768)));
+        assert!(matches!(&scene[1], Op::Box { rect: r, .. } if *r == rect(770, 30)));
+        let lines: Vec<_> = scene[2..]
             .iter()
             .map(|op| match op {
                 Op::Text { rect, baseline, .. } => (rect.x, rect.y, rect.width, *baseline),
@@ -314,11 +518,10 @@ mod tests {
         let names: Vec<Rc<str>> = (0..icons).map(|i| i.to_string().into()).collect();
         let content = Content {
             launcher: &names,
-            clock: &[],
-            clock_metrics: &[],
+            ..empty()
         };
         layout(config, &content, (config.panel.width as i32, 800), |id| {
-            if id.index == hovered {
+            if id.part == Part::Entry(hovered) {
                 State::Pressed
             } else {
                 State::Normal
@@ -356,7 +559,8 @@ mod tests {
         // the whole width of the bar is clickable
         assert_eq!(targets.len(), 3);
         assert_eq!(targets[1].rect, rect(31, 24));
-        assert_eq!(target_at(&targets, 0.0, 31.0).map(|id| id.index), Some(1));
+        let hit = target_at(&targets, 0.0, 31.0).map(|id| id.part);
+        assert_eq!(hit, Some(Part::Entry(1)));
         assert_eq!(target_at(&targets, 20.0, 30.5), None);
     }
 
@@ -384,11 +588,7 @@ mod tests {
     fn an_empty_launcher_takes_no_room() {
         let mut config = Config::default();
         config.panel.items = vec![Item::Launcher, Item::Clock];
-        let content = Content {
-            launcher: &[],
-            clock: &[],
-            clock_metrics: &[],
-        };
+        let content = empty();
         let (scene, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
         assert_eq!(scene.len(), 1);
         assert_eq!(targets[0].rect.y, 0);
@@ -430,11 +630,110 @@ mod tests {
 
     #[test]
     fn a_tiny_bar_does_not_fail() {
-        let content = Content {
-            launcher: &[],
-            clock: &[],
-            clock_metrics: &[],
-        };
+        let content = empty();
         layout(&Config::default(), &content, (1, 1), |_| State::Normal);
+    }
+
+    fn tasks(count: usize) -> Vec<Task> {
+        (0..count)
+            .map(|i| Task {
+                window: i as u64 + 1,
+                icon: "x".into(),
+                state: match i {
+                    1 => TaskState::Minimized,
+                    2 => TaskState::Active,
+                    _ => TaskState::Normal,
+                },
+            })
+            .collect()
+    }
+
+    /// A taskbar between a box of 61 px above and the clock, as in the rig's comparison.
+    fn build_tasks(count: usize, anchor: u64, height: i32) -> (Scene, Vec<Target>) {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Taskbar];
+        let tasks = tasks(count);
+        let content = Content {
+            tasks: &tasks,
+            anchor: Some(anchor),
+            ..empty()
+        };
+        layout(&config, &content, (42, height), |_| State::Normal)
+    }
+
+    fn parts(targets: &[Target]) -> Vec<Part> {
+        targets.iter().map(|t| t.id.part).collect()
+    }
+
+    #[test]
+    fn tasks_are_laid_out_as_in_tint2() {
+        let (scene, targets) = build_tasks(3, 3, 800);
+        let drawn = icons(&scene);
+        let places: Vec<_> = drawn.iter().map(|d| d.0).collect();
+        let square = |y| Rect {
+            x: 6,
+            y,
+            width: 32,
+            height: 32,
+        };
+        assert_eq!(places, [square(2), square(37), square(72)]);
+        let adjust: Vec<_> = drawn.iter().map(|d| d.1[0]).collect();
+        assert_eq!(
+            adjust,
+            [Asb::new(90, 0, 0), Asb::new(35, 0, 0), Asb::IDENTITY]
+        );
+        // cells of 40 x 34 inside the box, 1 px apart, clickable over the whole width
+        let cell = |y| Rect {
+            x: 1,
+            y,
+            width: 40,
+            height: 34,
+        };
+        assert!(matches!(&scene[1], Op::Box { rect, .. } if *rect == cell(1)));
+        assert_eq!(targets[1].rect, rect(36, 34));
+        assert_eq!(target_at(&targets, 0.0, 35.5), None);
+    }
+
+    #[test]
+    fn many_tasks_shrink_like_tint2_and_their_icons_with_them() {
+        // 702 px for 29 tasks, as measured with tint2: 7 cells of 24 px, then 23 px
+        let cells = Cells::new(29, 0, 702, 1, 18, 34);
+        assert_eq!(cells.count, 29);
+        assert_eq!(cells.more, None);
+        assert_eq!(cells.tasks[..2], [(0, 24), (25, 24)]);
+        assert_eq!(cells.tasks[7], (175, 23));
+        assert_eq!(cells.tasks[28], (679, 23));
+        let (scene, _) = build_tasks(29, 1, 704);
+        let size = icons(&scene)[0].0;
+        assert_eq!((size.x, size.width, size.height), (11, 22, 22));
+    }
+
+    #[test]
+    fn too_many_tasks_are_paged_around_the_active_one() {
+        // 190 px inside: 10 cells of 18 px, 9 of them for tasks
+        let (scene, targets) = build_tasks(20, 1, 192);
+        assert_eq!(targets.len(), 10);
+        assert_eq!(targets[0].id.part, Part::Window(1));
+        assert_eq!(targets[9].id.part, Part::More(10));
+        assert!(matches!(scene.last(), Some(Op::Text { text, .. }) if text == "+11"));
+        assert!(
+            icons(&scene)
+                .iter()
+                .all(|i| i.0.width == 16 || i.0.width == 17)
+        );
+        // any task of a page keeps that page
+        assert_eq!(
+            parts(&build_tasks(20, 10, 192).1),
+            parts(&build_tasks(20, 18, 192).1)
+        );
+        // the last page is short, and leads back to the first
+        let last = build_tasks(20, 20, 192).1;
+        assert_eq!(
+            parts(&last),
+            [Part::Window(19), Part::Window(20), Part::More(1)]
+        );
+        // where only one cell fits, it is the active task; where none does, nothing
+        assert_eq!(parts(&build_tasks(20, 7, 22).1), [Part::Window(7)]);
+        assert!(build_tasks(20, 7, 2).1.is_empty());
     }
 }

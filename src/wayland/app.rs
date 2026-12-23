@@ -27,6 +27,7 @@ use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
@@ -35,20 +36,25 @@ use zruntime::{Runtime, Shared};
 
 use super::activation::{Activation, Click};
 use super::bar::Bar;
+use super::toplevels::{self, Toplevels};
+use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{Config, Item};
+use crate::config::{Action, Config, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::launcher;
-use crate::layout::{self, Content, ItemId};
-use crate::pointer::Pointer;
+use crate::layout::{self, Content, ItemId, Part};
+use crate::pointer::{Pointer, Scroll};
 use crate::spawn::Children;
 use crate::text::{LineMetrics, Text};
 use crate::timer::{Alarm, Watch};
+use crate::windows::{Task, TaskState, Windows};
 use crate::{Error, event_loop};
 
-/// Linux's code of the left mouse button.
+/// Linux's codes of the mouse buttons.
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+const BTN_MIDDLE: u32 = 0x112;
 /// A compositor that keeps closing a bar's surface is left alone after this many times.
 const MAX_CLOSES: u32 = 3;
 /// Larger than any output; configured sizes are not believed beyond this.
@@ -157,6 +163,14 @@ pub struct App {
     entries: Option<Entries>,
     pub(super) activation: Activation,
 
+    pub(super) windows: Windows,
+    pub(super) toplevels: Toplevels,
+    /// Which icon the windows of an application get.
+    apps: Apps,
+    /// What the taskbar shows, and the window that chooses its page.
+    tasks: Vec<Task>,
+    anchor: Option<u64>,
+
     connection: Option<Connection>,
     globals: Globals,
     /// The globals present at startup are known.
@@ -167,8 +181,10 @@ pub struct App {
     cursor: Option<Cursor>,
 
     pointer: Pointer<(u32, ItemId)>,
-    /// The bar under the pointer.
+    /// The bar under the pointer, and where on it.
     pointer_bar: Option<u32>,
+    pointer_at: (f64, f64),
+    scroll: Scroll<(u32, ItemId)>,
 
     /// Something shown may have changed.
     dirty: bool,
@@ -194,6 +210,13 @@ impl App {
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
             step: clock::step(&config.clock.lines),
+            windows: Windows::default(),
+            toplevels: Toplevels::default(),
+            apps: Apps::from_env(),
+            tasks: Vec::new(),
+            anchor: None,
+            pointer_at: (0.0, 0.0),
+            scroll: Scroll::default(),
             config,
             zone,
             time_zone,
@@ -254,8 +277,13 @@ impl App {
         }
         let lines = clock::lines(&self.config.clock.lines, Timestamp::now(), &self.time_zone);
         let metrics = self.metrics.get_or_insert_with(|| {
-            // No font is read for a clock that is not shown.
-            let shown = self.config.panel.items.contains(&Item::Clock);
+            // No font is read if nothing shows text: the clock, or a count of hidden tasks.
+            let shown = self
+                .config
+                .panel
+                .items
+                .iter()
+                .any(|i| matches!(i, Item::Clock | Item::Taskbar));
             let lines: &[_] = if shown { &self.config.clock.lines } else { &[] };
             lines
                 .iter()
@@ -269,6 +297,9 @@ impl App {
             launcher: &entries.icons,
             clock: &lines,
             clock_metrics: metrics,
+            tasks: &self.tasks,
+            anchor: self.anchor,
+            more_metrics: metrics.first().copied().unwrap_or_default(),
         };
         for output in &mut self.outputs {
             let Some(bar) = &mut output.bar else {
@@ -278,9 +309,21 @@ impl App {
                 continue;
             };
             let id = bar.id;
-            let (scene, targets) = layout::layout(&self.config, &content, size, |item| {
+            let (mut scene, targets) = layout::layout(&self.config, &content, size, |item| {
                 self.pointer.state((id, item))
             });
+            // Tasks move under a resting pointer.
+            if self.pointer_bar == Some(id) {
+                let (x, y) = self.pointer_at;
+                let over = layout::target_at(&targets, x, y).map(|item| (id, item));
+                if over != self.pointer.over() {
+                    self.pointer.moved(over);
+                    scene = layout::layout(&self.config, &content, size, |item| {
+                        self.pointer.state((id, item))
+                    })
+                    .0;
+                }
+            }
             bar.targets = targets;
             let scale = bar.scale(output.scale);
             bar.draw(
@@ -327,7 +370,76 @@ impl App {
         }
     }
 
+    /// A window's properties are complete.
+    pub(super) fn window_done(&mut self, id: u64) {
+        if self.windows.done(id)
+            && let Some(window) = self.windows.get(id)
+        {
+            let icons = &mut self.icons;
+            let icon = self.apps.icon(&window.app_id, |name| icons.has(name));
+            self.windows.set_icon(id, icon);
+        }
+        self.tasks_changed();
+    }
+
+    /// Redraw only if the taskbar would look different: a new title does not.
+    pub(super) fn tasks_changed(&mut self) {
+        let tasks = self.windows.tasks();
+        let anchor = self.windows.last_active();
+        if tasks != self.tasks || anchor != self.anchor {
+            (self.tasks, self.anchor) = (tasks, anchor);
+            self.dirty = true;
+        }
+    }
+
+    /// What a button or the wheel does to the task of `window`.
+    fn act(&self, window: u64, action: Action, item: ItemId, seat: u32) {
+        let Some(state) = self.windows.get(window).map(|w| w.state) else {
+            return;
+        };
+        let active = self
+            .tasks
+            .iter()
+            .any(|t| t.window == window && t.state == TaskState::Active);
+        let Some(seat) = self.seats.iter().find(|s| s.name == seat) else {
+            return;
+        };
+        let bar = self
+            .outputs
+            .iter()
+            .filter_map(|o| o.bar.as_ref())
+            .find(|b| Some(b.id) == self.pointer_bar);
+        let at = bar.and_then(|bar| {
+            let target = bar.targets.iter().find(|t| t.id == item)?;
+            Some((&bar.surface, target.rect))
+        });
+        self.toplevels
+            .act(window, (state, active), action, &seat.proxy, at);
+    }
+
+    /// The end of a pointer frame: act once for each notch of the wheel over a task.
+    fn scrolled(&mut self, seat: u32) {
+        let over = self.pointer.over();
+        let notches = self.scroll.frame(over);
+        let Some((_, item)) = over else {
+            return;
+        };
+        let Part::Window(window) = item.part else {
+            return;
+        };
+        let taskbar = &self.config.taskbar;
+        let action = if notches < 0 {
+            taskbar.mouse_scroll_up
+        } else {
+            taskbar.mouse_scroll_down
+        };
+        for _ in 0..notches.unsigned_abs() {
+            self.act(window, action, item, seat);
+        }
+    }
+
     fn pointer_at(&mut self, id: u32, x: f64, y: f64) {
+        self.pointer_at = (x, y);
         let target = self
             .bar_mut(id)
             .and_then(|bar| layout::target_at(&bar.targets, x, y));
@@ -343,13 +455,28 @@ impl App {
         queue: &QueueHandle<Self>,
     ) {
         match self.config.panel.items.get(item.module) {
+            Some(Item::Taskbar) => {
+                let taskbar = &self.config.taskbar;
+                let (window, action) = match (item.part, button) {
+                    (Part::Window(window), BTN_LEFT) => (window, taskbar.mouse_left),
+                    (Part::Window(window), BTN_MIDDLE) => (window, taskbar.mouse_middle),
+                    (Part::Window(window), BTN_RIGHT) => (window, taskbar.mouse_right),
+                    // Focusing the first of the next page turns to it.
+                    (Part::More(window), BTN_LEFT) => (window, Action::Toggle),
+                    _ => return,
+                };
+                self.act(window, action, item, seat);
+            }
             Some(Item::Clock) if button == BTN_LEFT => {
                 if let Some(command) = &self.config.clock.command {
                     self.children.borrow_mut().shell(command);
                 }
             }
             Some(Item::Launcher) if button == BTN_LEFT => {
-                let entry = self.entries.as_ref().and_then(|e| e.list.get(item.index));
+                let Part::Entry(index) = item.part else {
+                    return;
+                };
+                let entry = self.entries.as_ref().and_then(|e| e.list.get(index));
                 let Some(entry) = entry else {
                     return;
                 };
@@ -524,6 +651,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wp_viewporter" => globals.viewporter = Some(bind!(1, ())),
                     "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
                     "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
+                    "zwlr_foreign_toplevel_manager_v1"
+                        if app.config.panel.items.contains(&Item::Taskbar) =>
+                    {
+                        // Alive as long as the connection, or until it says `finished`.
+                        let _: ZwlrForeignToplevelManagerV1 = bind!(toplevels::VERSION, ());
+                    }
                     "xdg_activation_v1" => {
                         let manager: XdgActivationV1 = bind!(1, ());
                         app.activation.manager = Some(manager);
@@ -541,7 +674,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     }
                     "wl_seat" => app.seats.push(Seat {
                         name,
-                        proxy: bind!(5, name),
+                        proxy: bind!(8, name),
                         pointer: None,
                     }),
                     _ => {}
@@ -784,6 +917,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 };
                 app.pointer_bar = Some(id);
                 app.set_cursor(pointer, serial, scale, queue);
+                app.scroll.stop();
                 app.pointer_at(id, surface_x, surface_y);
             }
             wl_pointer::Event::Motion {
@@ -796,6 +930,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 }
             }
             wl_pointer::Event::Leave { .. } => {
+                app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
                 app.dirty = true;
@@ -813,6 +948,30 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 }
                 app.dirty = true;
             }
+            wl_pointer::Event::Axis {
+                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                value,
+                ..
+            } => {
+                app.scroll.distance(value);
+                // Without frames, each event stands alone.
+                if pointer.version() < 5 {
+                    app.scrolled(*seat);
+                }
+            }
+            wl_pointer::Event::AxisValue120 {
+                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                value120,
+            } => app.scroll.value120(value120),
+            wl_pointer::Event::AxisDiscrete {
+                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                discrete,
+            } => app.scroll.discrete(discrete),
+            wl_pointer::Event::AxisStop {
+                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                ..
+            } => app.scroll.stop(),
+            wl_pointer::Event::Frame => app.scrolled(*seat),
             _ => {}
         }
     }

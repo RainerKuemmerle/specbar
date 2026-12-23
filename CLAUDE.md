@@ -24,16 +24,61 @@ cargo build
 scripts/headless-labwc.sh SCRIPT   # throwaway labwc and session bus; read the script's header
 ```
 
-Inside SCRIPT: `wlr-randr`, `wlrctl pointer`, `grim`; `$LABWC_PID` is the headless compositor.
+Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compositor.
+
+- `cargo build --examples` gives `target/debug/examples/vpointer`, which can hold a button down
+  (`move X Y down sleep 500 up`). Each run is a new pointer device, so pointer events need one run
+  to have finished before the next.
+- A left click on the empty desktop opens labwc's root menu, which then grabs the pointer. Start
+  drags on the bar.
+- Use `grim -o HEADLESS-1` at fractional scales. Set `GTK_USE_PORTAL=0 NO_AT_BRIDGE=1` for GTK
+  test clients.
+- Never let a click run a real program: configure a stub as `clock.command`.
+- `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
+
+### tint2 for comparison
+
+tint2 runs under Xwayland in the rig. Copy `~/.config/tint2/tint2rc` to a temporary directory,
+change the copy (`panel_items` to the modules to compare), and in SCRIPT:
+
+```sh
+export HOME=$TMP/home; mkdir -p "$HOME"
+xprop -root >/dev/null; sleep 2     # start Xwayland and its window manager first
+tint2 -c "$TMP/tint2rc" &
+sleep 40                            # without the usual services it takes 20-40 s to show
+grim shot.png; kill $!
+```
+
+Run with `TIMEOUT=90`.
 
 ## Layout
 
-- `src/main.rs`: arguments and exit status
+- `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
-- `src/event_loop.rs`: the Wayland socket on the loop
-- `src/error.rs`: fatal errors and their messages
+- `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
+- `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
+  format in `specs/002-bar-with-clock/contracts/config.md`
+- `src/style.rs`: colours, backgrounds, pointer states
+- `src/layout.rs`: panel items and their click targets (`ItemId`)
+- `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
+- `src/pointer.rs`: hover, press and click
+- `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
+- `src/spawn.rs`: detached commands, reaped on SIGCHLD
+- `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers
 - `tests/common/mod.rs`: fake compositor for running the binary
-- `tests/`: exit statuses, idleness, D-Bus on the loop
+- `tests/`: exit statuses, configuration errors, idleness, surfaces, D-Bus on the loop
+
+## Adding a module
+
+Add an `Item` to `config.rs` with its table, give it a length and a draw arm in `layout.rs`
+(registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
+`App::dirty` when its state changes; bars are redrawn only if their scene differs.
+
+## Rules of drawing
+
+- Lay out in logical pixels; `paint.rs` scales. Borders and glyphs land on whole physical pixels.
+- Text as Pango lays it out: ascent and descent rounded up separately, whole-pixel advances.
+- No frame callbacks, and no timer while nothing shown can change.
 
 ## Rules of the loop
 
@@ -42,3 +87,4 @@ Inside SCRIPT: `wlr-randr`, `wlrctl pointer`, `grim`; `$LABWC_PID` is the headle
   `SharedRuntime::current()`. Elsewhere zruntime starts a helper thread.
 - Never block the thread: no roundtrips or blocking I/O.
 - `zruntime::sleep` is monotonic; a wall clock needs a `CLOCK_REALTIME` timerfd.
+- No smithay-client-toolkit: it binds globals only through a blocking roundtrip.

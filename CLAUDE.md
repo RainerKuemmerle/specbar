@@ -15,6 +15,23 @@ cargo test
 
 Plain `cargo test` must not need a compositor, a network or a real D-Bus bus.
 
+## User documentation
+
+Standing rule, also after the roadmap is finished: **a change that users can see or configure
+updates README.md, `docs/` and the screenshots in the same change.** The prose is for users:
+plain, short, honest about what is untested.
+
+- `docs/configuration.md` is the one reference for the configuration; the `contracts/` in
+  `specs/` are history. `tests/docs.rs` fails for a key without a row, a wrong default, a TOML
+  example that does not load and a broken relative link.
+- `docs/troubleshooting.md` lists the messages on standard error: a new one goes there.
+  `docs/from-tint2.md` maps tint2's settings.
+- What works, what is missing and what is untested is said in one place only: "Status" in
+  README.md.
+- Screenshots: `LABWC_BIN=<fork's labwc> scripts/screenshots.sh` rewrites `docs/images/` (see its
+  header). Look at every image afterwards. Only the images with the clock in them should differ
+  from before if nothing visible changed; do not commit those for the time alone.
+
 ## Headless rig
 
 Never run specbar or test clients on the live Wayland session.
@@ -81,7 +98,7 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in the `contracts/` of `specs/002-*` to `006-*`
+  format in `docs/configuration.md`
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/layout.rs`: panel items and their click targets (`ItemId`)
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
@@ -111,7 +128,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
   tooltips (the popup protocol), the taskbar (windows, pointer and wheel played by the fake
   compositor; its session is in
-  `tests/common/session.rs`), the IPC client against a fake socket, and both together
+  `tests/common/session.rs`), the IPC client against a fake socket, both together, and the user
+  documentation (`docs.rs`)
 
 ## Adding a module
 

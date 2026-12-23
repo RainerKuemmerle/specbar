@@ -1,6 +1,6 @@
 # specbar configuration: these are the built-in defaults, which look like the reference tint2rc.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
-# Format: config.md under contracts/ in specs/002-bar-with-clock to 006-tooltips.
+# Every key is explained in docs/configuration.md.
 # Lengths are logical pixels.
 
 [panel]

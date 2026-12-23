@@ -95,8 +95,8 @@ inside() {
     "$repo/target/debug/examples/vpointer" move 600 600
     sleep 0.5
     shot desktop
-    # The four boxes, between the launcher and the clock.
-    shot workspaces 42x508+0+88
+    # The boxes of the first two workspaces, below the launcher.
+    shot workspaces 42x258+0+88
     # The second launcher icon.
     hover_shot launcher 21 43 190x108+0+0
     # The fourth task of the first box: the focused window.

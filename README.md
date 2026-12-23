@@ -1,0 +1,126 @@
+# specbar
+
+A vertical status bar for Wayland compositors with layer shell, made to look and behave like a
+particular [tint2](https://gitlab.com/o9000/tint2) setup did on X11: launcher, one taskbar per
+workspace, and clock.
+
+<img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes and clock">
+
+| Workspaces | Launcher | Tooltip |
+|---|---|---|
+| <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> |
+
+The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
+workspaces, so it is in every box. The pictures come from a headless compositor, with test
+windows and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
+
+## What it does
+
+- One 42 px bar on the left edge of every monitor, sharp at fractional scales.
+- **Launcher** from `.desktop` files; the started application gets the focus.
+- **Taskbar** with one icon per window. Click to focus or minimize, middle click to close, right
+  click to maximize, wheel to show or minimize. Too many windows are paged behind `+N`.
+- **One box per workspace** with its windows, and a click to switch (needs a
+  [labwc fork](#requirements)).
+- **Clock** with up to four lines; a click runs a command of your choice.
+- **Tooltips** for windows, launcher icons and the clock.
+- Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
+- One thread, driven by events: idle, it wakes once a minute for the clock.
+
+## Status
+
+Young. Use it to try it out, not yet to rely on it.
+
+- **Missing:** system tray, battery, volume, bars on other edges (horizontal bars), configuration
+  reload. A tray, battery and volume are planned, then other edges.
+- **Tested** only in a headless labwc with software rendering, on one developer's machine:
+  virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
+  tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
+  compositor other than labwc.
+- **CI** is set up but has never run.
+
+## Requirements
+
+- A Wayland compositor with `zwlr_layer_shell_v1`. The taskbar also needs
+  `zwlr_foreign_toplevel_manager_v1`; without it, it stays empty.
+- To build: Rust 1.89 or newer (as `Cargo.toml` declares; only recent stable releases have been
+  used) and a C toolchain for linking.
+- Fonts: the defaults ask for *UbuntuMono Nerd Font Mono* (clock) and *Liberation Sans*
+  (tooltips). Without them a monospace font is used.
+
+**Workspace boxes are optional and need a patched labwc.** Which window is on which workspace
+comes from an IPC that exists only in the
+[`rainer/ipc` branch of a labwc fork](https://github.com/RainerKuemmerle/labwc/tree/rainer/ipc)
+(commit `a9bbdff8` or later). Upstream labwc does not have it. There, and on other compositors,
+specbar shows one list of all windows.
+
+## Build and install
+
+specbar has no public repository yet, so there is no URL to give here:
+
+```sh
+git clone <repository-URL> specbar   # placeholder
+cd specbar
+cargo install --locked --path .      # installs to ~/.cargo/bin/specbar
+```
+
+Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with Ctrl-C.
+
+## Start it with labwc
+
+Add to `~/.config/labwc/autostart`:
+
+```sh
+~/.cargo/bin/specbar &
+```
+
+It takes effect at the next login. A bar you already run there stays unless you remove its line.
+
+## Configure it
+
+Without a configuration file you get the defaults, which include the author's launcher entries.
+A minimal `~/.config/specbar/config.toml` that names your own, and a common font:
+
+```toml
+[launcher]
+apps = ["/usr/share/applications/firefox.desktop"] # your .desktop files
+
+[clock]
+command = "" # run on click; the default is gsimplecal
+lines = [
+    { format = "%d %b", font = "DejaVu Sans Mono 8" },
+    { format = "%H:%M", font = "DejaVu Sans Mono 10" },
+]
+```
+
+specbar reads the file when it starts.
+
+## Documentation
+
+- [Configuration](docs/configuration.md): every key, with default and example
+- [Coming from tint2](docs/from-tint2.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+## How it is made
+
+specbar is an experiment in agentic development. AI agents (Claude, by Anthropic, through Claude
+Code) write the specifications, plans, code, tests and documentation, following GitHub's
+[Spec Kit](https://github.com/github/spec-kit) (specify, plan, tasks, implement), under human
+direction: a human sets the goals, the roadmap, the project's constitution and the decisions.
+
+You can check this: each feature has its documents in [specs/](specs/), the rules are in the
+[constitution](.specify/memory/constitution.md), the tests are in [tests/](tests/) and beside the
+code, and the commits name the model in `Co-Authored-By` lines.
+
+What it means for trust: do not assume that a human has reviewed every line. Automated tests and
+checks in a headless compositor are the main evidence that it works. Read the code before you
+rely on it.
+
+**Contributions** are held to the same constitution and checks, whoever or whatever writes them:
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass.
+labwc does not accept AI-generated contributions, so nothing from this project, including what
+concerns the fork, should be submitted there.
+
+## Licence
+
+[MIT](LICENSE).

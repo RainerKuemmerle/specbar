@@ -67,7 +67,11 @@ An application's icon is missing:
 - It may say it is passive (nothing to show), which hides it, as in most trays.
 - With another tray running, such as waybar's, both show the same items.
 
-Right click shows no menu: specbar does not draw application menus yet.
+Right click shows no menu:
+
+- An application that does not answer within two seconds gets none; click again.
+- An item without a menu of its own kind is asked to show one itself, which many cannot do on
+  Wayland.
 
 ## Icons are missing or generic
 

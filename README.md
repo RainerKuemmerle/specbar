@@ -10,6 +10,8 @@ shell.
 |---|---|---|---|
 | <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons above the clock, with the tooltip of the first"> |
 
+<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu">
+
 The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The pictures come from a headless compositor, with test
 windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
@@ -22,8 +24,8 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
   click to maximize, wheel to show or minimize. Too many windows are paged behind `+N`.
 - **One box per workspace** with its windows, and a click to switch (needs a
   [labwc fork](#requirements)).
-- **System tray** for StatusNotifierItem applications, beside waybar's or alone. Clicks and the
-  wheel reach the application; application menus are not drawn yet.
+- **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
+  menus, submenus and check marks.
 - **Clock** with up to four lines; a click runs a command of your choice.
 - **Tooltips** for windows, launcher icons, tray icons and the clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
@@ -33,13 +35,13 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
 
 Young. Use it to try it out, not yet to rely on it.
 
-- **Missing:** tray application menus, battery, volume, bars on other edges (horizontal bars),
-  configuration reload. Menus, battery and volume are planned, then other edges.
+- **Missing:** battery, volume, bars on other edges (horizontal bars), configuration reload.
+  Battery and volume are planned, then other edges.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
   tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
-  compositor other than labwc. The tray was tried against test items on a private bus, not yet
-  against the applications of a real session.
+  compositor other than labwc. The tray was tried on a private bus against test items and
+  a password manager; `nm-applet` only registered there.
 - **CI** is set up but has never run.
 
 ## Requirements

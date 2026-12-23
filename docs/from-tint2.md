@@ -20,8 +20,8 @@ start from an empty file and change what differs in yours.
   cannot pass them to the compositor.
 - **No urgent state:** the window protocol has none, so nothing blinks.
 - **The tray** takes StatusNotifierItem icons, not the X11 tray's. Applications that only know
-  the X11 tray do not appear (some have an option: `nm-applet --indicator`), and application menus
-  are not drawn yet.
+  the X11 tray do not appear (some have an option: `nm-applet --indicator`). The applications'
+  menus are drawn by specbar, styled with `[menu]`, not by the applications as with tint2.
 - **Tooltips** of launcher icons show the application's name only, not `Name (GenericName)`.
 - **Not there yet:** battery (`B` in `panel_items`).
 

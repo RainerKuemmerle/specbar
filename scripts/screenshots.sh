@@ -50,6 +50,19 @@ hover_shot() {
     wait "$pointer"
 }
 
+# menu_shot NAME X Y ROW_X ROW_Y CROP: the menu of the icon at X Y, resting on an entry
+menu_shot() {
+    "$repo/target/debug/examples/vpointer" move "$2" "$3" sleep 100 right-down sleep 100 right-up \
+        sleep 800 move "$4" "$5" sleep 2500 &
+    pointer=$!
+    sleep 2.5
+    shot "$1" "$6"
+    wait "$pointer"
+    # A click beside it closes the menu.
+    "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+    sleep 0.3
+}
+
 inside() {
     [ -n "${LABWC_IPC_SOCK:-}" ] || {
         echo "screenshots: this labwc has no IPC; set LABWC_BIN to the fork's build" >&2
@@ -68,7 +81,9 @@ inside() {
     for spec in "Network:network:Home network\\nSignal 86 %" "Sync:cloud:Up to date" "Vault:lock:Locked"; do
         name=${spec%%:*}
         rest=${spec#*:}
-        "$repo/target/debug/examples/tray_item" "$name" theme_path="$HOME/icons" \
+        menu=""
+        [ "$name" != Sync ] || menu="menu=demo"
+        "$repo/target/debug/examples/tray_item" "$name" theme_path="$HOME/icons" $menu \
             icon="tray-${rest%%:*}" tooltip="${rest#*:}" </dev/null >/dev/null &
         tray_items="$tray_items $!"
     done
@@ -112,6 +127,8 @@ inside() {
     hover_shot tooltip 21 196 480x70+0+161
     # The first tray icon, with its tooltip.
     hover_shot tray 21 620 200x96+0+594
+    # The menu of the second, with its submenu.
+    menu_shot menu 21 645 100 656 360x200+0+520
 
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
@@ -221,7 +238,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip tray; do
+for name in desktop workspaces launcher tooltip tray menu; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 ls -l "$repo/docs/images"

@@ -8,9 +8,18 @@ license = "MIT"
 publish = false
 
 [dependencies]
+cosmic-text = "0.19"
+jiff = "1"
+rustix = { version = "1.1", features = ["fs", "time"] }
+serde = { version = "1", features = ["derive"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+toml = "1"
 # Only to enable `log`: without it the backend prints its own lines to standard error.
 wayland-backend = { version = "0.3", features = ["log"] }
 wayland-client = "0.31"
+wayland-cursor = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 
 [dev-dependencies]

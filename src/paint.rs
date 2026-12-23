@@ -1,0 +1,246 @@
+//! Rasterizes a scene at an output scale.
+
+use tiny_skia::{Pixmap, PixmapPaint, Transform};
+
+use crate::scene::{Op, Rect};
+use crate::style::Color;
+use crate::text::{Text, pixels};
+
+/// Scales are in 120ths, as `wp_fractional_scale_v1` gives them.
+pub const UNSCALED: u32 = 120;
+
+/// A logical length in physical pixels, rounded half up.
+pub fn physical(logical: i32, scale: u32) -> i32 {
+    let scaled = i64::from(logical) * i64::from(scale) * 2 + i64::from(UNSCALED);
+    scaled.div_euclid(i64::from(UNSCALED) * 2) as i32
+}
+
+/// The edges are rounded, so that neighbours share them without gaps or overlaps.
+fn scale_rect(rect: Rect, scale: u32) -> Rect {
+    let (x, y) = (physical(rect.x, scale), physical(rect.y, scale));
+    Rect {
+        x,
+        y,
+        width: physical(rect.x + rect.width, scale) - x,
+        height: physical(rect.y + rect.height, scale) - y,
+    }
+}
+
+/// Premultiplied ARGB8888 pixels, as `wl_shm` takes them on little-endian machines.
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+/// Draws `scene` on a transparent image of the given logical size. Returns `None` for a size
+/// without pixels.
+pub fn paint(scene: &[Op], width: i32, height: i32, scale: u32, text: &mut Text) -> Option<Image> {
+    let width = u32::try_from(physical(width, scale)).ok()?;
+    let height = u32::try_from(physical(height, scale)).ok()?;
+    let mut pixmap = Pixmap::new(width, height)?;
+    for op in scene {
+        match op {
+            Op::Box {
+                rect,
+                paint,
+                border_width,
+            } => {
+                let outer = scale_rect(*rect, scale);
+                // Whole pixels, and at least one, so that lines stay sharp and visible.
+                let border = match *border_width {
+                    0 => 0,
+                    w => physical(w as i32, scale).max(1),
+                };
+                let border = border
+                    .min((outer.width + 1) / 2)
+                    .min((outer.height + 1) / 2);
+                let inner = outer.inset(border, border);
+                fill(&mut pixmap, inner, paint.fill);
+                let below = inner.y + inner.height;
+                let right = inner.x + inner.width;
+                for side in [
+                    Rect {
+                        height: inner.y - outer.y,
+                        ..outer
+                    },
+                    Rect {
+                        y: below,
+                        height: outer.y + outer.height - below,
+                        ..outer
+                    },
+                    Rect {
+                        width: inner.x - outer.x,
+                        y: inner.y,
+                        height: inner.height,
+                        x: outer.x,
+                    },
+                    Rect {
+                        x: right,
+                        width: outer.x + outer.width - right,
+                        y: inner.y,
+                        height: inner.height,
+                    },
+                ] {
+                    fill(&mut pixmap, side, paint.border);
+                }
+            }
+            Op::Text {
+                rect,
+                text: line,
+                font,
+                color,
+                baseline,
+            } => {
+                let clip = scale_rect(*rect, scale);
+                let size = pixels(font.size) * scale as f32 / UNSCALED as f32;
+                let mut glyphs = Vec::new();
+                let advance = text.glyphs(line, font, size, |g| {
+                    glyphs.push((g.x, g.y, g.width, g.height, g.coverage.into_owned()));
+                });
+                let left = clip.x + (clip.width - advance + 1).div_euclid(2);
+                let base = physical(rect.y + baseline, scale);
+                for (x, y, w, h, coverage) in glyphs {
+                    let origin = (left + x, base + y);
+                    blend(&mut pixmap, clip, origin, (w, h), &coverage, *color);
+                }
+            }
+        }
+    }
+    let mut data = pixmap.take();
+    for pixel in data.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    Some(Image {
+        width,
+        height,
+        data,
+    })
+}
+
+fn fill(pixmap: &mut Pixmap, rect: Rect, color: Color) {
+    let (Ok(width), Ok(height)) = (u32::try_from(rect.width), u32::try_from(rect.height)) else {
+        return;
+    };
+    // `None` for an empty rectangle.
+    let Some(mut patch) = Pixmap::new(width, height) else {
+        return;
+    };
+    patch.fill(tiny_skia::Color::from_rgba8(
+        color.r, color.g, color.b, color.a,
+    ));
+    pixmap.draw_pixmap(
+        rect.x,
+        rect.y,
+        patch.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+}
+
+/// Composites `color` through a coverage mask, within `clip`.
+fn blend(
+    pixmap: &mut Pixmap,
+    clip: Rect,
+    (left, top): (i32, i32),
+    (width, height): (usize, usize),
+    coverage: &[u8],
+    color: Color,
+) {
+    let (image_width, image_height) = (pixmap.width() as i32, pixmap.height() as i32);
+    let data = pixmap.data_mut();
+    // Rounded division by 255.
+    let mul = |a: u32, b: u32| (a * b + 127) / 255;
+    for (row, line) in coverage.chunks_exact(width.max(1)).take(height).enumerate() {
+        for (column, &cover) in line.iter().enumerate() {
+            let (x, y) = (left + column as i32, top + row as i32);
+            let outside = x < 0 || y < 0 || x >= image_width || y >= image_height;
+            if cover == 0 || outside || !clip.contains(f64::from(x), f64::from(y)) {
+                continue;
+            }
+            let alpha = mul(u32::from(cover), u32::from(color.a));
+            let start = (y * image_width + x) as usize * 4;
+            let source = [color.r, color.g, color.b, 255];
+            for (dest, source) in data[start..start + 4].iter_mut().zip(source) {
+                let over = mul(u32::from(source), alpha) + mul(u32::from(*dest), 255 - alpha);
+                *dest = over.min(255) as u8;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::Paint;
+
+    fn pixel(image: &Image, x: u32, y: u32) -> [u8; 4] {
+        let start = ((y * image.width + x) * 4) as usize;
+        image.data[start..start + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn lengths_round_half_up() {
+        assert_eq!(physical(42, 120), 42);
+        assert_eq!(physical(42, 150), 53); // 52.5
+        assert_eq!(physical(1, 180), 2); // 1.5
+        assert_eq!(physical(42, 240), 84);
+    }
+
+    #[test]
+    fn a_box_has_a_sharp_border_at_every_scale() {
+        let scene = [Op::Box {
+            rect: Rect {
+                x: 0,
+                y: 2,
+                width: 10,
+                height: 8,
+            },
+            paint: Paint {
+                fill: Color::rgb(0x0000ff, 100),
+                border: Color::rgb(0xff0000, 100),
+            },
+            border_width: 1,
+        }];
+        let red = [0, 0, 255, 255];
+        let blue = [255, 0, 0, 255];
+        for (scale, border) in [(120, 1), (150, 1), (180, 2), (240, 2)] {
+            let image = paint(&scene, 10, 10, scale, &mut Text::default()).unwrap();
+            let top = physical(2, scale) as u32;
+            assert_eq!(image.width, physical(10, scale) as u32);
+            assert_eq!(pixel(&image, 0, top - 1), [0; 4], "{scale}");
+            for x in 0..border {
+                assert_eq!(pixel(&image, x, top + 4), red, "{scale}");
+                assert_eq!(pixel(&image, image.width - 1 - x, top + 4), red, "{scale}");
+                assert_eq!(pixel(&image, 4, top + x), red, "{scale}");
+                assert_eq!(pixel(&image, 4, image.height - 1 - x), red, "{scale}");
+            }
+            assert_eq!(pixel(&image, border, top + border), blue, "{scale}");
+        }
+    }
+
+    #[test]
+    fn colours_are_premultiplied() {
+        let scene = [Op::Box {
+            rect: Rect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 3,
+            },
+            paint: Paint {
+                fill: Color::rgb(0x808080, 50),
+                border: Color::TRANSPARENT,
+            },
+            border_width: 0,
+        }];
+        let image = paint(&scene, 3, 3, UNSCALED, &mut Text::default()).unwrap();
+        assert_eq!(pixel(&image, 1, 1), [64, 64, 64, 128]);
+    }
+
+    #[test]
+    fn nothing_to_draw_on() {
+        assert!(paint(&[], 0, 10, UNSCALED, &mut Text::default()).is_none());
+    }
+}

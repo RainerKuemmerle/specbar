@@ -3,8 +3,18 @@
 //! Everything runs on one thread inside a single `zruntime::block_on`, which is also the runtime
 //! that zbus uses. See `specs/001-project-skeleton/plan.md`.
 
+pub mod clock;
+pub mod config;
 pub mod error;
 pub mod event_loop;
+pub mod layout;
+pub mod paint;
+pub mod pointer;
+pub mod scene;
+pub mod spawn;
+pub mod style;
+pub mod text;
+pub mod timer;
 
 use wayland_client::Connection;
 use zruntime::SharedRuntime;

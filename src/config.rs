@@ -1,0 +1,523 @@
+//! The configuration file: format, defaults and validation.
+//! See `specs/002-bar-with-clock/contracts/config.md`.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde::de::{Deserializer, Error as _};
+use toml::Spanned;
+
+use crate::style::{Background, Color, Paint};
+
+/// No configuration needs more than this.
+const MAX_FILE: u64 = 1 << 20;
+
+/// A panel item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Item {
+    /// Fills the space that the other items leave. Empty until there is a taskbar.
+    Taskbar,
+    Clock,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub panel: Panel,
+    pub clock: Clock,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Panel {
+    pub width: u32,
+    pub items: Vec<Item>,
+    /// `[x, y]`
+    pub padding: [u32; 2],
+    pub spacing: u32,
+    pub background: Option<Background>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Clock {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between lines.
+    pub spacing: u32,
+    pub color: Color,
+    /// Run by `sh -c` on a left click.
+    pub command: Option<String>,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    /// A `strftime` format.
+    pub format: String,
+    pub font: Font,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    pub family: String,
+    /// In points.
+    pub size: f32,
+}
+
+impl Font {
+    /// Parses `"Family Name 8"`.
+    fn parse(text: &str) -> Result<Self, String> {
+        let invalid = || format!("invalid font {text:?}: expected \"Family Name SIZE\"");
+        let (family, size) = text.trim().rsplit_once(' ').ok_or_else(invalid)?;
+        let size: f32 = size.parse().map_err(|_| invalid())?;
+        if !(1.0..=200.0).contains(&size) || family.trim().is_empty() {
+            return Err(invalid());
+        }
+        Ok(Self {
+            family: family.trim().to_owned(),
+            size,
+        })
+    }
+}
+
+/// The backgrounds of the reference tint2 setup.
+fn builtin_backgrounds() -> BTreeMap<String, Background> {
+    let box_ = Background {
+        border_width: 1,
+        normal: Paint {
+            fill: Color::rgb(0x181818, 85),
+            border: Color::rgb(0x303030, 85),
+        },
+        hover: Paint {
+            fill: Color::rgb(0x181818, 85),
+            border: Color::rgb(0x303030, 85),
+        },
+        pressed: Paint {
+            fill: Color::rgb(0x303030, 85),
+            border: Color::rgb(0x606060, 85),
+        },
+    };
+    let item = |opacity| Paint {
+        fill: Color::rgb(0xcfcfcf, opacity),
+        border: Color::rgb(0xe7e7e7, opacity),
+    };
+    [
+        ("box", box_),
+        (
+            "active",
+            Background::flat(Color::rgb(0x404040, 85), Color::rgb(0x808080, 85)),
+        ),
+        (
+            "task-active",
+            Background::flat(Color::rgb(0xcfcfcf, 50), Color::rgb(0xe7e7e7, 50)),
+        ),
+        (
+            "item",
+            Background {
+                border_width: 1,
+                normal: item(0),
+                hover: item(30),
+                pressed: item(70),
+            },
+        ),
+        (
+            "tooltip",
+            Background::flat(Color::rgb(0x181818, 85), Color::rgb(0x303030, 85)),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, background)| (name.to_owned(), background))
+    .collect()
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let box_ = builtin_backgrounds().remove("box");
+        let line = |format: &str, size| Line {
+            format: format.to_owned(),
+            font: Font {
+                family: "UbuntuMono Nerd Font Mono".to_owned(),
+                size,
+            },
+        };
+        Self {
+            panel: Panel {
+                width: 42,
+                items: vec![Item::Taskbar, Item::Clock],
+                padding: [0, 0],
+                spacing: 2,
+                background: None,
+            },
+            clock: Clock {
+                background: box_,
+                padding: [1, 1],
+                spacing: 0,
+                color: Color::rgb(0xe7e7e7, 80),
+                command: Some("gsimplecal".to_owned()),
+                lines: vec![line("%d %b", 8.0), line("%H:%M", 10.0)],
+            },
+        }
+    }
+}
+
+// The file as written. Every key is optional.
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct File {
+    panel: FilePanel,
+    clock: FileClock,
+    background: BTreeMap<String, FileBackground>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FilePanel {
+    width: Option<Bounded<1, 1000>>,
+    items: Option<Vec<Item>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    background: Option<Spanned<String>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileClock {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    color: Option<Color>,
+    command: Option<String>,
+    lines: Option<Spanned<Vec<FileLine>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileLine {
+    format: Format,
+    font: Font,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileBackground {
+    fill: Option<Color>,
+    border: Option<Color>,
+    border_width: Option<Bounded<0, 100>>,
+    hover: FilePaint,
+    pressed: FilePaint,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FilePaint {
+    fill: Option<Color>,
+    border: Option<Color>,
+}
+
+impl FileBackground {
+    fn resolve(self) -> Background {
+        let normal = Paint {
+            fill: self.fill.unwrap_or_default(),
+            border: self.border.unwrap_or_default(),
+        };
+        let over = |file: FilePaint, base: Paint| Paint {
+            fill: file.fill.unwrap_or(base.fill),
+            border: file.border.unwrap_or(base.border),
+        };
+        let hover = over(self.hover, normal);
+        Background {
+            border_width: self.border_width.map_or(1, |w| w.0),
+            normal,
+            hover,
+            pressed: over(self.pressed, hover),
+        }
+    }
+}
+
+/// An integer within `MIN..=MAX`.
+#[derive(Clone, Copy)]
+struct Bounded<const MIN: u32, const MAX: u32>(u32);
+
+impl<'de, const MIN: u32, const MAX: u32> Deserialize<'de> for Bounded<MIN, MAX> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = i64::deserialize(deserializer)?;
+        u32::try_from(value)
+            .ok()
+            .filter(|v| (MIN..=MAX).contains(v))
+            .map(Self)
+            .ok_or_else(|| D::Error::custom(format!("{value} is not within {MIN} to {MAX}")))
+    }
+}
+
+impl<'de> Deserialize<'de> for Color {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::parse(&String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
+impl<'de> Deserialize<'de> for Font {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::parse(&String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
+/// A `strftime` format that can format a time.
+struct Format(String);
+
+impl<'de> Deserialize<'de> for Format {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let format = String::deserialize(deserializer)?;
+        let sample = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        jiff::fmt::strtime::format(&format, &sample)
+            .map_err(|e| D::Error::custom(format!("invalid time format {format:?}: {e}")))?;
+        Ok(Self(format))
+    }
+}
+
+/// A problem in the text of a configuration file.
+#[derive(Debug)]
+pub struct Invalid(String);
+
+impl fmt::Display for Invalid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0.trim_end())
+    }
+}
+
+impl Config {
+    /// Parses the text of a file. Errors name the line and key.
+    pub fn parse(text: &str) -> Result<Self, Invalid> {
+        let file: File = toml::from_str(text).map_err(|e| Invalid(e.to_string()))?;
+        let mut config = Self::default();
+        let mut backgrounds = builtin_backgrounds();
+        // The defaults refer to "box", which the file may redefine.
+        backgrounds.extend(
+            file.background
+                .into_iter()
+                .map(|(name, background)| (name, background.resolve())),
+        );
+        config.clock.background = backgrounds.get("box").copied();
+
+        let lookup = |key: &str, name: Spanned<String>| {
+            if name.get_ref() == "none" {
+                return Ok(None);
+            }
+            backgrounds
+                .get(name.get_ref())
+                .copied()
+                .map(Some)
+                .ok_or_else(|| {
+                    invalid_at(
+                        text,
+                        name.span().start,
+                        format!("{key}: no background {:?}", name.get_ref()),
+                    )
+                })
+        };
+
+        let panel = file.panel;
+        if let Some(width) = panel.width {
+            config.panel.width = width.0;
+        }
+        if let Some(items) = panel.items {
+            config.panel.items = items;
+        }
+        if let Some(padding) = panel.padding {
+            config.panel.padding = padding.map(|p| p.0);
+        }
+        if let Some(spacing) = panel.spacing {
+            config.panel.spacing = spacing.0;
+        }
+        if let Some(name) = panel.background {
+            config.panel.background = lookup("panel.background", name)?;
+        }
+
+        let clock = file.clock;
+        if let Some(name) = clock.background {
+            config.clock.background = lookup("clock.background", name)?;
+        }
+        if let Some(padding) = clock.padding {
+            config.clock.padding = padding.map(|p| p.0);
+        }
+        if let Some(spacing) = clock.spacing {
+            config.clock.spacing = spacing.0;
+        }
+        if let Some(color) = clock.color {
+            config.clock.color = color;
+        }
+        if let Some(command) = clock.command {
+            config.clock.command = Some(command).filter(|c| !c.trim().is_empty());
+        }
+        if let Some(lines) = clock.lines {
+            if !(1..=4).contains(&lines.get_ref().len()) {
+                let what = "clock.lines: expected 1 to 4 lines".to_owned();
+                return Err(invalid_at(text, lines.span().start, what));
+            }
+            config.clock.lines = lines
+                .into_inner()
+                .into_iter()
+                .map(|line| Line {
+                    format: line.format.0,
+                    font: line.font,
+                })
+                .collect();
+        }
+        Ok(config)
+    }
+
+    /// Loads `explicit`, or else the default file if there is one.
+    pub fn load(explicit: Option<&Path>) -> Result<Self, String> {
+        let (path, required) = match explicit {
+            Some(path) => (path.to_owned(), true),
+            None => match default_path() {
+                Some(path) => (path, false),
+                None => return Ok(Self::default()),
+            },
+        };
+        let report = |e: &dyn fmt::Display| format!("{}: {e}", path.display());
+        match read(&path) {
+            Ok(text) => Self::parse(&text).map_err(|e| report(&e)),
+            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(report(&e)),
+        }
+    }
+}
+
+fn invalid_at(text: &str, offset: usize, what: String) -> Invalid {
+    let line = 1 + text[..offset.min(text.len())].matches('\n').count();
+    Invalid(format!("line {line}: {what}"))
+}
+
+fn read(path: &Path) -> io::Result<String> {
+    // Not a FIFO or device, which could block or never end.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)?
+        .take(MAX_FILE + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_FILE {
+        return Err(io::Error::other("larger than 1 MiB"));
+    }
+    Ok(text)
+}
+
+/// `$XDG_CONFIG_HOME/specbar/config.toml`, or `~/.config/specbar/config.toml`.
+fn default_path() -> Option<PathBuf> {
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
+    Some(dir.join("specbar/config.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error(text: &str) -> String {
+        Config::parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn an_empty_file_is_the_default() {
+        assert_eq!(Config::parse("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn keys_override_the_defaults_one_by_one() {
+        let config = Config::parse(
+            "[panel]\nwidth = 50\nitems = [\"clock\"]\n[clock]\npadding = [3, 4]\ncommand = \"\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.width, 50);
+        assert_eq!(config.panel.items, [Item::Clock]);
+        assert_eq!(config.panel.spacing, 2);
+        assert_eq!(config.clock.padding, [3, 4]);
+        assert_eq!(config.clock.command, None);
+        assert_eq!(config.clock.lines, Config::default().clock.lines);
+    }
+
+    #[test]
+    fn a_background_table_replaces_the_built_in_one() {
+        let config = Config::parse(
+            "[background.box]\nfill = \"#102030 50\"\nhover = { border = \"#ffffff\" }\n",
+        )
+        .unwrap();
+        let background = config.clock.background.unwrap();
+        assert_eq!(background.border_width, 1);
+        assert_eq!(background.normal.fill, Color::rgb(0x102030, 50));
+        assert_eq!(background.normal.border, Color::TRANSPARENT);
+        // hover inherits from normal, pressed from hover
+        assert_eq!(background.hover.fill, background.normal.fill);
+        assert_eq!(background.pressed, background.hover);
+        assert_eq!(background.pressed.border, Color::rgb(0xffffff, 100));
+    }
+
+    #[test]
+    fn own_backgrounds_and_none() {
+        let config = Config::parse(
+            "[panel]\nbackground = \"mine\"\n[clock]\nbackground = \"none\"\n\
+             [background.mine]\nfill = \"#000000\"\nborder_width = 0\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.background.unwrap().border_width, 0);
+        assert_eq!(config.clock.background, None);
+    }
+
+    #[test]
+    fn errors_name_line_and_key() {
+        for (text, line, key) in [
+            ("[panel]\nwidht = 1\n", "line 2", "widht"),
+            ("[panle]\n", "line 1", "panle"),
+            ("[panel]\nwidth = 0\n", "line 2", "width"),
+            ("[panel]\nwidth = \"42\"\n", "line 2", "width"),
+            ("[panel]\npadding = [1, -1]\n", "line 2", "padding"),
+            ("[panel]\nitems = [\"clok\"]\n", "line 2", "items"),
+            ("[clock]\n\ncolor = \"red\"\n", "line 3", "color"),
+            (
+                "[clock]\nbackground = \"nope\"\n",
+                "line 2",
+                "clock.background",
+            ),
+            (
+                "[panel]\nbackground = \"nope\"\n",
+                "line 2",
+                "panel.background",
+            ),
+            ("[clock]\nlines = []\n", "line 2", "clock.lines"),
+            (
+                "[clock]\nlines = [{ format = \"%H:%\", font = \"a 8\" }]\n",
+                "line 2",
+                "format",
+            ),
+            (
+                "[clock]\nlines = [{ format = \"%H\", font = \"Sans\" }]\n",
+                "line 2",
+                "font",
+            ),
+            ("[background.box]\nfil = \"#000000\"\n", "line 2", "fil"),
+            (
+                "[background.box]\nhover = { fill = \"#00\" }\n",
+                "line 2",
+                "fill",
+            ),
+        ] {
+            let error = error(text);
+            assert!(error.contains(line), "{text:?}: {error}");
+            assert!(error.contains(key), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_missing_explicit_file_is_an_error() {
+        let error = Config::load(Some(Path::new("/nonexistent/specbar.toml"))).unwrap_err();
+        assert!(error.starts_with("/nonexistent/specbar.toml: "), "{error}");
+        assert!(Config::load(Some(Path::new("/dev/zero"))).is_err());
+    }
+}

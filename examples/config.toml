@@ -1,0 +1,48 @@
+# specbar configuration: these are the built-in defaults, which look like the reference tint2rc.
+# Copy to ~/.config/specbar/config.toml and keep only what you change.
+# Format: specs/002-bar-with-clock/contracts/config.md. Lengths are logical pixels.
+
+[panel]
+width = 42
+items = ["taskbar", "clock"] # top to bottom; "taskbar" fills the rest, empty for now
+padding = [0, 0]             # [x, y]
+spacing = 2                  # between items
+background = "none"          # a background name, or "none"
+
+# A background is a fill and a border, "#rrggbb opacity", for three pointer states.
+# `hover` takes what it does not set from the normal state, `pressed` from `hover`.
+# A table replaces the built-in background of the same name.
+[background.box] # tint2 background 1
+fill = "#181818 85"
+border = "#303030 85"
+border_width = 1
+pressed = { fill = "#303030 85", border = "#606060 85" }
+
+[background.active] # 2
+fill = "#404040 85"
+border = "#808080 85"
+
+[background.task-active] # 3
+fill = "#cfcfcf 50"
+border = "#e7e7e7 50"
+
+[background.item] # 5
+fill = "#cfcfcf 0"
+border = "#e7e7e7 0"
+hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+
+[background.tooltip] # 6
+fill = "#181818 85"
+border = "#303030 85"
+
+[clock]
+background = "box"
+padding = [1, 1] # inside the border
+spacing = 0      # between lines
+color = "#e7e7e7 80"
+command = "gsimplecal" # left click, run by `sh -c`; "" for none
+lines = [
+    { format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" },
+    { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" },
+]

@@ -1,0 +1,53 @@
+//! What a bar shows, in logical pixels. Two equal scenes look the same, so that a bar is only
+//! drawn again when its scene changes.
+
+use crate::config::Font;
+use crate::style::{Color, Paint};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= f64::from(self.x)
+            && y >= f64::from(self.y)
+            && x < f64::from(self.x) + f64::from(self.width)
+            && y < f64::from(self.y) + f64::from(self.height)
+    }
+
+    /// Shrunk by `x` on the left and right and by `y` at the top and bottom.
+    pub fn inset(&self, x: i32, y: i32) -> Self {
+        Self {
+            x: self.x + x,
+            y: self.y + y,
+            width: (self.width - 2 * x).max(0),
+            height: (self.height - 2 * y).max(0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    /// A filled rectangle with a border inside its edges.
+    Box {
+        rect: Rect,
+        paint: Paint,
+        border_width: u32,
+    },
+    /// One line of text, centred horizontally in `rect` and clipped to it.
+    Text {
+        rect: Rect,
+        text: String,
+        font: Font,
+        color: Color,
+        /// From the top of `rect` to the baseline.
+        baseline: i32,
+    },
+}
+
+pub type Scene = Vec<Op>;

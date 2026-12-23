@@ -59,8 +59,8 @@ Rationale: when agents write the code, tests are the main evidence that it works
 - `unsafe` code MUST be confined to small modules, with a `SAFETY` comment on every block.
 - The target is Wayland only. X11 support is out of scope.
 - labwc is the reference compositor for manual verification.
-- TODO(LICENSE): choose the project licence. Until then, code MUST NOT be copied from other projects.
-  Afterwards, copied code and dependencies MUST be compatible with the chosen licence.
+- specbar is licensed under the MIT licence. Copied code and dependencies MUST be compatible with it,
+  and required copyright notices MUST be kept.
 
 ## Agentic Development Workflow
 
@@ -83,4 +83,4 @@ Rationale: when agents write the code, tests are the main evidence that it works
 - Compliance: every plan and every change review MUST check compliance. A violation MUST be fixed,
   justified in the plan, or resolved by amending this document first.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.0.1 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23

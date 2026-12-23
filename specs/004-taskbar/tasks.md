@@ -5,7 +5,8 @@
 ## Phase 1: Foundation
 
 - [ ] T001 `src/windows.rs`: model, bounds, atomic `done`, order, parents, last active, as
-  data-model.md `Window` and `Task`; tests including odd orders and parent loops
+  data-model.md `Window.app_id`, `Window.title`, `Window.parent` and
+  `Task` (FR-003, FR-004); tests including odd orders and parent loops
 - [ ] T002 `src/config.rs`, `examples/config.toml`: keys of contracts/config.md; tests
 - [ ] T003 `src/wayland/toplevels.rs`, `src/wayland/app.rs`: bind the manager, feed the model,
   handle `closed` and `finished` (FR-002, FR-003)
@@ -31,7 +32,7 @@
 
 - [ ] T010 [P] [US3] `src/desktop.rs`: `Icon` and `StartupWMClass` of a file; tests
 - [ ] T011 [US3] `src/apps.rs`: lazy bounded index, matching of research R3, rebuild after
-  installations; `src/icons/`: whether a name exists, larger cache; tests
+  installations, limits of data-model.md `Application index` (FR-010); `src/icons/`: whether a name exists, larger cache; tests
 
 ## Phase 5: US4 Many windows (P2), US5 Configure (P3)
 
@@ -39,7 +40,8 @@
 
 ## Phase 6: Verification and docs
 
-- [ ] T013 Run quickstart.md in the rig, fix differences, record results there
+- [ ] T013 Run quickstart.md in the rig, including idle wakeups with windows open (SC-004), fix
+  differences, record results there
 - [ ] T014 `CLAUDE.md`, config contract links, spec status
 
 ## Dependencies

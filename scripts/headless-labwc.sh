@@ -11,9 +11,15 @@
 #
 # Every output is enabled at 1280x800, scale 1. Inside SCRIPT, use wlr-randr to
 # change modes and scales, `wlrctl pointer` for input and grim for screenshots.
+#
+# labwc reports outputs without a mode list as "Enabled: no", and wlr-randr sends
+# that state back. So every wlr-randr call must name ALL outputs that should stay
+# on, each with --on and --custom-mode. Leaving one out unplugs it, which is also
+# the way to test monitor hotplug.
+#
 # The compositor stops when SCRIPT returns, and its status is passed on.
 set -eu
-[ $# -ge 1 ] || { sed -n '2,15p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,21p' "$0"; exit 2; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/specbar-headless.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -22,11 +28,15 @@ mkdir "$work/config"
 
 cat > "$work/session.sh" <<'EOF'
 #!/bin/sh
+# One call for all outputs: see the note on wlr-randr in the header.
+args=""
 i=1
 while [ "$i" -le "$HEADLESS_OUTPUTS" ]; do
-    wlr-randr --output "HEADLESS-$i" --on --custom-mode 1280x800
+    args="$args --output HEADLESS-$i --on --custom-mode 1280x800"
     i=$((i + 1))
 done
+# shellcheck disable=SC2086
+wlr-randr $args
 "$@"
 echo $? > "$HEADLESS_WORK/status"
 EOF

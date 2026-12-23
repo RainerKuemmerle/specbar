@@ -41,12 +41,12 @@ Tests are requested: the constitution requires them.
 
 ## Phase 6: US3 - trust a change (P2)
 
-- [ ] T010 [P] [US3] `.github/workflows/ci.yml`: fmt, clippy, test; validate the YAML locally
-- [ ] T011 [P] [US3] `CLAUDE.md`: commands, headless rig, module layout
+- [X] T010 [P] [US3] `.github/workflows/ci.yml`: fmt, clippy, test; validate the YAML locally
+- [X] T011 [P] [US3] `CLAUDE.md`: commands, headless rig, module layout
 
 ## Phase 7: Polish
 
-- [ ] T012 Run the three checks on a clean checkout
+- [X] T012 Run the three checks on a clean checkout
 - [ ] T013 Run the manual checks of quickstart.md in headless labwc and record the results there
 
 ## Dependencies

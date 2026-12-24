@@ -45,6 +45,14 @@ server):
 The waiting process has one thread and did not wake once while the bar ran. It costs about
 0.5 MB of memory. RSS of the two cannot be added, since they share the program's code.
 
+## Since themes, scripts, brightness and keep-awake
+
+Without any of the new items the bar does nothing more than before: the build from before them
+and the one with them, side by side with launcher, taskbar, tray and clock, each woke 8 times in
+200 seconds and used about 3.5 ms of CPU; RSS was 15.9 and 16.2 MB, and the binary grew from 8.3
+to 8.7 MB. Brightness and keep-awake are event driven. A script costs what its command costs,
+and one with an `interval` wakes the bar each time it has run.
+
 ## Release profile
 
 `Cargo.toml` builds releases with full link-time optimisation, one codegen unit and stripped

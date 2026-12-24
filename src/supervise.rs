@@ -22,6 +22,8 @@ const WINDOW: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_secs(1);
 /// What a panic ends a process with.
 const PANIC: i32 = 101;
+/// How long a bar that cannot be supervised any more has to end, before it is killed.
+const GRACE: Duration = Duration::from_secs(2);
 
 /// Whether this process is the bar that a supervisor has started. If so, it gets SIGTERM should
 /// the supervisor die first.
@@ -103,8 +105,11 @@ fn start() -> std::io::Result<Child> {
 }
 
 /// Runs the bar until it ends for good, and returns the status to end with. `None` if it cannot
-/// be supervised, which is reported; nothing has been started then.
+/// be supervised, which is reported; no bar is running then, so the caller may become it.
 pub fn run() -> Option<u8> {
+    // Out here, so that they are known whatever fails.
+    let mut child = None;
+    let mut asked_to_end = false;
     let ran = zruntime::block_on(async {
         let runtime = SharedRuntime::current()?;
         // Before the bar is started, so that no signal is lost.
@@ -113,9 +118,8 @@ pub fn run() -> Option<u8> {
             [Signal::Terminate, Signal::Interrupt, Signal::Child],
         )?;
         let mut restarts = Restarts::default();
-        let mut child = start()?;
+        let child = child.insert(start()?);
         loop {
-            let mut stopping = false;
             let status = loop {
                 if let Some(status) = child.try_wait()? {
                     break status;
@@ -125,13 +129,13 @@ pub fn run() -> Option<u8> {
                     Signal::Terminate => Kill::TERM,
                     _ => continue,
                 };
-                stopping = true;
+                asked_to_end = true;
                 // It is not reaped yet, so the number is still its own.
                 if let Some(pid) = Pid::from_raw(child.id().cast_signed()) {
                     let _ = kill_process(pid, signal);
                 }
             };
-            if stopping {
+            if asked_to_end {
                 // Also if the signal came before the bar was ready for it.
                 let asked = [Kill::INT, Kill::TERM].map(Kill::as_raw);
                 let as_asked = status.signal().is_some_and(|n| asked.contains(&n));
@@ -162,11 +166,42 @@ pub fn run() -> Option<u8> {
                     Some(_) => return Ok(0),
                 }
             }
-            child = start()?;
+            *child = start()?;
         }
     });
-    ran.map_err(|e: std::io::Error| eprintln!("specbar: cannot restart after a crash: {e}"))
-        .ok()
+    match ran {
+        Ok(status) => Some(status),
+        Err(e) => {
+            let e: std::io::Error = e;
+            eprintln!("specbar: cannot restart after a crash: {e}");
+            // Never two bars: what was started ends before this process may become one.
+            if let Some(child) = child {
+                end(child, GRACE);
+            }
+            asked_to_end.then_some(0)
+        }
+    }
+}
+
+/// Ends the bar that was started, if it still runs, and reaps it.
+fn end(mut child: Child, grace: Duration) {
+    let until = Instant::now() + grace;
+    // Also if asking for its status fails: then it is killed below.
+    if let Ok(Some(_)) = child.try_wait() {
+        return;
+    }
+    if let Some(pid) = Pid::from_raw(child.id().cast_signed()) {
+        let _ = kill_process(pid, Kill::TERM);
+    }
+    while Instant::now() < until {
+        if let Ok(Some(_)) = child.try_wait() {
+            return;
+        }
+        // There is no loop to wait in any more, and nothing else to serve.
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[cfg(test)]
@@ -205,5 +240,20 @@ mod tests {
         assert!(restarts.allow(at(60)));
         assert!(!restarts.allow(at(60)));
         assert!(restarts.allow(at(120)));
+    }
+
+    #[test]
+    fn a_bar_that_cannot_be_supervised_is_ended() {
+        let gone = |script: &str| {
+            let child = Command::new("sh").args(["-c", script]).spawn().unwrap();
+            let pid = Pid::from_raw(child.id().cast_signed()).unwrap();
+            // Long enough for the trap to be set.
+            std::thread::sleep(Duration::from_millis(100));
+            end(child, Duration::from_millis(200));
+            // Ended and reaped: there is no such process.
+            assert!(rustix::process::test_kill_process(pid).is_err(), "{script}");
+        };
+        gone("exec sleep 30");
+        gone("trap '' TERM; exec sleep 30");
     }
 }

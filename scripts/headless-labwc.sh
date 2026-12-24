@@ -59,6 +59,9 @@ unset PULSE_SINK PULSE_SOURCE
 export PULSE_SERVER="unix:$work/run/no-sound-server" PULSE_COOKIE="$work/run/no-cookie"
 export PULSE_RUNTIME_PATH="$work/run/pulse"
 export PIPEWIRE_RUNTIME_DIR="$work/run" PIPEWIRE_REMOTE="$work/run/no-pipewire"
+# No gvfs: a GIO client would have it mounted in the runtime directory, which then cannot be
+# removed.
+export GIO_USE_VFS=local GVFS_DISABLE_FUSE=1
 export HEADLESS_OUTPUTS="${OUTPUTS:-1}" WLR_HEADLESS_OUTPUTS="${OUTPUTS:-1}"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 

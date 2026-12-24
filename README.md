@@ -1,7 +1,7 @@
 # specbar
 
-A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
-Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock with a calendar, on
+A status bar, vertical or horizontal, for people who miss their
+[tint2](https://gitlab.com/o9000/tint2) bar on Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock with a calendar, on
 compositors with layer shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher with a start menu button, four workspace boxes, a screenshot button, tray, battery, volume and clock">
@@ -16,7 +16,9 @@ compositors with layer shell.
 
 <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
 
-The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
+<img src="docs/images/horizontal.png" width="800" alt="specbar at the bottom of the screen: launcher, four workspace boxes side by side, a button, tray, battery, volume and a one-line clock, with the calendar open above the clock">
+
+The same bar with `position = "bottom"`. The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The volume and the two buttons are not in the defaults. The
 pictures come from a headless compositor, with test windows, tray items, a made-up battery and
 sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
@@ -24,7 +26,8 @@ the fonts of the tint2 look; the defaults use your generic fonts.
 
 ## What it does
 
-- One 42 px bar on the left edge of every monitor, sharp at fractional scales.
+- One bar on every monitor, on the left, right, top or bottom edge, 42 px thick unless set
+  otherwise, sharp at fractional scales. Popups open away from the edge.
 - **Launcher** from `.desktop` files; the started application gets the focus.
 - **Buttons** of your own, an icon or glyph and a command, among the launcher icons or in boxes
   anywhere in the bar.
@@ -39,7 +42,8 @@ the fonts of the tint2 look; the defaults use your generic fonts.
   warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
-- **Clock** with up to four lines, in any time zone and language.
+- **Clock** with up to four lines, in any time zone and language; one line by default in a
+  horizontal bar.
 - **Calendar** on a click on the clock: week numbers, weekend colour, today marked, months by
   arrows, wheel and keys, further clocks of other zones; a click on a day copies its date. Or a
   command of your choice instead.
@@ -53,12 +57,15 @@ the fonts of the tint2 look; the defaults use your generic fonts.
 Young. It has everything its reference setup needs, but **it has not been used as a daily bar**:
 try it beside your bar first ([switching](docs/switching.md)).
 
-- **Missing:** bars on other edges (horizontal bars), configuration reload, restart after a crash.
+- **Missing:** configuration reload, per-monitor settings, restart after a crash. Icon and font
+  sizes do not follow the bar's thickness: they have keys of their own.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
   coming and going, scale changes, its services restarting, hundreds of windows and some minutes
-  of random input without a crash or growth ([numbers](docs/performance.md)).
+  of random input without a crash or growth ([numbers](docs/performance.md)). Those long runs
+  were of the left bar. The right, top and bottom bars were checked by screenshots at scales 1
+  and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests.
 - **Not tried:** real hardware output, hotplug of a real monitor, suspend and resume, touch,
   days of running, and any compositor other than labwc. The tray was tried on a private bus
   against test items and one real application; `nm-applet` only registered there.
@@ -121,6 +128,14 @@ items = ["launcher", "taskbar", "tray", "battery", "volume", "clock"] # volume i
 
 [launcher]
 apps = ["/usr/share/applications/firefox.desktop"] # your .desktop files
+```
+
+For another edge, set `position` and, if 42 px is not what you want, `size`:
+
+```toml
+[panel]
+position = "top" # "left", "right", "top" or "bottom"
+size = 36
 ```
 
 [examples/config.toml](examples/config.toml) has every default.

@@ -68,6 +68,25 @@ menu_shot() {
     sleep 0.3
 }
 
+# A bar with three tray items, which register once: a new bar needs new ones.
+start_bar() {
+    "$repo/target/debug/specbar" 2>>"$SHOTS/specbar.log" &
+    bar=$!
+    started="$started $bar"
+    sleep 0.5
+    tray_items=""
+    for spec in "Network:network:Home network\\nSignal 86 %" "Sync:cloud:Up to date" "Vault:lock:Locked"; do
+        name=${spec%%:*}
+        rest=${spec#*:}
+        menu=""
+        [ "$name" != Sync ] || menu="menu=demo"
+        "$repo/target/debug/examples/tray_item" "$name" theme_path="$HOME/icons" $menu \
+            icon="tray-${rest%%:*}" tooltip="${rest#*:}" </dev/null >/dev/null &
+        tray_items="$tray_items $!"
+        started="$started $!"
+    done
+}
+
 inside() {
     [ -n "${LABWC_IPC_SOCK:-}" ] || {
         echo "screenshots: this labwc has no IPC; set LABWC_BIN to the fork's build" >&2
@@ -109,21 +128,8 @@ BUS
     exec 5>"$SHOTS/pulse"
     printf 'sink speakers vol=45 desc=Built-in Audio Analogue Stereo\ndefault speakers\n' >&5
     sleep 0.3
-    "$repo/target/debug/specbar" 2>"$SHOTS/specbar.log" &
-    bar=$!
-    started="$started $bar $background"
-    sleep 0.5
-    tray_items=""
-    for spec in "Network:network:Home network\\nSignal 86 %" "Sync:cloud:Up to date" "Vault:lock:Locked"; do
-        name=${spec%%:*}
-        rest=${spec#*:}
-        menu=""
-        [ "$name" != Sync ] || menu="menu=demo"
-        "$repo/target/debug/examples/tray_item" "$name" theme_path="$HOME/icons" $menu \
-            icon="tray-${rest%%:*}" tooltip="${rest#*:}" </dev/null >/dev/null &
-        tray_items="$tray_items $!"
-        started="$started $!"
-    done
+    start_bar
+    started="$started $background"
     mkfifo "$SHOTS/commands"
     TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page \
         "$repo/target/debug/examples/toplevels" <"$SHOTS/commands" >"$SHOTS/windows.log" &
@@ -182,6 +188,22 @@ BUS
     sleep 0.3
     # The menu of the second, with its submenu.
     menu_shot menu 21 660 100 730 360x240+0+560
+
+    # The same bar at the bottom, with the calendar opening upwards from the clock.
+    # shellcheck disable=SC2086
+    kill "$bar" $tray_items
+    wait "$bar" || true
+    sed -i 's/^\[panel\]$/[panel]\nposition = "bottom"/' "$HOME/.config/specbar/config.toml"
+    start_bar
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 765 779 sleep 100 down sleep 100 up sleep 300 \
+        move 640 690 sleep 700 move 641 690 sleep 1300 &
+    pointer=$!
+    sleep 1.5
+    shot horizontal 800x300+0+500
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+    sleep 0.3
 
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
@@ -280,6 +302,7 @@ lines = [
     { format = "%d %b", font = "Ubuntu Mono 8" },
     { format = "%H:%M", font = "Ubuntu Mono 10" },
 ]
+horizontal_lines = [{ format = "%d %b  %H:%M", font = "Ubuntu Mono 10" }]
 
 [battery]
 font = "$NERD 15"
@@ -343,7 +366,8 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar; do
+for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
+    horizontal; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

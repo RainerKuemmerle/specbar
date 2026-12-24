@@ -119,12 +119,13 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
   format in `docs/configuration.md`
 - `src/style.rs`: colours, backgrounds, pointer states
-- `src/layout.rs`: panel items and their click targets (`ItemId`)
+- `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;
+  `Axis::turn` makes screen rectangles of them
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
 - `src/pointer.rs`: hover, press and click
 - `src/tooltip.rs`: which item's tooltip is up, and how one looks; text from outside is bounded
   and cleaned here. `src/wayland/app/tooltips.rs` gives each item its text and drives the popup
-- `src/wayland/popup.rs`: popups of a bar and where they go (tooltips and menus);
+- `src/wayland/popup.rs`: popups of a bar and where they go, by its edge (tooltips and menus);
   `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/calendar/`: dates and week numbers (`mod.rs`), and the scene, size and hit areas
@@ -165,7 +166,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
-  tooltips (the popup protocol), Escape on a menu (`escape.rs`), the taskbar (windows, pointer and wheel played by the fake
+  tooltips (the popup protocol), Escape on a menu (`escape.rs`), a bar on each edge (`edges.rs`:
+anchors and popup positions), the taskbar (windows, pointer and wheel played by the fake
   compositor; its session is in
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
@@ -190,6 +192,10 @@ any time and may be anything.
 ## Rules of drawing
 
 - Lay out in logical pixels; `paint.rs` scales. Borders and glyphs land on whole physical pixels.
+- A bar is on any edge. Geometry in `layout.rs` is that of a vertical bar and is turned as it
+  is emitted; only text is measured and placed per direction (`Advances`, horizontal bars only).
+  The edge and thickness are fields of each `Bar`: take them from it, not from the configuration.
+  A change must leave the left bar's pixels alone.
 - Text as Pango lays it out: ascent and descent rounded up separately, whole-pixel advances.
 - No frame callbacks, and no timer while nothing shown can change.
 

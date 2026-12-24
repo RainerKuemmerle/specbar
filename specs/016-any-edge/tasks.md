@@ -14,6 +14,6 @@
 - [X] T007 [US1] [US2] Fake-compositor tests: anchors and popup positioners on all four edges (`tests/edges.rs`)
 
 ## Phase 4: Proof and documents
-- [ ] T008 Rig: all edges, scales 1 and 1.5, small outputs, maximized window; fix what it finds
-- [ ] T009 Pixel comparison of the left bar with the old build
-- [ ] T010 README, `docs/`, `examples/`, `CLAUDE.md`, screenshots with a horizontal bar
+- [X] T008 Rig: all edges, scales 1 and 1.5, small outputs, maximized window; fix what it finds
+- [X] T009 Pixel comparison of the left bar with the old build
+- [X] T010 README, `docs/`, `examples/`, `CLAUDE.md`, screenshots with a horizontal bar

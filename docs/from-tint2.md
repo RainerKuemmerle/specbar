@@ -1,7 +1,7 @@
 # Coming from tint2
 
 specbar imitates one tint2 setup: a vertical bar on the left with launcher, one taskbar per
-desktop, system tray, battery and clock. It does **not** read `tint2rc`; you write a
+desktop, system tray, battery and clock. It can also stand on the other edges, horizontal too. It does **not** read `tint2rc`; you write a
 [specbar configuration](configuration.md). The defaults already have that setup's modules,
 colours and sizes, so start from an empty file, add your `launcher.apps` and fonts, and change
 what differs. [examples/tint2.toml](../examples/tint2.toml) is one user's complete setup.
@@ -33,7 +33,9 @@ The tray was not compared, as tint2's takes X11 icons only.
 
 - **One bar on every monitor.** Wayland has no primary monitor, so there is no `panel_monitor`.
   Every bar shows the windows of all monitors.
-- **Only a left, vertical bar**, over the whole height, on the top layer.
+- **The whole length of an edge**, on the top layer: no shorter or centred panel, no margin. In a
+  horizontal bar a task is an icon alone, `taskbar.task_size` long, and the workspace boxes share
+  the free width equally.
 - **Dialogs** and other child windows get no icon of their own; their parent's icon shows as
   active. Wayland does not say which dialogs are modal, so this applies to all of them.
 - **Too many windows:** the cells shrink, as in tint2, but their icons shrink with them instead of
@@ -84,11 +86,11 @@ tint2 has no volume module (people use an executor or a mixer in the tray). spec
 | tint2 | specbar |
 |---|---|
 | `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `B` `"battery"`, `C` `"clock"`, `P` `"button:NAME"`. `E` (executor), `F` (free space) and `:` (separator): none |
-| `panel_size` | `panel.width` for the width; the length is always 100% |
+| `panel_size` | `panel.size` for the thickness (tint2's second value for a horizontal panel, the first after `vertical`); the length is always 100% |
 | `panel_margin` | none |
 | `panel_padding` | `panel.padding` (first two values would be `x`, `y`) and `panel.spacing` (third) |
 | `panel_background_id` | `panel.background` |
-| `panel_position` | fixed: `center left vertical` |
+| `panel_position` | `panel.position`: `"left"` and `"right"` are tint2's `vertical` positions, `"top"` and `"bottom"` its horizontal ones; `left`, `center` and `right` along the edge: none |
 | `panel_layer` | fixed: `top` |
 | `panel_monitor` | different: every monitor |
 | `strut_policy` | fixed: `follow_size` |
@@ -142,7 +144,7 @@ The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `activ
 |---|---|
 | `task_icon`, `task_text` | fixed: icon only |
 | `task_centered` | none |
-| `task_maximum_size` | `taskbar.task_size` (the height; the width is the box's) |
+| `task_maximum_size` | `taskbar.task_size` (the length along the bar; across it a task is as wide as the box) |
 | `task_padding` | `taskbar.task_padding` (the first value) |
 | `task_font`, `task_font_color` and the other `task_*_font_color` | none, as there is no text |
 | `task_tooltip` | fixed: on |
@@ -176,8 +178,8 @@ The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `activ
 
 | tint2 | specbar |
 |---|---|
-| `time1_format`, `time1_font` | first entry of `clock.lines` |
-| `time2_format`, `time2_font` | second entry of `clock.lines` |
+| `time1_format`, `time1_font` | first entry of `clock.lines`, or of `clock.horizontal_lines` in a horizontal bar |
+| `time2_format`, `time2_font` | second entry of the same |
 | `time1_timezone`, `time2_timezone` | `timezone` of the entry in `clock.lines`, or `clock.timezone` for all (tint2's `:America/New_York` is `"America/New_York"`) |
 | `clock_tooltip_timezone` | `clock.tooltip_timezone` |
 | the locale of the session (`LC_TIME`) | `clock.locale`, such as `"de_DE"`; the clock's names are English without it |

@@ -6,7 +6,5 @@
 - **Client state per connection**: which subscriptions are wanted (windows, layouts), which replies
   are awaited, whether `input` is supported; one command in flight and at most one step waiting,
   which a newer one replaces.
-  are awaited, whether `input` is supported; one command in flight and at most one step waiting.
 - **Registry**: description to layout name, from files of at most 4 MiB, read once when the first
-  name is needed, again after a
-  reload of the configuration.
+  name is needed, again after a reload of the configuration.

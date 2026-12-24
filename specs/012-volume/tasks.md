@@ -28,4 +28,4 @@
   levels, mute, two outputs, scales 1 and 1.5, restart; results in `quickstart.md`
 - [X] T009 [P] README, `docs/`, `CLAUDE.md`
 - [X] T010 Screenshots through `scripts/screenshots.sh`
-- [ ] T011 Idle wakeups and RSS of a release build in `quickstart.md`
+- [X] T011 Idle wakeups and RSS of a release build in `quickstart.md`

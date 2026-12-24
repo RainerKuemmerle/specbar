@@ -39,3 +39,15 @@ server's), `pavucontrol`, WirePlumber.
 muted (dim) and bluetooth glyphs; tooltip "Built-in Audio Analogue Stereo / 45%, muted"; the
 tooltip stays and updates while the wheel turns; `percentage = true` puts the number below.
 At 15 and 18 pt the glyphs looked small in the bar (the Mono font squeezes them): default 20 pt.
+
+## Idle and memory, release build (2026-12-24)
+
+In the rig, against each private real server, over 65 s with a minute tick in it:
+
+| Bar | Wakeups | RSS (PulseAudio / PipeWire run) |
+|---|---|---|
+| clock only | 2 / 2 | 9908 / 9968 kB |
+| button, volume, clock | 2 / 2 | 10440 / 10348 kB |
+
+One thread both times. Without any server the bar tries to connect again after 100 ms, doubling
+to 30 s; that is the only repeated wakeup the volume adds.

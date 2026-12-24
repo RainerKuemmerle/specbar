@@ -19,6 +19,12 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: line N: button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
 | `FILE: line N: button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
 | `FILE: line N: panel.items: unknown item "X", …` | The message lists the items there are |
+| `FILE: line N: theme: unknown theme "X": …` | Use a built-in name, or put `themes/X.toml` beside the configuration file |
+| `FILE: theme …/themes/X.toml: …` | The theme file has a mistake, or a key other than `base`, `accent` and `[palette]`; the message says which |
+| `FILE: line N: KEY: unknown colour "X"` | No theme or `[palette]` entry has that name. `accent = "mauve"` needs a Catppuccin theme |
+| `FILE: line N: palette.X: the names refer to each other in a circle` | A name, through others, stands for itself |
+| `FILE: line N: palette.X: a name is a-z, digits, "-" and "_"` | Rename it |
+| `FILE: line N: palette: more than 256 names` | Remove some |
 | `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
 | `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
 | `FILE: line N: KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |

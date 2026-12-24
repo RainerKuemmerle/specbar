@@ -263,7 +263,7 @@ prepare "$user_home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$work" XDG_CONFIG_HOME="$work/.config" XDG_CACHE_HOME="$work/.cache" \
     XDG_DATA_HOME="$work/.local/share" XDG_DATA_DIRS="$work/.local/share:/usr/share" \
-    LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$work/labwc" TIMEOUT=110 \
+    LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$work/labwc" TIMEOUT=110 RIG_CONFIG_HOME="$work/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/compare-tint2.sh" --inside
 
 # tint2 on the left, specbar on the right, enlarged without smoothing.

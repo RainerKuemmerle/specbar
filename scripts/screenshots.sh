@@ -189,6 +189,26 @@ BUS
     # The menu of the second, with its submenu.
     menu_shot menu 21 660 100 730 360x240+0+560
 
+    # One picture for each built-in theme, changed by saving the file, with the calendar open.
+    config="$HOME/.config/specbar/config.toml"
+    cp "$config" "$SHOTS/plain.toml"
+    for theme in default latte frappe macchiato mocha; do
+        name=$theme
+        [ "$theme" = default ] || name="catppuccin-$theme"
+        { printf 'theme = "%s"\n' "$name" && cat "$SHOTS/plain.toml"; } >"$config"
+        sleep 1.5
+        "$repo/target/debug/examples/vpointer" move 21 780 sleep 100 down sleep 100 up sleep 300 \
+            move 160 700 sleep 700 move 161 700 sleep 1300 &
+        pointer=$!
+        sleep 1.5
+        shot "theme-$theme" 340x530+0+270
+        wait "$pointer"
+        "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+        sleep 0.3
+    done
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+
     # The same bar at the bottom, with the calendar opening upwards from the clock.
     # shellcheck disable=SC2086
     kill "$bar" $tray_items
@@ -258,7 +278,7 @@ prepare() {
     icon Editor '<path d="M9 3h22l9 9v33H9z" fill="#f4f4f2"/><path d="M15 16h13M15 23h19M15 30h19M15 37h11" stroke="#59636e" stroke-width="3"/><path d="M28 41l13-19 6 4-13 19-7 2z" fill="#d9534f"/>'
     icon Notes '<path d="M6 6h36v27l-9 9H6z" fill="#ffe066"/><path d="M42 33h-9v9z" fill="#d9b92e"/><path d="M13 16h22M13 23h22M13 30h14" stroke="#7a6a1d" stroke-width="3"/>'
 
-    icon tray-network '<path d="M4 18a30 30 0 0 1 40 0l-20 24z" fill="#d8dee9"/>'
+    icon tray-network '<path d="M4 18a30 30 0 0 1 40 0l-20 24z" fill="#8fa7c8"/>'
     icon tray-cloud '<path d="M13 38a10 10 0 0 1 0-20a13 13 0 0 1 25-1a10.5 10.5 0 0 1-2 21z" fill="#58a6ff"/>'
     icon tray-lock '<rect x="10" y="21" width="28" height="21" rx="3" fill="#f2b43c"/><path d="M16 21v-5a8 8 0 0 1 16 0v5" fill="none" stroke="#f2b43c" stroke-width="5"/>'
 
@@ -382,12 +402,14 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=90 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=150 \
+    RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
-    horizontal indicator; do
+    horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
+    theme-mocha; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

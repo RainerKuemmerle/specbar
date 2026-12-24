@@ -90,10 +90,92 @@ All other settings, such as colours, launcher entries and the clock, are the sam
 | `size` | integer, 1 to 1000 | inherited | `36` | As `panel.size` |
 | `items` | list | inherited | `["taskbar", "clock"]` | As `panel.items` |
 
+## Theme and palette
+
+Colours come in three layers; each wins over the one before:
+
+1. the **theme**, `theme = "NAME"`,
+2. your **`[palette]`**,
+3. **single keys** such as `clock.color`, and your `[background.NAME]` tables.
+
+```toml
+theme = "catppuccin-frappe"
+accent = "blue"            # instead of the theme's mauve
+
+[palette]
+text = "#ffffff 90"        # every text, symbol and symbolic icon
+outline = "#ff8800"        # a name of your own
+
+[background.box]
+fill = "surface"           # a name, wherever a colour is accepted
+border = "outline 50"      # with an opacity that replaces the name's
+```
+
+These two keys belong at the top of the file, before the first `[table]`.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `theme` | name | `"default"` | `"catppuccin-latte"` | `"default"` (the look of tint2), `"catppuccin-latte"` (light), `"catppuccin-frappe"`, `"catppuccin-macchiato"`, `"catppuccin-mocha"`, or a [theme of your own](#theme-files) |
+| `accent` | [colour](#values) | inherited | `"#8caaee"` | The theme's accent: a name such as `"blue"` or a colour. Mauve in the Catppuccin themes |
+
+A theme sets colours, nothing else: the icon theme stays `panel.icon_theme`. In the light theme,
+Latte, `hover_icon_asb` and `pressed_icon_asb` also default to darkening (`-10` and `-25`), as
+brightening would fade dark icons.
+
+### `[palette]`
+
+Each line names a colour: `name = "#rrggbb opacity"`, or another name with an optional opacity.
+Names are lowercase letters, digits, `-` and `_`. Changing a **role** changes everything that
+uses it:
+
+| Role | In `default` | Used for |
+|---|---|---|
+| `text` | `#e7e7e7 80` | All text, drawn symbols, symbolic icons, button glyphs |
+| `subtext` | `text 55` | Week numbers, labels of further clocks |
+| `muted` | `text 40` | The volume icon while muted |
+| `dimmed` | `text 35` | Disabled menu entries, days of other months |
+| `surface` | `#181818 85` | Fill of the boxes, tooltips, menus and calendar |
+| `border` | `#303030 85` | Their border |
+| `pressed`, `pressed-border` | `#303030 85`, `#606060 85` | A box while pressed |
+| `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header |
+| `highlight`, `highlight-border` | `#cfcfcf`, `#e7e7e7` | Under the pointer, at 15 to 70 % |
+| `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of |
+| `active`, `active-border` | `accent 50`, `highlight-border 50` | The focused window, today |
+| `grid` | `#808080 35` | Lines of the calendar |
+| `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery |
+| `weekend` | `#e78284` | Weekend days |
+
+The Catppuccin themes also have Catppuccin's names: `rosewater`, `flamingo`, `pink`, `mauve`,
+`red`, `maroon`, `peach`, `yellow`, `green`, `teal`, `sky`, `sapphire`, `blue`, `lavender`,
+`text`, `subtext1`, `subtext0`, `overlay2`, `overlay1`, `overlay0`, `surface2`, `surface1`,
+`surface0`, `base`, `mantle`, `crust`. Their colours are those of
+[Catppuccin's palette](https://github.com/catppuccin/palette) (MIT,
+[licence](../LICENSE.catppuccin)); only Latte's `good` and `warning` are darker than its green
+and yellow, which are hard to see on a light bar.
+
+### Theme files
+
+`theme = "mine"` reads `themes/mine.toml` beside the configuration file (usually
+`~/.config/specbar/themes/mine.toml`). It may hold these keys and nothing else, so a theme from
+someone else cannot run a command:
+
+```
+base = "catppuccin-mocha"   # a built-in theme to start from; "default" without it
+accent = "teal"
+
+[palette]
+surface = "#101014 95"
+```
+
+The file is at most 64 KiB and 256 names, and saving it applies it like a change of the
+configuration. A theme's name is letters, digits, `-` and `_`.
+
 ## Values
 
 **Colours** are `"#rrggbb"`, optionally followed by an opacity in percent: `"#181818 85"`.
-Without one the colour is opaque. `"#000000 0"` is fully transparent.
+Without one the colour is opaque. `"#000000 0"` is fully transparent. Wherever a colour is
+accepted, a [name of the palette](#palette) works too, also with an opacity: `"accent 30"`,
+which replaces the opacity that the name has.
 
 **Fonts** are a family name and a size in points, at 96 dpi: `"Liberation Sans 10"`. The size
 is between 1 and 200. `monospace`, `sans-serif` and `serif` stand for an installed font of that
@@ -125,7 +207,7 @@ top to bottom then reads left to right.
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
 | `icon_theme` | string | `"Adwaita"` | `"Papirus"` | Icon theme for the whole bar. Its parent themes and `hicolor` are searched too |
-| `symbolic_icon_color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Of [symbolic icons](#icons) on the bar |
+| `symbolic_icon_color` | [colour](#values) | `"text"` | `"#ffffff"` | Of [symbolic icons](#icons) on the bar |
 | `hover_icon_asb` | adjustment | `[100, 0, 10]` | `[100, 0, 0]` | Added to an icon under the pointer |
 | `pressed_icon_asb` | adjustment | `[100, 0, 25]` | `[100, -50, 0]` | Added to an icon while a button is down on it |
 
@@ -182,7 +264,7 @@ command = "grim ~/screenshot.png"
 | `icon` | theme name or path | required | `"camera-photo"` | The picture: an icon of `panel.icon_theme` or a PNG or SVG file. Give this or `glyph` |
 | `glyph` | up to 8 characters | required | `"?"` | The picture as text. Give this or `icon` |
 | `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
-| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffa500"` | Of the glyph |
+| `color` | [colour](#values) | `"text"` | `"#ffa500"` | Of the glyph |
 | `command` | string | required | `"fuzzel"` | Run on a left click |
 | `middle_command` | string | `""` | `"foot"` | Run on a middle click |
 | `right_command` | string | `""` | `"foot"` | Run on a right click |
@@ -292,8 +374,8 @@ menu works by keyboard.
 | `item_background` | background name | `"item"` | `"none"` | Behind the entry under the pointer, in its hover colours |
 | `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the background's border |
 | `font` | [font](#values) | `"sans-serif 10"` | `"Noto Sans 11"` | Font of the entries |
-| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Text and marks |
-| `disabled_color` | [colour](#values) | `"#e7e7e7 35"` | `"#888888"` | Disabled entries, and separators |
+| `color` | [colour](#values) | `"text"` | `"#ffffff"` | Text and marks |
+| `disabled_color` | [colour](#values) | `"dimmed"` | `"#888888"` | Disabled entries, and separators |
 | `submenu_delay` | milliseconds, 0 to 5000 | `200` | `400` | How long the pointer rests before a submenu opens |
 
 ## `[battery]`
@@ -319,9 +401,9 @@ tooltip gives percentage, state and time.
 | `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
 | `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
-| `color` | [colour](#values) | `"#008000"` | `"#e7e7e7 80"` | Of the icon |
-| `warning_color` | [colour](#values) | `"#ffa500"` | `"#ffff00"` | Discharging at or below `warning` |
-| `critical_color` | [colour](#values) | `"#ff0000"` | `"#ff00ff"` | Discharging at or below `critical` |
+| `color` | [colour](#values) | `"good"` | `"#e7e7e7 80"` | Of the icon |
+| `warning_color` | [colour](#values) | `"warning"` | `"#ffff00"` | Discharging at or below `warning` |
+| `critical_color` | [colour](#values) | `"critical"` | `"#ff00ff"` | Discharging at or below `critical` |
 | `warning` | percent, 0 to 100 | `10` | `20` | See `warning_color` |
 | `critical` | percent, 0 to 100 | `5` | `10` | See `critical_color` |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
@@ -375,8 +457,8 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `icons` | 1 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
 | `muted_icon` | up to 8 characters | `"\U000F0581"` | `"x"` | While muted |
 | `bluetooth_icon` | up to 8 characters | `"\U000F0970"` | `""` | A bluetooth output that is not muted; `""` for the level's icon |
-| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#008000"` | Of the icon and number |
-| `muted_color` | [colour](#values) | `"#e7e7e7 40"` | `"#ff0000"` | While muted |
+| `color` | [colour](#values) | `"text"` | `"#008000"` | Of the icon and number |
+| `muted_color` | [colour](#values) | `"muted"` | `"#ff0000"` | While muted |
 | `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
 | `max` | percent, 1 to 150 | `100` | `150` | Where scrolling up stops |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
@@ -436,10 +518,10 @@ room for about four characters. A cell lower than the text shows no label.
 | `columns` | integer, 0 to 64 | `0` | `2` | Number of columns; `0` for none |
 | `label` | `"number"`, `"name"` or `"none"` | `"number"` | `"name"` | What a cell says |
 | `font` | [font](#values) | `"monospace 9"` | `"Ubuntu Mono 10"` | Font of the label |
-| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Of the label |
+| `color` | [colour](#values) | `"text"` | `"#ffffff"` | Of the label |
 | `tooltip` | boolean | `true` | `false` | The workspace's name, or "Workspace N" without one |
 | `mark_occupied` | boolean | `false` | `true` | A small mark on workspaces that have windows. **Needs the [labwc fork](../README.md#requirements)**; without its IPC there is no mark. Windows shown on all workspaces do not count |
-| `mark_color` | [colour](#values) | `"#e7e7e7 80"` | `"#008000"` | Of the mark |
+| `mark_color` | [colour](#values) | `"text"` | `"#008000"` | Of the mark |
 
 ## `[tooltip]`
 
@@ -453,7 +535,7 @@ your buttons (their `tooltip`), workspace cells (the name), tray icons (the titl
 | `background` | background name | `"tooltip"` | `"box"` | Behind the text |
 | `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the border |
 | `font` | font | `"sans-serif 10"` | `"Noto Sans 11"` | Font of the text |
-| `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Colour of the text |
+| `color` | colour | `"text"` | `"#ffffff"` | Colour of the text |
 | `show_delay` | milliseconds, 0 to 60000 | `0` | `400` | Before the first tooltip appears |
 | `hide_delay` | milliseconds, 0 to 60000 | `0` | `200` | Before it goes once the pointer has left |
 
@@ -464,7 +546,7 @@ your buttons (their `tooltip`), workspace cells (the name), tray icons (the titl
 | `background` | background name | `"box"` | `"none"` | Behind the clock |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `spacing` | integer, 0 to 1000 | `0` | `2` | Space between lines |
-| `color` | colour | `"#e7e7e7 80"` | `"#ffcc00"` | Colour of the text, and of `+N` |
+| `color` | colour | `"text"` | `"#ffcc00"` | Colour of the text, and of `+N` |
 | `command` | string | `"calendar"` | `"gsimplecal"` | What a left click does: `"calendar"` opens the built-in [calendar](#calendar), `""` does nothing, anything else is run by `sh -c` |
 | `timezone` | time zone | `""` | `"America/New_York"` | Of the clock, its tooltip and the calendar. See [time zones](#time-zones) |
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
@@ -518,17 +600,17 @@ numbers. It closes on Escape, on a click elsewhere or on the clock again.
 | `font` | font | `"monospace 10"` | `"Ubuntu Mono 11"` | Days, week numbers and further clocks |
 | `header_font` | font | `"monospace 10"` | `"Ubuntu Mono 11"` | Month and year |
 | `weekday_font` | font | `"monospace 10"` | `"Ubuntu Mono 9"` | The row of weekday names |
-| `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Text |
-| `dimmed_color` | colour | `"#e7e7e7 35"` | `"#808080"` | Days of the neighbouring months |
+| `color` | colour | `"text"` | `"#ffffff"` | Text |
+| `dimmed_color` | colour | `"dimmed"` | `"#808080"` | Days of the neighbouring months |
 | `weekend` | list of days | `["saturday", "sunday"]` | `["friday", "saturday"]` | Which days are the weekend; English names in lower case |
-| `weekend_color` | colour | `"#e78284"` | `"#ff0000"` | Weekend days and their names |
-| `week_color` | colour | `"#e7e7e7 55"` | `"#808080"` | Week numbers, and the labels of further clocks |
+| `weekend_color` | colour | `"weekend"` | `"#ff0000"` | Weekend days and their names |
+| `week_color` | colour | `"subtext"` | `"#808080"` | Week numbers, and the labels of further clocks |
 | `header_background` | background name | `"active"` | `"none"` | Behind the title and arrows |
 | `label_background` | background name | `"active"` | `"none"` | Behind weekday names and week numbers |
 | `today_background` | background name | `"task-active"` | `"box"` | The mark of today |
 | `hover_background` | background name | `"item"` | `"none"` | Behind what the pointer is on, and of the day just copied |
 | `grid` | boolean | `true` | `false` | Lines between the cells |
-| `grid_color` | colour | `"#808080 35"` | `"#404040"` | Of the lines |
+| `grid_color` | colour | `"grid"` | `"#404040"` | Of the lines |
 | `week_numbers` | string | `"iso"` | `"off"` | `"iso"`, `"us"`, `"first-full-week"` or `"off"`, see [week numbers](#week-numbers) |
 | `first_weekday` | string | `"auto"` | `"sunday"` | First column: `"auto"` for the locale's, or an English day name in lower case |
 | `weekdays` | string | `"short"` | `"single"` | Weekday names: `"short"` (Mo), `"single"` (M), `"long"` (Montag) or `"none"` |
@@ -606,38 +688,38 @@ launcher icons, tasks, `+N`, workspace boxes and cells, and the clock.
 
 You can name backgrounds of your own and use the names in the keys above. A table with the name
 of a built-in background **replaces it entirely**: keys you leave out are transparent, not the
-built-in colours. These are the built-in ones:
+built-in colours. These are the built-in ones, in the [roles](#palette) of the theme:
 
 <!-- defaults -->
 ```toml
 [background.box] # launcher, clock, task list, boxes of other workspaces
-fill = "#181818 85"
-border = "#303030 85"
-pressed = { fill = "#303030 85", border = "#606060 85" }
+fill = "surface"
+border = "border"
+pressed = { fill = "pressed", border = "pressed-border" }
 
 [background.active] # the box of the current workspace
-fill = "#404040 85"
-border = "#808080 85"
+fill = "selected"
+border = "selected-border"
 
 [background.task-active] # the focused window
-fill = "#cfcfcf 50"
-border = "#e7e7e7 50"
+fill = "active"
+border = "active-border"
 
 [background.item] # launcher icons and other tasks: visible only under the pointer
-fill = "#cfcfcf 0"
-border = "#e7e7e7 0"
-hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
-pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+fill = "highlight 0"
+border = "highlight-border 0"
+hover = { fill = "highlight 30", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
 
 [background.cell] # the other cells of the workspace indicator
-fill = "#cfcfcf 0"
-border = "#e7e7e7 15"
-hover = { fill = "#cfcfcf 15", border = "#e7e7e7 30" }
-pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+fill = "highlight 0"
+border = "highlight-border 15"
+hover = { fill = "highlight 15", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
 
 [background.tooltip]
-fill = "#181818 85"
-border = "#303030 85"
+fill = "surface"
+border = "border"
 ```
 
 ## Icons

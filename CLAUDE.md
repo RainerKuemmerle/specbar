@@ -136,6 +136,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
   format in `docs/configuration.md`
 - `src/style.rs`: colours, backgrounds, pointer states
+- `src/theme.rs`: the palette, the built-in themes and theme files; nothing after `config.rs`
+  knows of them. A new default colour is a role there, never a literal in `config.rs`
 - `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;
   `Axis::turn` makes screen rectangles of them
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it

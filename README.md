@@ -24,6 +24,17 @@ pictures come from a headless compositor, with test windows, tray items, a made-
 sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
 the fonts of the tint2 look; the defaults use your generic fonts.
 
+## Themes
+
+`theme = "NAME"` gives the bar, tooltips, menus and calendar one look: the default (tint2's), or
+[Catppuccin](https://github.com/catppuccin/palette) Latte, Frappé, Macchiato or Mocha with a
+choice of accent, or a [theme file](docs/configuration.md#theme-files) of your own. Colours can
+also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
+
+| default | Latte | Frappé | Macchiato | Mocha |
+|---|---|---|---|---|
+| <img src="docs/images/theme-default.png" width="170" alt="bar and calendar in the default theme"> | <img src="docs/images/theme-latte.png" width="170" alt="bar and calendar in Catppuccin Latte, light"> | <img src="docs/images/theme-frappe.png" width="170" alt="bar and calendar in Catppuccin Frappé"> | <img src="docs/images/theme-macchiato.png" width="170" alt="bar and calendar in Catppuccin Macchiato"> | <img src="docs/images/theme-mocha.png" width="170" alt="bar and calendar in Catppuccin Mocha"> |
+
 ## What it does
 
 - One bar on every monitor, on the left, right, top or bottom edge, 42 px thick unless set
@@ -51,6 +62,7 @@ the fonts of the tint2 look; the defaults use your generic fonts.
   command of your choice instead.
 - **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume and the
   clock.
+- **Themes** and a palette of named colours, see above.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
   the bar follows; no restart.
 - **Per monitor:** another edge, size or set of modules, or no bar
@@ -63,9 +75,10 @@ the fonts of the tint2 look; the defaults use your generic fonts.
 Young. **It has not been used as a daily bar**:
 try it beside your bar first ([switching](docs/switching.md)).
 
-- **Missing:** themes, and a sign on the bar itself that the saved configuration has a mistake
+- **Missing:** a sign on the bar itself that the saved configuration has a mistake
   (it is only named on standard error). Icon and font sizes do not follow the bar's thickness:
   they have keys of their own.
+  The themes were checked by screenshots and by calculating contrast, not on a real screen.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
@@ -209,4 +222,5 @@ concerns the fork, should be submitted there.
 
 ## Licence
 
-[MIT](LICENSE).
+[MIT](LICENSE). The colours of the Catppuccin themes are Catppuccin's, also
+[MIT](LICENSE.catppuccin).

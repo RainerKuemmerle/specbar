@@ -9,6 +9,15 @@ Files: *
 Copyright: 2026 Rainer Kuemmerle
 License: Expat
 
+Files: src/theme.rs
+Copyright: 2026 Rainer Kuemmerle
+  2021 Catppuccin
+License: Expat
+Comment:
+ The colour values of the Catppuccin themes are those of
+ https://github.com/catppuccin/palette, also in the file LICENSE.catppuccin,
+ which is installed as /usr/share/doc/specbar/LICENSE.catppuccin.
+
 License: Expat
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

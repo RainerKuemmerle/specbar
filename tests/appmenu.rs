@@ -70,6 +70,7 @@ struct Menu {
 struct Popup {
     id: u32,
     surface: u32,
+    height: u32,
 }
 
 /// `wl_keyboard.keymap`, whose file goes beside the bytes.
@@ -155,7 +156,11 @@ impl Menu {
                 let (xdg, id) = (request.0, request.2[0]);
                 event(&mut session.peer, id, 0, &[42, 0, size[0], size[1]]);
                 event(&mut session.peer, xdg, 0, &[7]);
-                return Popup { id, surface };
+                return Popup {
+                    id,
+                    surface,
+                    height: size[1],
+                };
             }
         }
     }
@@ -318,5 +323,24 @@ fn a_reload_closes_the_menu_and_the_next_click_opens_it() {
     menu.session.save(&format!("{config}width = 300\n"));
     menu.session.until(popup.id, 0);
     menu.open();
+    menu.session.end();
+}
+
+#[test]
+fn a_long_category_stays_on_the_output_and_scrolls() {
+    let mut menu = Menu::start("");
+    for n in 0..100 {
+        let id = format!("u{n:03}");
+        stub(&menu.apps, &id, &id, "Utility;", &menu.started);
+    }
+    menu.open();
+    // Accessories, the first category.
+    menu.press(&[DOWN, RIGHT_ARROW]);
+    let submenu = menu.popup();
+    // The output is as high as the bar.
+    assert!(submenu.height <= common::session::HEIGHT);
+    // The last of them, far below what was shown.
+    menu.press(&[END, ENTER]);
+    assert_eq!(menu.started(1), ["u099"]);
     menu.session.end();
 }

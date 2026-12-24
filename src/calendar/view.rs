@@ -167,7 +167,9 @@ pub fn geometry(
         Weekdays::None => 0,
         _ => up(weekday_font.height + CELL_PADDING.1 + line, step),
     };
-    let header = header_font.height + 2 * CELL_PADDING.1;
+    // The table starts a multiple of the step below the edge, as its columns do beside it, so
+    // that horizontal and vertical lines round alike.
+    let header = up(header_font.height + 2 * CELL_PADDING.1 + GAP, step) - GAP;
     let edge = (border + x, border + y);
     let top = edge.1 + header + GAP;
     let clock_row = font.height + 2;
@@ -536,7 +538,18 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            assert!(!lines.is_empty());
+            let flat = first.scene.iter().filter_map(|op| match op {
+                Op::Box {
+                    rect,
+                    border_width: 0,
+                    ..
+                } if rect.height == 1 => {
+                    Some(physical(rect.y + 1, scale) - physical(rect.y, scale))
+                }
+                _ => None,
+            });
+            let lines: Vec<i32> = lines.into_iter().chain(flat).collect();
+            assert!(lines.len() > 8);
             assert!(lines.windows(2).all(|w| w[0] == w[1]), "{scale}: {lines:?}");
         }
     }

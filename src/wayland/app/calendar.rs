@@ -193,11 +193,11 @@ impl App {
         let Some(id) = self.pointer_bar else {
             return;
         };
-        let Some((scale, anchor)) = self.outputs.iter().find_map(|o| {
+        let Some((scale, edge, anchor)) = self.outputs.iter().find_map(|o| {
             let bar = o.bar.as_ref().filter(|b| b.id == id)?;
             let target = bar.targets.iter().find(|t| t.id == item)?;
-            let anchor = popup::beside(bar.size?, target.rect)?;
-            Some((bar.scale(o.scale), anchor))
+            let anchor = popup::beside(bar.edge, bar.size?, target.rect)?;
+            Some((bar.scale(o.scale), bar.edge, anchor))
         }) else {
             return;
         };
@@ -241,6 +241,7 @@ impl App {
             anchor,
             size: geometry.size,
             kind: Kind::Menu,
+            edge,
         };
         let grab = self
             .seats

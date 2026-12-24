@@ -199,7 +199,8 @@ impl App {
             .find(|b| b.id == id)?;
         let target = bar.targets.iter().find(|t| t.id == item)?;
         let place = Place {
-            anchor: popup::beside(size, target.rect)?,
+            anchor: popup::beside(bar.edge, size, target.rect)?,
+            edge: bar.edge,
             size: tip.size,
             kind: popup::Kind::Tooltip,
         };

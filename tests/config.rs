@@ -72,7 +72,7 @@ fn the_tint2_example_loads_and_is_what_it_says() {
     assert_eq!(config.calendar.date_format, "%d.%m.%Y");
     // Colours, backgrounds and sizes are tint2's, which the defaults have.
     let defaults = Config::default();
-    assert_eq!(config.panel.width, defaults.panel.width);
+    assert_eq!(config.panel.size, defaults.panel.size);
     assert_eq!(config.taskbar, defaults.taskbar);
     assert_eq!(config.tray, defaults.tray);
 }

@@ -1,10 +1,14 @@
-//! Places the panel items along the bar, from top to bottom, and asks each to draw itself.
+//! Places the panel items along the bar, from its top or left end, and asks each to draw itself.
 //! Every item registers what can be clicked, so that modules share hover and click handling.
+//!
+//! The geometry is that of a vertical bar: `y` runs along the bar and `x` across it. [`Axis`]
+//! turns each rectangle into the bar's own coordinates as it is handed out, which changes nothing
+//! for a vertical bar. Only text has a direction of its own.
 
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{Config, Font, Item};
+use crate::config::{Config, Edge, Font, Item};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, Color, State};
@@ -85,8 +89,56 @@ pub struct VolumeFace {
     pub percentage: Option<String>,
 }
 
+/// How wide the texts of a horizontal bar are, in logical pixels. A vertical bar gives every
+/// item its whole width and needs none of it.
+#[derive(Clone, Debug, Default)]
+pub struct Advances {
+    /// The widest of the clock's lines.
+    pub clock: i32,
+    /// The battery's glyph.
+    pub battery: i32,
+    /// The volume's glyph, and the widest that its number gets.
+    pub volume: [i32; 2],
+    /// One digit in the font of the count of tasks not shown.
+    pub digit: i32,
+}
+
+/// Room at the ends of a text item in a horizontal bar, besides its padding, which alone is too
+/// little beside text that does not have the whole width of a bar.
+const TEXT_MARGIN: i32 = 4;
+
+/// Which way a bar runs.
+#[derive(Clone, Copy)]
+struct Axis {
+    horizontal: bool,
+}
+
+impl Axis {
+    /// From the bar's coordinates to those along and across it, and back.
+    fn turn(self, r: Rect) -> Rect {
+        if self.horizontal {
+            Rect {
+                x: r.y,
+                y: r.x,
+                width: r.height,
+                height: r.width,
+            }
+        } else {
+            r
+        }
+    }
+
+    /// `[x, y]` as across and along the bar.
+    fn across_along(self, [x, y]: [u32; 2]) -> [u32; 2] {
+        if self.horizontal { [y, x] } else { [x, y] }
+    }
+}
+
 /// What the modules show and how their text measures.
 pub struct Content<'a> {
+    /// Of the bar that is laid out.
+    pub edge: Edge,
+    pub advances: Advances,
     /// The launcher's cells, in order.
     pub launcher: &'a [Face],
     /// The cells of each box of buttons.
@@ -130,26 +182,31 @@ pub fn layout(
         height,
     };
     let panel = &config.panel;
+    let axis = Axis {
+        horizontal: content.edge.horizontal(),
+    };
     push_box(&mut scene, panel.background, bounds, State::Normal);
     let border = border_of(panel.background);
     let [x, y] = panel.padding.map(|p| p as i32);
-    let area = bounds.inset(border + x, border + y);
+    // From here on along and across the bar.
+    let area = axis.turn(bounds.inset(border + x, border + y));
+    let bounds = axis.turn(bounds);
 
-    let launcher = Grid::launcher(config, content.launcher.len(), area.width);
-    let tray = Grid::tray(config, content.tray.map(<[_]>::len), area.width);
+    let launcher = Grid::launcher(config, axis, content.launcher.len(), area.width);
+    let tray = Grid::tray(config, axis, content.tray.map(<[_]>::len), area.width);
     // `None` fills what the others leave.
     let lengths: Vec<Option<i32>> = panel
         .items
         .iter()
         .map(|item| match item {
             Item::Taskbar => None,
-            Item::Clock => Some(clock_length(config, content)),
+            Item::Clock => Some(clock_length(config, axis, content)),
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
-            Item::Battery => Some(battery_length(config, content)),
-            Item::Volume => Some(volume_length(config, content)),
+            Item::Battery => Some(battery_length(config, axis, content)),
+            Item::Volume => Some(volume_length(config, axis, content)),
             Item::Buttons(n) => {
-                Some(Grid::launcher(config, faces(content, *n).len(), area.width).length)
+                Some(Grid::launcher(config, axis, faces(content, *n).len(), area.width).length)
             }
         })
         .collect();
@@ -188,18 +245,19 @@ pub fn layout(
                     ..hit
                 };
                 let Some(boxes) = content.boxes else {
-                    push_box(&mut scene, config.taskbar.background, rect, State::Normal);
+                    let background = config.taskbar.background;
+                    push_box(&mut scene, background, axis.turn(rect), State::Normal);
                     let hits = draw_tasks(
                         &mut scene,
                         config,
+                        content,
                         (content.tasks, content.anchor),
-                        content.more_metrics,
                         rect,
                         |part| state(id(part)),
                     );
                     targets.extend(hits.into_iter().map(|(part, hit)| Target {
                         id: id(part),
-                        rect: wide(hit),
+                        rect: axis.turn(wide(hit)),
                     }));
                     continue_below(&mut top, length, panel.spacing);
                     continue;
@@ -215,12 +273,17 @@ pub fn layout(
                     } else {
                         config.taskbar.background
                     };
-                    push_box(&mut scene, background, rect, state(id(Part::Box)));
+                    push_box(
+                        &mut scene,
+                        background,
+                        axis.turn(rect),
+                        state(id(Part::Box)),
+                    );
                     let hits = draw_tasks(
                         &mut scene,
                         config,
+                        content,
                         (&task_box.tasks, task_box.anchor),
-                        content.more_metrics,
                         rect,
                         |part| state(id(part)),
                     );
@@ -228,7 +291,7 @@ pub fn layout(
                     targets.extend(hits.into_iter().chain([(Part::Box, rect)]).map(
                         |(part, hit)| Target {
                             id: id(part),
-                            rect: wide(hit),
+                            rect: axis.turn(wide(hit)),
                         },
                     ));
                 }
@@ -237,14 +300,16 @@ pub fn layout(
                 let (cells, grid) = match item {
                     Item::Buttons(n) => {
                         let cells = faces(content, *n);
-                        (cells, Grid::launcher(config, cells.len(), area.width))
+                        let grid = Grid::launcher(config, axis, cells.len(), area.width);
+                        (cells, grid)
                     }
                     _ => {
                         let cells = content.launcher;
-                        (cells, Grid::launcher(config, cells.len(), area.width))
+                        let grid = Grid::launcher(config, axis, cells.len(), area.width);
+                        (cells, grid)
                     }
                 };
-                draw_cells(&mut scene, config, cells, &grid, rect, |index| {
+                draw_cells(&mut scene, config, axis, cells, &grid, rect, |index| {
                     state(id(Part::Entry(index)))
                 });
                 targets.extend((0..cells.len()).map(|index| {
@@ -255,7 +320,7 @@ pub fn layout(
                     }
                     Target {
                         id: id(Part::Entry(index)),
-                        rect: hit,
+                        rect: axis.turn(hit),
                     }
                 }));
             }
@@ -263,35 +328,40 @@ pub fn layout(
                 let Some(icons) = content.tray else {
                     continue;
                 };
-                push_box(&mut scene, config.tray.background, rect, State::Normal);
+                let background = config.tray.background;
+                push_box(&mut scene, background, axis.turn(rect), State::Normal);
                 for (index, icon) in icons.iter().enumerate() {
                     let cell = tray.cell(index, rect);
                     let id = id(Part::Tray(icon.key));
-                    draw_tray_icon(&mut scene, config, icon, cell, state(id));
+                    draw_tray_icon(&mut scene, config, icon, axis.turn(cell), state(id));
                     let mut hit = cell;
                     if tray.columns == 1 {
                         (hit.x, hit.width) = (bounds.x, bounds.width);
                     }
-                    targets.push(Target { id, rect: hit });
+                    let rect = axis.turn(hit);
+                    targets.push(Target { id, rect });
                 }
             }
             Item::Battery => {
                 if length > 0 {
                     let id = id(Part::Entry(0));
-                    draw_battery(&mut scene, config, content, rect, state(id));
+                    let rect = axis.turn(rect);
+                    draw_battery(&mut scene, config, axis, content, rect, state(id));
                     targets.push(Target { id, rect });
                 }
             }
             Item::Volume => {
                 if length > 0 {
                     let id = id(Part::Entry(0));
-                    draw_volume(&mut scene, config, content, rect, state(id));
+                    let rect = axis.turn(rect);
+                    draw_volume(&mut scene, config, axis, content, rect, state(id));
                     targets.push(Target { id, rect });
                 }
             }
             Item::Clock => {
                 let id = id(Part::Entry(0));
-                draw_clock(&mut scene, config, content, rect, state(id));
+                let rect = axis.turn(rect);
+                draw_clock(&mut scene, config, axis, content, rect, state(id));
                 targets.push(Target { id, rect });
             }
         }
@@ -338,7 +408,7 @@ fn push_box(scene: &mut Scene, background: Option<Background>, rect: Rect, state
     }
 }
 
-/// Icons in rows, as tint2 arranges them on a vertical panel.
+/// Icons in rows across the bar, as tint2 arranges them on a panel. In the bar's frame.
 struct Grid {
     size: i32,
     columns: i32,
@@ -351,14 +421,14 @@ struct Grid {
 
 impl Grid {
     /// Nothing at all without icons.
-    fn launcher(config: &Config, count: usize, width: i32) -> Self {
+    fn launcher(config: &Config, axis: Axis, count: usize, width: i32) -> Self {
         let launcher = &config.launcher;
         let grid = Self::new(
             count,
             width,
             launcher.icon_size,
             border_of(launcher.background),
-            launcher.padding,
+            axis.across_along(launcher.padding),
             launcher.spacing,
         );
         if count == 0 || grid.size == 0 {
@@ -368,14 +438,14 @@ impl Grid {
     }
 
     /// An empty tray keeps its box, as tint2's does; without a bus there is none.
-    fn tray(config: &Config, count: Option<usize>, width: i32) -> Self {
+    fn tray(config: &Config, axis: Axis, count: Option<usize>, width: i32) -> Self {
         let tray = &config.tray;
         let grid = Self::new(
             count.unwrap_or(0),
             width,
             tray.icon_size,
             border_of(tray.background),
-            tray.padding,
+            axis.across_along(tray.padding),
             tray.spacing,
         );
         if count.is_none() {
@@ -437,6 +507,7 @@ fn faces<'a>(content: &Content<'a>, n: usize) -> &'a [Face] {
 fn draw_cells(
     scene: &mut Scene,
     config: &Config,
+    axis: Axis,
     faces: &[Face],
     grid: &Grid,
     rect: Rect,
@@ -445,9 +516,14 @@ fn draw_cells(
     if grid.length == 0 {
         return;
     }
-    push_box(scene, config.launcher.background, rect, State::Normal);
+    push_box(
+        scene,
+        config.launcher.background,
+        axis.turn(rect),
+        State::Normal,
+    );
     for (index, face) in faces.iter().enumerate() {
-        let cell = grid.cell(index, rect);
+        let cell = axis.turn(grid.cell(index, rect));
         let state = state(index);
         push_box(scene, config.launcher.icon_background, cell, state);
         match face {
@@ -514,7 +590,7 @@ struct Cells {
     /// The tasks shown.
     first: usize,
     count: usize,
-    /// Top and height of each, then of the cell for the rest.
+    /// Start and length of each, then of the cell for the rest.
     tasks: Vec<(i32, i32)>,
     more: Option<(i32, i32)>,
 }
@@ -522,14 +598,27 @@ struct Cells {
 impl Cells {
     /// tint2's arrangement while the cells are at least `min` high: all of `max`, or else the
     /// space shared evenly, the first cells taking what is left over. Then pages of `min`, the
-    /// one with the task at `anchor`, and a last cell for the rest.
-    fn new(count: usize, anchor: usize, free: i32, spacing: i32, min: i32, max: i32) -> Self {
+    /// one with the task at `anchor`, and a last cell for the rest, at least `rest_min` long.
+    fn new(
+        count: usize,
+        anchor: usize,
+        free: i32,
+        spacing: i32,
+        (min, max): (i32, i32),
+        rest_min: i32,
+    ) -> Self {
         let n = i32::try_from(count).unwrap_or(i32::MAX);
         let max = max.max(1);
         let min = min.clamp(1, max);
         let fits = (free.max(0).saturating_add(spacing)) / (min + spacing);
+        // A cell for the rest that needs more than the smallest one is set aside first.
+        let aside = free.saturating_sub(rest_min.saturating_add(spacing));
+        let beside = aside.saturating_add(spacing) / (min + spacing);
+        let wide = n > fits && rest_min > min && beside > 0;
         // Cells that share the space, and how many of them hold tasks.
-        let (cells, page) = if n <= fits {
+        let (cells, page) = if wide {
+            (beside, beside)
+        } else if n <= fits {
             (n, n)
         } else {
             (fits, if fits > 1 { fits - 1 } else { fits })
@@ -542,7 +631,8 @@ impl Cells {
                 more: None,
             };
         }
-        let room = free - (cells - 1) * spacing;
+        let shared = if wide { aside } else { free };
+        let room = shared - (cells - 1) * spacing;
         let (mut height, mut rest) = (room / cells, room % cells);
         if height >= max {
             (height, rest) = (max, 0);
@@ -558,7 +648,11 @@ impl Cells {
         let page = page as usize;
         let first = anchor.min(count.saturating_sub(1)) / page * page;
         let shown = page.min(count - first);
-        let more = (count > shown && places.len() > page).then(|| places[page]);
+        let more = if wide {
+            (count > shown).then_some((top, rest_min))
+        } else {
+            (count > shown && places.len() > page).then(|| places[page])
+        };
         places.truncate(shown);
         Self {
             first,
@@ -573,26 +667,37 @@ impl Cells {
 fn draw_tasks(
     scene: &mut Scene,
     config: &Config,
+    content: &Content<'_>,
     (tasks, anchor): (&[Task], Option<u64>),
-    more_metrics: LineMetrics,
     rect: Rect,
     state: impl Fn(Part) -> State,
 ) -> Vec<(Part, Rect)> {
     let taskbar = &config.taskbar;
     let border = border_of(taskbar.background);
-    let [x, y] = taskbar.padding.map(|p| p as i32);
+    let axis = Axis {
+        horizontal: content.edge.horizontal(),
+    };
+    let [x, y] = axis.across_along(taskbar.padding).map(|p| p as i32);
     let inner = rect.inset(border + x, border + y);
     let anchor = tasks
         .iter()
         .position(|t| Some(t.window) == anchor)
         .unwrap_or(0);
+    // Along a vertical bar, a count of hidden tasks fits whatever the cell is.
+    let digits = tasks.len().checked_ilog10().map_or(1, |d| d + 1) as i32;
+    let rest_min = if axis.horizontal {
+        // The sign, the digits and a pixel at each side.
+        content.advances.digit.saturating_mul(digits + 1) + 2
+    } else {
+        0
+    };
     let cells = Cells::new(
         tasks.len(),
         anchor,
         inner.height,
         taskbar.spacing as i32,
-        taskbar.task_min_size as i32,
-        taskbar.task_size as i32,
+        (taskbar.task_min_size as i32, taskbar.task_size as i32),
+        rest_min,
     );
     if inner.width == 0 {
         return Vec::new();
@@ -615,19 +720,19 @@ fn draw_tasks(
             TaskState::Active => (taskbar.active_background, taskbar.active_icon_asb),
             TaskState::Minimized => (taskbar.minimized_background, taskbar.minimized_icon_asb),
         };
-        push_box(scene, background, cell, state);
+        push_box(scene, background, axis.turn(cell), state);
         let size = (full.min(cell.height - 2 * edge)).max(0);
         if size > 0 {
             // At tint2's place when full size; a smaller one keeps the same centre.
             let left = edge + taskbar.task_padding as i32 + (full - size) / 2;
             let left = left.min(cell.width - edge - size).max(0);
             scene.push(Op::Icon {
-                rect: Rect {
+                rect: axis.turn(Rect {
                     x: cell.x + left,
                     y: cell.y + (cell.height - size) / 2,
                     width: size,
                     height: size,
-                },
+                }),
                 name: Rc::clone(&task.icon),
                 adjust: [asb, effect(config, state)],
                 color: config.panel.symbolic_icon_color,
@@ -643,16 +748,17 @@ fn draw_tasks(
     if let (Some(at), Some(task)) = (cells.more, tasks.get(next)) {
         let cell = place(at);
         let part = Part::More(task.window);
-        push_box(scene, taskbar.task_background, cell, state(part));
+        let drawn = axis.turn(cell);
+        push_box(scene, taskbar.task_background, drawn, state(part));
         if let Some(line) = config.clock.lines.first() {
-            let metrics = more_metrics;
+            let metrics = content.more_metrics;
             scene.push(Op::Text {
-                rect: cell,
+                rect: drawn,
                 text: format!("+{}", tasks.len() - cells.count),
                 font: line.font.clone(),
                 color: config.clock.color,
                 align: Align::Center,
-                baseline: (cell.height - metrics.height) / 2 + metrics.ascent,
+                baseline: (drawn.height - metrics.height) / 2 + metrics.ascent,
             });
         }
         hits.push((part, cell));
@@ -669,10 +775,41 @@ fn effect(config: &Config, state: State) -> Asb {
     }
 }
 
-fn battery_length(config: &Config, content: &Content<'_>) -> i32 {
+/// The length of an item with `content` along a horizontal bar.
+fn across_text(content: i32, padding: [u32; 2], background: Option<Background>) -> i32 {
+    content + 2 * (padding[0] as i32 + border_of(background) + TEXT_MARGIN)
+}
+
+/// The inside of a text item of a horizontal bar.
+fn text_inner(rect: Rect, padding: [u32; 2], background: Option<Background>) -> Rect {
+    let border = border_of(background);
+    let [x, y] = padding.map(|p| p as i32);
+    rect.inset(border + x + TEXT_MARGIN, border + y)
+}
+
+/// A line of `height` in the middle of the height of `rect`.
+fn middle(rect: Rect, height: i32) -> Rect {
+    Rect {
+        y: rect.y + (rect.height - height) / 2,
+        height,
+        ..rect
+    }
+}
+
+/// The room of a glyph in a horizontal bar: at least square, so that a symbol drawn in its place
+/// is no smaller, and another level moves nothing.
+fn slot(advance: i32, metrics: LineMetrics) -> i32 {
+    advance.max(metrics.height)
+}
+
+fn battery_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
     let battery = &config.battery;
     if content.battery.is_none() {
         return 0;
+    }
+    if axis.horizontal {
+        let glyph = slot(content.advances.battery, content.battery_metrics);
+        return across_text(glyph, battery.padding, battery.background);
     }
     content.battery_metrics.height + 2 * (battery.padding[1] as i32 + border_of(battery.background))
 }
@@ -680,6 +817,7 @@ fn battery_length(config: &Config, content: &Content<'_>) -> i32 {
 fn draw_battery(
     scene: &mut Scene,
     config: &Config,
+    axis: Axis,
     content: &Content<'_>,
     rect: Rect,
     state: State,
@@ -689,9 +827,14 @@ fn draw_battery(
         return;
     };
     push_box(scene, battery.background, rect, state);
-    let border = border_of(battery.background);
-    let [x, y] = battery.padding.map(|p| p as i32);
-    let inner = rect.inset(border + x, border + y);
+    let inner = if axis.horizontal {
+        let inner = text_inner(rect, battery.padding, battery.background);
+        middle(inner, content.battery_metrics.height)
+    } else {
+        let border = border_of(battery.background);
+        let [x, y] = battery.padding.map(|p| p as i32);
+        rect.inset(border + x, border + y)
+    };
     scene.push(mark_op(
         mark,
         inner,
@@ -701,12 +844,21 @@ fn draw_battery(
     ));
 }
 
-fn volume_length(config: &Config, content: &Content<'_>) -> i32 {
+/// The number stands under the glyph in a vertical bar, and beside it in a horizontal one.
+fn volume_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
     let volume = &config.volume;
     let Some(face) = content.volume else {
         return 0;
     };
     let [glyph, percentage] = content.volume_metrics;
+    if axis.horizontal {
+        let text = face
+            .percentage
+            .as_ref()
+            .map_or(0, |_| content.advances.volume[1]);
+        let glyph = slot(content.advances.volume[0], glyph);
+        return across_text(glyph + text, volume.padding, volume.background);
+    }
     let text = face.percentage.as_ref().map_or(0, |_| percentage.height);
     glyph.height + text + 2 * (volume.padding[1] as i32 + border_of(volume.background))
 }
@@ -714,6 +866,7 @@ fn volume_length(config: &Config, content: &Content<'_>) -> i32 {
 fn draw_volume(
     scene: &mut Scene,
     config: &Config,
+    axis: Axis,
     content: &Content<'_>,
     rect: Rect,
     state: State,
@@ -723,22 +876,39 @@ fn draw_volume(
         return;
     };
     push_box(scene, volume.background, rect, state);
-    let border = border_of(volume.background);
-    let [x, y] = volume.padding.map(|p| p as i32);
-    let inner = rect.inset(border + x, border + y);
     let [glyph, percentage] = content.volume_metrics;
-    let top = Rect {
-        height: glyph.height,
-        ..inner
+    let (top, below) = if axis.horizontal {
+        let inner = text_inner(rect, volume.padding, volume.background);
+        let width = slot(content.advances.volume[0], glyph);
+        let top = Rect {
+            width,
+            ..middle(inner, glyph.height)
+        };
+        let beside = Rect {
+            x: inner.x + width,
+            width: (inner.width - width).max(0),
+            ..middle(inner, percentage.height)
+        };
+        (top, beside)
+    } else {
+        let border = border_of(volume.background);
+        let [x, y] = volume.padding.map(|p| p as i32);
+        let inner = rect.inset(border + x, border + y);
+        let top = Rect {
+            height: glyph.height,
+            ..inner
+        };
+        let below = Rect {
+            y: inner.y + glyph.height,
+            height: percentage.height,
+            ..inner
+        };
+        (top, below)
     };
     scene.push(mark_op(&face.mark, top, &volume.font, face.color, glyph));
     if let Some(text) = &face.percentage {
         scene.push(Op::Text {
-            rect: Rect {
-                y: inner.y + glyph.height,
-                height: percentage.height,
-                ..inner
-            },
+            rect: below,
             text: text.clone(),
             font: volume.percentage_font.clone(),
             color: face.color,
@@ -767,24 +937,43 @@ fn mark_op(mark: &Mark, rect: Rect, font: &Font, color: Color, metrics: LineMetr
     }
 }
 
-fn clock_length(config: &Config, content: &Content<'_>) -> i32 {
-    let clock = &config.clock;
+fn clock_height(config: &Config, content: &Content<'_>) -> i32 {
     let text: i32 = content.clock_metrics.iter().map(|m| m.height).sum();
-    let gaps = clock.spacing as i32 * (content.clock_metrics.len() as i32 - 1).max(0);
-    text + gaps + 2 * (clock.padding[1] as i32 + border_of(clock.background))
+    let gaps = config.clock.spacing as i32 * (content.clock_metrics.len() as i32 - 1).max(0);
+    text + gaps
 }
 
-fn draw_clock(scene: &mut Scene, config: &Config, content: &Content<'_>, rect: Rect, state: State) {
+fn clock_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
+    let clock = &config.clock;
+    if axis.horizontal {
+        return across_text(content.advances.clock, clock.padding, clock.background);
+    }
+    clock_height(config, content) + 2 * (clock.padding[1] as i32 + border_of(clock.background))
+}
+
+fn draw_clock(
+    scene: &mut Scene,
+    config: &Config,
+    axis: Axis,
+    content: &Content<'_>,
+    rect: Rect,
+    state: State,
+) {
     let clock = &config.clock;
     push_box(scene, clock.background, rect, state);
-    let border = border_of(clock.background);
-    let [x, y] = clock.padding.map(|p| p as i32);
-    let inner = rect.inset(border + x, border + y);
+    let inner = if axis.horizontal {
+        let inner = text_inner(rect, clock.padding, clock.background);
+        middle(inner, clock_height(config, content))
+    } else {
+        let border = border_of(clock.background);
+        let [x, y] = clock.padding.map(|p| p as i32);
+        rect.inset(border + x, border + y)
+    };
     let mut top = inner.y;
     for ((text, line), metrics) in content
         .clock
         .iter()
-        .zip(&clock.lines)
+        .zip(clock.lines_for(content.edge))
         .zip(content.clock_metrics)
     {
         scene.push(Op::Text {
@@ -820,6 +1009,8 @@ mod tests {
 
     fn empty() -> Content<'static> {
         Content {
+            edge: Edge::Left,
+            advances: Advances::default(),
             launcher: &[],
             buttons: &[],
             clock: &[],
@@ -955,7 +1146,7 @@ mod tests {
             buttons: &[],
             ..empty()
         };
-        layout(config, &content, (config.panel.width as i32, 800), |id| {
+        layout(config, &content, (config.panel.size as i32, 800), |id| {
             if id.part == Part::Entry(hovered) {
                 State::Pressed
             } else {
@@ -1003,7 +1194,7 @@ mod tests {
     fn a_wide_bar_takes_several_columns() {
         let mut config = Config::default();
         config.panel.items = vec![Item::Launcher];
-        config.panel.width = 64;
+        config.panel.size = 64;
         // 52 px inside: two columns of 24 and 3 px to share
         let (scene, targets) = build_launcher(&config, 3, 9);
         let places: Vec<_> = icons(&scene).iter().map(|d| (d.0.x, d.0.y)).collect();
@@ -1012,10 +1203,10 @@ mod tests {
         assert!(matches!(&scene[0], Op::Box { rect, .. } if rect.height == 61));
 
         // a narrow bar makes the icons smaller
-        config.panel.width = 30;
+        config.panel.size = 30;
         let (scene, _) = build_launcher(&config, 1, 9);
         assert_eq!(icons(&scene)[0].0.width, 18);
-        config.panel.width = 1;
+        config.panel.size = 1;
         assert!(build_launcher(&config, 3, 9).0.is_empty());
     }
 
@@ -1280,7 +1471,7 @@ mod tests {
     #[test]
     fn many_tasks_shrink_like_tint2_and_their_icons_with_them() {
         // 702 px for 29 tasks, as measured with tint2: 7 cells of 24 px, then 23 px
-        let cells = Cells::new(29, 0, 702, 1, 18, 34);
+        let cells = Cells::new(29, 0, 702, 1, (18, 34), 0);
         assert_eq!(cells.count, 29);
         assert_eq!(cells.more, None);
         assert_eq!(cells.tasks[..2], [(0, 24), (25, 24)]);
@@ -1347,5 +1538,205 @@ mod tests {
             Op::Text { text, color, rect, .. }
                 if text == "B" && color.g == 255 && (rect.y, rect.height) == (2, 15)
         )));
+    }
+
+    fn turned(r: Rect) -> Rect {
+        Axis { horizontal: true }.turn(r)
+    }
+
+    /// The rectangles of boxes, icons and images.
+    fn shapes(scene: &Scene) -> Vec<Rect> {
+        scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Box { rect, .. } | Op::Icon { rect, .. } | Op::Image { rect, .. } => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Launcher, workspace boxes and tray: all that has no text.
+    fn build_icons(edge: Edge, size: u32, along: i32) -> (Scene, Vec<Target>) {
+        let mut config = Config::default();
+        config.panel.size = size;
+        config.panel.items = vec![Item::Launcher, Item::Taskbar, Item::Tray];
+        let faces = vec![Face::Icon("a".into()), Face::Icon("b".into())];
+        let icons = [TrayIcon {
+            key: 1,
+            picture: Picture::Named {
+                name: "x".into(),
+                revision: 0,
+            },
+            overlay: None,
+        }];
+        let boxes = [task_box(1, true, 3), task_box(2, false, 0)];
+        let content = Content {
+            edge,
+            launcher: &faces,
+            boxes: Some(&boxes),
+            tray: Some(&icons),
+            ..empty()
+        };
+        let bounds = if edge.horizontal() {
+            (along, size as i32)
+        } else {
+            (size as i32, along)
+        };
+        layout(&config, &content, bounds, |_| State::Normal)
+    }
+
+    #[test]
+    fn every_edge_has_the_same_arrangement_along_and_across() {
+        for size in [30, 42, 64] {
+            let left = build_icons(Edge::Left, size, 800);
+            assert_eq!(left, build_icons(Edge::Right, size, 800));
+            let top = build_icons(Edge::Top, size, 800);
+            assert_eq!(top, build_icons(Edge::Bottom, size, 800));
+            let want: Vec<_> = shapes(&left.0).into_iter().map(turned).collect();
+            assert_eq!(shapes(&top.0), want, "{size}");
+            let want: Vec<_> = left.1.iter().map(|t| (t.id, turned(t.rect))).collect();
+            let got: Vec<_> = top.1.iter().map(|t| (t.id, t.rect)).collect();
+            assert_eq!(got, want, "{size}");
+        }
+    }
+
+    #[test]
+    fn a_horizontal_bar_is_hit_up_to_the_screen_edge() {
+        let (_, targets) = build_icons(Edge::Bottom, 42, 800);
+        let at = |x, y| target_at(&targets, x, y).map(|id| (id.module, id.part));
+        // The launcher's two icons side by side, over the whole thickness.
+        for y in [0.0, 41.9] {
+            assert_eq!(at(6.0, y), Some((0, Part::Entry(0))));
+            assert_eq!(at(31.0, y), Some((0, Part::Entry(1))));
+            assert_eq!(at(799.0 - 6.0, y), Some((2, Part::Tray(1))));
+        }
+        // The boxes of the workspaces follow each other from left to right.
+        let boxes: Vec<_> = targets
+            .iter()
+            .filter(|t| t.id.part == Part::Box)
+            .map(|t| (t.id.group, t.rect.y, t.rect.height, t.rect.x))
+            .collect();
+        assert_eq!(boxes.len(), 2);
+        assert_eq!((boxes[0].1, boxes[0].2), (0, 42));
+        assert!(boxes[1].3 > boxes[0].3);
+        assert_eq!(
+            at(f64::from(boxes[0].3) + 1.0, 0.0),
+            Some((1, Part::Window(1)))
+        );
+    }
+
+    #[test]
+    fn a_thick_horizontal_bar_takes_several_rows() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Launcher];
+        config.panel.size = 64;
+        let faces = vec![Face::Icon("a".into()); 3];
+        let content = Content {
+            edge: Edge::Top,
+            launcher: &faces,
+            ..empty()
+        };
+        let (scene, targets) = layout(&config, &content, (800, 64), |_| State::Normal);
+        let places: Vec<_> = icons(&scene).iter().map(|d| (d.0.x, d.0.y)).collect();
+        assert_eq!(places, [(6, 7), (6, 32), (31, 7)]);
+        assert_eq!(targets[1].rect.height, 24);
+    }
+
+    fn build_texts(edge: Edge, percentage: bool) -> (Scene, Vec<Target>) {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Battery, Item::Volume, Item::Clock];
+        let face = VolumeFace {
+            mark: Mark::Glyph("V".into()),
+            color: Color::rgb(0x00ff00, 100),
+            percentage: percentage.then(|| "45%".into()),
+        };
+        let lines = ["23 Dec 18:42".to_owned()];
+        let content = Content {
+            edge,
+            advances: Advances {
+                clock: 70,
+                battery: 9,
+                volume: [12, 28],
+                digit: 6,
+            },
+            clock: &lines,
+            clock_metrics: &METRICS[..1],
+            battery: Some((Mark::Glyph("B".into()), Color::rgb(0x00ff00, 100))),
+            battery_metrics: METRICS[1],
+            volume: Some(&face),
+            volume_metrics: [METRICS[1], METRICS[0]],
+            ..empty()
+        };
+        layout(&config, &content, (300, 42), |_| State::Normal)
+    }
+
+    #[test]
+    fn text_is_as_wide_as_it_is_in_a_horizontal_bar() {
+        let (scene, targets) = build_texts(Edge::Top, true);
+        let rects: Vec<_> = targets.iter().map(|t| t.rect).collect();
+        let item = |x, width| Rect {
+            x,
+            y: 0,
+            width,
+            height: 42,
+        };
+        // Border, padding and margin are 6 at each end. The battery's glyph has a square slot of
+        // its line's 15, as has the volume's, whose number stands beside it.
+        assert_eq!(rects, [item(0, 27), item(29, 55), item(86, 82)]);
+        let texts: Vec<_> = scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { text, rect, .. } => {
+                    Some((text.as_str(), rect.x, rect.y, rect.width, rect.height))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                ("B", 6, 13, 15, 15),
+                ("V", 35, 13, 15, 15),
+                ("45%", 50, 15, 28, 11),
+                ("23 Dec 18:42", 92, 15, 70, 11),
+            ]
+        );
+        assert_eq!(build_texts(Edge::Bottom, true), (scene, targets));
+        let (_, without) = build_texts(Edge::Top, false);
+        assert_eq!(without[1].rect.width, 27);
+    }
+
+    /// The count of hidden tasks is wider than the smallest cell of a task.
+    #[test]
+    fn the_count_of_hidden_tasks_has_room_in_a_horizontal_bar() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Taskbar];
+        let tasks = tasks(120);
+        let content = Content {
+            edge: Edge::Bottom,
+            advances: Advances {
+                digit: 7,
+                ..Advances::default()
+            },
+            tasks: &tasks,
+            anchor: Some(1),
+            ..empty()
+        };
+        let (scene, targets) = layout(&config, &content, (192, 42), |_| State::Normal);
+        let more = targets.last().unwrap();
+        assert!(matches!(more.id.part, Part::More(_)));
+        // three digits, the sign and a pixel at each side
+        assert_eq!((more.rect.width, more.rect.x + more.rect.width), (30, 191));
+        assert!(matches!(scene.last(), Some(Op::Text { rect, .. }) if rect.width == 30));
+        assert!(
+            targets[..targets.len() - 1]
+                .iter()
+                .all(|t| t.rect.width >= 18)
+        );
+        // Where not even a task fits beside it, only the active one is shown.
+        let (_, narrow) = layout(&config, &content, (40, 42), |_| State::Normal);
+        assert!(narrow.len() <= 2, "{narrow:?}");
     }
 }

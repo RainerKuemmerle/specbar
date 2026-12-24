@@ -13,7 +13,8 @@ use std::time::Duration;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::{wl_seat, wl_surface};
 
-use super::App;
+use super::{App, FALLBACK_HEIGHT, output_size};
+use crate::config::Edge;
 use crate::layout::Part;
 use crate::menu::{self, Hit, View};
 use crate::pointer::Scroll;
@@ -53,6 +54,8 @@ struct Open {
     levels: Vec<Level>,
     /// The item's place on the bar, which the first level hangs on.
     anchor: Rect,
+    /// Of the bar that the menu is on.
+    edge: Edge,
     /// The height a level may have, and the scale it is drawn at.
     height: i32,
     scale: u32,
@@ -276,17 +279,25 @@ impl App {
         if node.children.is_empty() {
             return;
         }
-        let Some((scale, size, target)) = self.outputs.iter().find_map(|o| {
+        let Some((scale, edge, size, room, target)) = self.outputs.iter().find_map(|o| {
             let bar = o.bar.as_ref().filter(|b| b.id == request.bar)?;
             let target = bar
                 .targets
                 .iter()
                 .find(|t| t.id.part == Part::Tray(request.key))?;
-            Some((bar.scale(o.scale), bar.size?, target.rect))
+            let size = bar.size?;
+            // Beside a horizontal bar, what it leaves of the output.
+            let room = if bar.edge.horizontal() {
+                let height = output_size(o).map_or(FALLBACK_HEIGHT, |(_, height)| height);
+                (height - size.1).max(1)
+            } else {
+                size.1
+            };
+            Some((bar.scale(o.scale), bar.edge, size, room, target.rect))
         }) else {
             return;
         };
-        let Some(anchor) = popup::beside(size, target) else {
+        let Some(anchor) = popup::beside(edge, size, target) else {
             return;
         };
         self.close_calendar();
@@ -299,7 +310,8 @@ impl App {
             request,
             levels: Vec::new(),
             anchor,
-            height: size.1,
+            edge,
+            height: room,
             scale,
             wanted_sub: None,
             reading: false,
@@ -348,7 +360,7 @@ impl App {
             None,
             &mut self.text,
         );
-        let Some(anchor) = anchor(config, open, open.levels.len(), node.id) else {
+        let Some(anchor) = anchor(config, open, open.levels.len(), node.id, view.size.1) else {
             return false;
         };
         let kind = if open.levels.is_empty() {
@@ -360,6 +372,7 @@ impl App {
             anchor,
             size: view.size,
             kind,
+            edge: open.edge,
         };
         let globals = &self.globals;
         let (Some(compositor), Some(wm_base)) = (&globals.compositor, &globals.wm_base) else {
@@ -427,7 +440,7 @@ impl App {
             (!level.stale_width).then_some(level.view.size.0),
             &mut self.text,
         );
-        let Some(anchor) = anchor(config, open, index, level.node.id) else {
+        let Some(anchor) = anchor(config, open, index, level.node.id, view.size.1) else {
             return self.close_levels(index);
         };
         let level = &mut open.levels[index];
@@ -689,8 +702,15 @@ fn event(key: u64, id: i32, event: MenuEvent) -> Command {
     }
 }
 
-/// Where the level `index`, showing the entry `id`, hangs: beside the bar, or beside its row.
-fn anchor(config: &crate::config::Menu, open: &Open, index: usize, id: i32) -> Option<Rect> {
+/// Where the level `index`, `height` high and showing the entry `id`, hangs: beside the bar, or
+/// beside its row.
+fn anchor(
+    config: &crate::config::Menu,
+    open: &Open,
+    index: usize,
+    id: i32,
+    height: i32,
+) -> Option<Rect> {
     let Some(parent) = index.checked_sub(1) else {
         return Some(open.anchor);
     };
@@ -703,10 +723,23 @@ fn anchor(config: &crate::config::Menu, open: &Open, index: usize, id: i32) -> O
         .find(|(_, hit)| *hit == Hit::Entry(row))?;
     // Raised so that the first rows of the two line up.
     let inset = config.background.map_or(0, |b| b.border_width as i32) + config.padding[1] as i32;
+    let top = (rect.y - inset).max(0);
+    let width = parent.view.size.0;
+    // Beside a bar at the bottom it grows upwards, from where its bottom belongs: as far down as
+    // with its top at the row, but not below its menu, which ends at the bar.
+    if open.edge == Edge::Bottom {
+        let bottom = top.saturating_add(height).min(parent.view.size.1);
+        return Some(Rect {
+            x: 0,
+            y: 0,
+            width,
+            height: bottom.max(1),
+        });
+    }
     Some(Rect {
         x: 0,
-        y: (rect.y - inset).max(0),
-        width: parent.view.size.0,
+        y: top,
+        width,
         height: rect.height,
     })
 }

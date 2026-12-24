@@ -325,6 +325,15 @@ impl Text {
         }
     }
 
+    /// The width of `text` at `scale`, in 120ths, in logical pixels and rounded up.
+    pub fn advance(&mut self, text: &str, font: &Font, scale: u32) -> i32 {
+        let size = pixels(font.size) * scale as f32 / crate::paint::UNSCALED as f32;
+        let physical = self.glyphs(text, font, size, |_| {});
+        let (physical, scale) = (i64::from(physical.max(0)), i64::from(scale.max(1)));
+        let logical = (physical * i64::from(crate::paint::UNSCALED) + scale - 1) / scale;
+        i32::try_from(logical).unwrap_or(i32::MAX)
+    }
+
     /// Shapes and rasterizes `text` at `size` physical pixels. Returns the advance width and
     /// calls `draw` for every glyph.
     pub fn glyphs(

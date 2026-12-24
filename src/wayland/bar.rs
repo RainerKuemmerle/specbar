@@ -15,6 +15,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 use super::App;
 use super::canvas::Canvas;
 use super::popup::{self, Place, Popup};
+use crate::config::Edge;
 use crate::icons::Icons;
 use crate::layout::Target;
 use crate::paint::UNSCALED;
@@ -27,6 +28,9 @@ pub const SCALES: std::ops::RangeInclusive<u32> = UNSCALED / 4..=UNSCALED * 8;
 pub struct Bar {
     /// Told apart from the bars before it, whose last events may still be queued.
     pub id: u32,
+    /// The edge it is on and its thickness: each bar's own.
+    pub edge: Edge,
+    pub thickness: u32,
     canvas: Canvas,
     layer: ZwlrLayerSurfaceV1,
     fractional: Option<WpFractionalScaleV1>,
@@ -44,7 +48,7 @@ impl Bar {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: u32,
-        width: u32,
+        (edge, thickness): (Edge, u32),
         output: &wl_output::WlOutput,
         compositor: &wl_compositor::WlCompositor,
         layer_shell: &ZwlrLayerShellV1,
@@ -61,9 +65,15 @@ impl Bar {
             queue,
             id,
         );
-        layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left);
-        layer.set_size(width, 0);
-        layer.set_exclusive_zone(width as i32);
+        layer.set_anchor(anchors(edge));
+        // Zero along the edge: as long as the output.
+        let (width, height) = if edge.horizontal() {
+            (0, thickness)
+        } else {
+            (thickness, 0)
+        };
+        layer.set_size(width, height);
+        layer.set_exclusive_zone(thickness as i32);
         let (fractional, viewport) = viewporter
             .zip(fractional)
             .map(|(viewporter, manager)| {
@@ -77,6 +87,8 @@ impl Bar {
         surface.commit();
         Self {
             id,
+            edge,
+            thickness,
             canvas: Canvas::new(surface, viewport),
             layer,
             fractional,
@@ -139,6 +151,16 @@ impl Bar {
 
     pub fn layer(&self) -> &ZwlrLayerSurfaceV1 {
         &self.layer
+    }
+}
+
+/// The edge itself, and the two that it runs between.
+fn anchors(edge: Edge) -> Anchor {
+    match edge {
+        Edge::Left => Anchor::Top | Anchor::Bottom | Anchor::Left,
+        Edge::Right => Anchor::Top | Anchor::Bottom | Anchor::Right,
+        Edge::Top => Anchor::Left | Anchor::Right | Anchor::Top,
+        Edge::Bottom => Anchor::Left | Anchor::Right | Anchor::Bottom,
     }
 }
 

@@ -7,7 +7,8 @@ use std::task::{Context, Poll};
 use wayland_client::QueueHandle;
 use zruntime::{Runtime, Shared};
 
-use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
+use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, output_size};
+use crate::config::Edge;
 use crate::config::{Config, Item};
 use crate::icons::Icons;
 use crate::layout::TrayIcon;
@@ -155,8 +156,7 @@ impl App {
         let Some(item) = self.tray.tray.item(key) else {
             return;
         };
-        // On the output, where the bar is at the left edge: nothing better is known.
-        let (x, y) = (self.pointer_at.0 as i32, self.pointer_at.1 as i32);
+        let (x, y) = self.pointer_on_output();
         let has_menu = !item.props.menu.is_empty();
         let item_is_menu = item.props.item_is_menu;
         self.menus.clicked(key, (serial, seat), self.pointer_bar);
@@ -192,6 +192,22 @@ impl App {
             surface,
         });
         self.activation.tray(action, click, queue);
+    }
+
+    /// Where the pointer is on the output, as nearly as is known: its place on the bar, and where
+    /// the bar's edge is.
+    fn pointer_on_output(&self) -> (i32, i32) {
+        let (mut x, mut y) = (self.pointer_at.0 as i32, self.pointer_at.1 as i32);
+        let under = self.outputs.iter().find_map(|o| {
+            let bar = o.bar.as_ref().filter(|b| Some(b.id) == self.pointer_bar)?;
+            Some((bar.edge, bar.size?, output_size(o)?))
+        });
+        match under {
+            Some((Edge::Right, size, output)) => x += (output.0 - size.0).max(0),
+            Some((Edge::Bottom, size, output)) => y += (output.1 - size.1).max(0),
+            _ => {}
+        }
+        (x, y)
     }
 
     /// One call for each notch, negative for up.

@@ -21,7 +21,8 @@ waybar: launcher entries, a start and a screenshot button, volume, a German cale
 
 ```toml
 [panel]
-width = 48
+position = "bottom"
+size = 48
 
 [launcher]
 apps = [
@@ -54,13 +55,17 @@ added: `[100, 0, 0]` changes nothing, `[50, -100, 0]` gives a half transparent g
 
 ## `[panel]`
 
-The bar: on the left edge of every monitor, over its full height, with its space reserved.
+The bar: on one edge of every monitor, over its full length, with its space reserved.
+`position` picks the edge. At the top or bottom the bar is **horizontal**: what is said here as
+top to bottom then reads left to right.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
-| `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
+| `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
+| `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
+| `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
+| `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
 | `icon_theme` | string | `"Adwaita"` | `"Papirus"` | Icon theme for the whole bar. Its parent themes and `hicolor` are searched too |
@@ -145,9 +150,9 @@ otherwise one list; see [the README](../README.md#requirements).
 | `current_background` | background name | `"active"` | `"box"` | The box of the current workspace |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[1, 1]` | Space inside a box's border |
 | `spacing` | integer, 0 to 1000 | `1` | `3` | Space between tasks |
-| `task_size` | integer, 1 to 256 | `34` | `40` | Height of a task, and the most its icon can take |
+| `task_size` | integer, 1 to 256 | `34` | `40` | Length of a task along the bar, and the most its icon can take |
 | `task_min_size` | integer, 1 to 256 | `18` | `24` | Tasks shrink down to this; what still does not fit is paged behind `+N` |
-| `task_padding` | integer, 0 to 1000 | `4` | `2` | From the left border of a task to its icon |
+| `task_padding` | integer, 0 to 1000 | `4` | `2` | From the left border of a task to its icon; in a horizontal bar from its top border, the icon being centred along the bar |
 | `task_background` | background name | `"item"` | `"none"` | A window that is neither active nor minimized, and the `+N` cell |
 | `active_background` | background name | `"task-active"` | `"active"` | The focused window |
 | `minimized_background` | background name | `"item"` | `"box"` | A minimized window |
@@ -319,7 +324,7 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
 | `max` | percent, 1 to 150 | `100` | `150` | Where scrolling up stops |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
-| `percentage` | boolean | `false` | `true` | Show the number under the icon |
+| `percentage` | boolean | `false` | `true` | Show the number: under the icon, or beside it in a horizontal bar |
 | `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
 | `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
 
@@ -352,7 +357,11 @@ your buttons (their `tooltip`), tray icons (the title and description the applic
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
 | `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
-| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
+| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock of a vertical bar shows. `+N` uses the first line's font, on every edge |
+| `horizontal_lines` | 1 to 4 lines | `[{ format = "%d %b  %H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "monospace 9" }, { format = "%a %d", font = "monospace 8" }]` | What the clock of a horizontal bar shows: one line by default; give two to stack them. Written like `lines` |
+
+In a horizontal bar the clock, battery and volume are as wide as their text, with a few pixels of
+room at each end besides their padding.
 
 The clock wakes once a minute, or once a second while a format with seconds is shown.
 

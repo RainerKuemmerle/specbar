@@ -69,7 +69,8 @@ use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::ipc::client::{Client, Timing, Update};
 use crate::launcher;
-use crate::layout::{self, Content, Face, ItemId, Mark, Part};
+use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part};
+use crate::paint::UNSCALED;
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::spawn::Children;
@@ -167,10 +168,36 @@ struct Output {
     name: u32,
     proxy: wl_output::WlOutput,
     scale: u32,
+    /// The pixels of the current mode, unturned.
+    mode: Option<(i32, i32)>,
+    /// The transform turns the output by a quarter or three.
+    turned: bool,
     bar: Option<Bar>,
     closes: u32,
     /// Closed, and not to be recreated yet.
     closed: bool,
+}
+
+/// The height assumed of an output that has said no mode.
+pub(super) const FALLBACK_HEIGHT: i32 = 600;
+
+/// The size of an output in logical pixels, from its mode and the scale of its bar.
+fn output_size(output: &Output) -> Option<(i32, i32)> {
+    let (width, height) = output.mode?;
+    let (width, height) = if output.turned {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let scale = output
+        .bar
+        .as_ref()
+        .map_or(output.scale.saturating_mul(UNSCALED), |b| {
+            b.scale(output.scale)
+        });
+    // Modes are bounded, so none of this overflows.
+    let logical = |side: i32| side * UNSCALED as i32 / scale.max(1) as i32;
+    Some((logical(width), logical(height)))
 }
 
 impl Drop for Output {
@@ -255,7 +282,7 @@ pub struct App {
     calendar: CalendarState,
     runtime: Runtime<Shared>,
     text: Text,
-    metrics: Option<Vec<LineMetrics>>,
+    metrics: [Option<Vec<LineMetrics>>; 2],
     children: Rc<RefCell<Children>>,
     icons: Icons,
     /// Read when a bar is first drawn.
@@ -338,7 +365,7 @@ impl App {
             icons: Icons::new(&config.panel.icon_theme),
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
-            step: clock::step(&config.clock.lines),
+            step: clock::step(config.clock.lines_for(config.panel.position)),
             tooltip_step: clock::step_of(&config.clock.tooltip),
             calendar: CalendarState::new(runtime),
             tooltips: Tooltips::default(),
@@ -358,7 +385,7 @@ impl App {
             alarm: Alarm::new(runtime)?,
             armed: None,
             text: Text::default(),
-            metrics: None,
+            metrics: Default::default(),
             children,
             connection: None,
             globals: Globals::default(),
@@ -386,7 +413,7 @@ impl App {
             }
             output.bar = Some(Bar::new(
                 self.next_bar,
-                self.config.panel.width,
+                (self.config.panel.position, self.config.panel.size),
                 &output.proxy,
                 compositor,
                 layer_shell,
@@ -409,26 +436,13 @@ impl App {
         {
             return;
         }
-        let lines = clock::lines(
-            &self.config.clock.lines,
-            Timestamp::now(),
-            &self.time_zone,
-            self.config.clock.names.as_deref(),
-        );
-        let metrics = self.metrics.get_or_insert_with(|| {
-            // No font is read if nothing shows text: the clock, or a count of hidden tasks.
-            let shown = self
-                .config
-                .panel
-                .items
-                .iter()
-                .any(|i| matches!(i, Item::Clock | Item::Taskbar));
-            let lines: &[_] = if shown { &self.config.clock.lines } else { &[] };
-            lines
-                .iter()
-                .map(|l| self.text.line_metrics(&l.font))
-                .collect()
-        });
+        // No font is read if nothing shows text: the clock, or a count of hidden tasks.
+        let shown = self
+            .config
+            .panel
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Clock | Item::Taskbar));
         // The configured glyph, unless no installed font has it.
         let mut mark = |glyph: &str, font, symbol| {
             if self.text.covers(glyph, font) {
@@ -464,27 +478,81 @@ impl App {
         let entries = self
             .entries
             .get_or_insert_with(|| Entries::load(&self.config, &mut self.text));
-        let content = Content {
-            battery,
-            battery_metrics,
-            volume: volume.as_ref(),
-            volume_metrics,
-            launcher: &entries.faces,
-            buttons: &entries.boxes,
-            clock: &lines,
-            clock_metrics: metrics,
-            tasks: &self.tasks,
-            boxes: self.boxes.as_deref(),
-            tray: self.tray.shown(),
-            anchor: self.anchor,
-            more_metrics: metrics.first().copied().unwrap_or_default(),
-        };
+        let now = Timestamp::now();
         for output in &mut self.outputs {
             let Some(bar) = &mut output.bar else {
                 continue;
             };
             let Some(size) = bar.size else {
                 continue;
+            };
+            let scale = bar.scale(output.scale);
+            let horizontal = bar.edge.horizontal();
+            let config_lines = self.config.clock.lines_for(bar.edge);
+            let lines = clock::lines(
+                config_lines,
+                now,
+                &self.time_zone,
+                self.config.clock.names.as_deref(),
+            );
+            let metrics = self.metrics[usize::from(horizontal)].get_or_insert_with(|| {
+                let lines: &[_] = if shown { config_lines } else { &[] };
+                lines
+                    .iter()
+                    .map(|l| self.text.line_metrics(&l.font))
+                    .collect()
+            });
+            // The count of hidden tasks is in the font of the first line of `clock.lines`.
+            let more_font = self.config.clock.lines.first().filter(|_| shown);
+            let more_metrics = more_font.map(|l| self.text.line_metrics(&l.font));
+            let advances = if horizontal {
+                let text = &mut self.text;
+                let mut advance = |line: &str, font| text.advance(line, font, scale);
+                Advances {
+                    clock: lines
+                        .iter()
+                        .zip(config_lines)
+                        .map(|(text, line)| advance(text, &line.font))
+                        .max()
+                        .unwrap_or(0),
+                    battery: match &battery {
+                        Some((Mark::Glyph(glyph), _)) => advance(glyph, &self.config.battery.font),
+                        _ => 0,
+                    },
+                    volume: volume.as_ref().map_or([0; 2], |face| {
+                        let config = &self.config.volume;
+                        let glyph = match &face.mark {
+                            Mark::Glyph(glyph) => advance(glyph, &config.font),
+                            Mark::Symbol(_) => 0,
+                        };
+                        // Room for three digits, so that a change moves nothing.
+                        let number = face.percentage.as_ref().map_or(0, |number| {
+                            let font = &config.percentage_font;
+                            advance(number, font).max(advance("100%", font))
+                        });
+                        [glyph, number]
+                    }),
+                    digit: more_font.map_or(0, |line| advance("0", &line.font)),
+                }
+            } else {
+                Advances::default()
+            };
+            let content = Content {
+                edge: bar.edge,
+                advances,
+                battery: battery.clone(),
+                battery_metrics,
+                volume: volume.as_ref(),
+                volume_metrics,
+                launcher: &entries.faces,
+                buttons: &entries.boxes,
+                clock: &lines,
+                clock_metrics: metrics,
+                tasks: &self.tasks,
+                boxes: self.boxes.as_deref(),
+                tray: self.tray.shown(),
+                anchor: self.anchor,
+                more_metrics: more_metrics.unwrap_or_default(),
             };
             let id = bar.id;
             let (mut scene, targets) = layout::layout(&self.config, &content, size, |item| {
@@ -503,7 +571,6 @@ impl App {
                 }
             }
             bar.targets = targets;
-            let scale = bar.scale(output.scale);
             bar.draw(
                 scene,
                 size,
@@ -1001,6 +1068,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                             name,
                             proxy: bind!(4, name),
                             scale: 1,
+                            mode: None,
+                            turned: false,
                             bar: None,
                             closes: 0,
                             closed: false,
@@ -1099,6 +1168,31 @@ impl Dispatch<wl_output::WlOutput, u32> for App {
             return;
         };
         match event {
+            wl_output::Event::Mode {
+                flags,
+                width,
+                height,
+                ..
+            } => {
+                let current =
+                    matches!(flags, WEnum::Value(f) if f.contains(wl_output::Mode::Current));
+                if current && width > 0 && height > 0 {
+                    let max = MAX_LENGTH as i32;
+                    output.mode = Some((width.min(max), height.min(max)));
+                }
+            }
+            wl_output::Event::Geometry { transform, .. } => {
+                use wl_output::Transform;
+                output.turned = matches!(
+                    transform,
+                    WEnum::Value(
+                        Transform::_90
+                            | Transform::_270
+                            | Transform::Flipped90
+                            | Transform::Flipped270
+                    )
+                );
+            }
             wl_output::Event::Scale { factor } => {
                 output.scale = u32::try_from(factor).unwrap_or(1).clamp(1, 8);
             }
@@ -1123,12 +1217,16 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 width,
                 height,
             } => {
-                let width = match width {
-                    0 => app.config.panel.width,
-                    w => w,
-                };
-                let size = (width.min(MAX_LENGTH) as i32, height.min(MAX_LENGTH) as i32);
                 if let Some(bar) = app.bar_mut(*id) {
+                    // Zero leaves the choice to the bar: its thickness.
+                    let or_thickness = |side| match side {
+                        0 => bar.thickness,
+                        side => side,
+                    };
+                    let size = (
+                        or_thickness(width).min(MAX_LENGTH) as i32,
+                        or_thickness(height).min(MAX_LENGTH) as i32,
+                    );
                     bar.configure(serial, size);
                     app.dirty = true;
                 }

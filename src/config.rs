@@ -235,9 +235,29 @@ pub struct Taskbar {
     pub mouse_scroll_down: Action,
 }
 
+/// The edge of the screen that a bar is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge {
+    #[default]
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Edge {
+    /// Whether a bar on this edge runs from left to right.
+    pub fn horizontal(self) -> bool {
+        matches!(self, Self::Top | Self::Bottom)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
-    pub width: u32,
+    pub position: Edge,
+    /// The thickness of the bar, across it.
+    pub size: u32,
     pub items: Vec<Item>,
     /// `[x, y]`
     pub padding: [u32; 2],
@@ -284,7 +304,21 @@ pub struct Clock {
     pub tooltip_zone: Option<TimeZone>,
     /// The names that `%a %A %b %B` show; `None` leaves them as `strftime` says them.
     pub names: Option<Box<Names>>,
+    /// What vertical bars show.
     pub lines: Vec<Line>,
+    /// What horizontal bars show.
+    pub horizontal_lines: Vec<Line>,
+}
+
+impl Clock {
+    /// The lines of a bar on `edge`.
+    pub fn lines_for(&self, edge: Edge) -> &[Line] {
+        if edge.horizontal() {
+            &self.horizontal_lines
+        } else {
+            &self.lines
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -450,7 +484,8 @@ impl Default for Config {
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
             panel: Panel {
-                width: 42,
+                position: Edge::Left,
+                size: 42,
                 items: vec![
                     Item::Launcher,
                     Item::Taskbar,
@@ -507,6 +542,7 @@ impl Default for Config {
                 tooltip_zone: None,
                 names: None,
                 lines: vec![line("%d %b", 8.0), line("%H:%M", 9.0)],
+                horizontal_lines: vec![line("%d %b  %H:%M", 9.0)],
             },
             calendar: Calendar {
                 background: backgrounds.get("tooltip").copied(),
@@ -773,7 +809,10 @@ struct FileTooltip {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct FilePanel {
-    width: Option<Bounded<1, 1000>>,
+    position: Option<Edge>,
+    size: Option<Bounded<1, 1000>>,
+    /// The old name of `size`.
+    width: Option<Spanned<Bounded<1, 1000>>>,
     items: Option<Vec<Spanned<String>>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
     spacing: Option<Bounded<0, 1000>>,
@@ -833,6 +872,7 @@ struct FileClock {
     tooltip_timezone: Option<Spanned<String>>,
     locale: Option<Spanned<String>>,
     lines: Option<Spanned<Vec<FileLine>>>,
+    horizontal_lines: Option<Spanned<Vec<FileLine>>>,
 }
 
 #[derive(Deserialize)]
@@ -1155,8 +1195,18 @@ impl Config {
         };
 
         let panel = file.panel;
+        if let Some(position) = panel.position {
+            config.panel.position = position;
+        }
         if let Some(width) = panel.width {
-            config.panel.width = width.0;
+            if panel.size.is_some() {
+                let what = "panel.width is the old name of panel.size: set only one".to_owned();
+                return Err(invalid_at(text, width.span().start, what));
+            }
+            config.panel.size = width.into_inner().0;
+        }
+        if let Some(size) = panel.size {
+            config.panel.size = size.0;
         }
         if let Some(items) = panel.items {
             config.panel.items = Vec::new();
@@ -1483,28 +1533,23 @@ impl Config {
             &common,
         )?;
         config.clock.names = locale_names(text, "clock.locale", clock.locale)?;
-        for line in &mut config.clock.lines {
+        let clock_config = &mut config.clock;
+        for line in clock_config
+            .lines
+            .iter_mut()
+            .chain(&mut clock_config.horizontal_lines)
+        {
             line.zone = common.clone();
         }
         if let Some(format) = clock.tooltip {
             config.clock.tooltip = format.0;
         }
         if let Some(lines) = clock.lines {
-            if !(1..=4).contains(&lines.get_ref().len()) {
-                let what = "clock.lines: expected 1 to 4 lines".to_owned();
-                return Err(invalid_at(text, lines.span().start, what));
-            }
-            config.clock.lines = lines
-                .into_inner()
-                .into_iter()
-                .map(|line| {
-                    Ok(Line {
-                        format: line.format.0,
-                        font: line.font,
-                        zone: zone(text, "clock.lines.timezone", line.timezone, &common)?,
-                    })
-                })
-                .collect::<Result<_, Invalid>>()?;
+            config.clock.lines = clock_lines(text, "clock.lines", lines, &common)?;
+        }
+        if let Some(lines) = clock.horizontal_lines {
+            config.clock.horizontal_lines =
+                clock_lines(text, "clock.horizontal_lines", lines, &common)?;
         }
 
         let file = file.calendar;
@@ -1623,6 +1668,31 @@ impl Config {
 
 /// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
 /// which is `None`, and else a zone of the tz database.
+/// The lines of a clock that the key `key` lists.
+fn clock_lines(
+    text: &str,
+    key: &str,
+    lines: Spanned<Vec<FileLine>>,
+    common: &Option<TimeZone>,
+) -> Result<Vec<Line>, Invalid> {
+    if !(1..=4).contains(&lines.get_ref().len()) {
+        let what = format!("{key}: expected 1 to 4 lines");
+        return Err(invalid_at(text, lines.span().start, what));
+    }
+    let zone_key = format!("{key}.timezone");
+    lines
+        .into_inner()
+        .into_iter()
+        .map(|line| {
+            Ok(Line {
+                format: line.format.0,
+                font: line.font,
+                zone: zone(text, &zone_key, line.timezone, common)?,
+            })
+        })
+        .collect()
+}
+
 fn zone(
     text: &str,
     key: &str,
@@ -1803,7 +1873,7 @@ mod tests {
             "[panel]\nwidth = 50\nitems = [\"clock\"]\n[clock]\npadding = [3, 4]\ncommand = \"\"\n",
         )
         .unwrap();
-        assert_eq!(config.panel.width, 50);
+        assert_eq!(config.panel.size, 50);
         assert_eq!(config.panel.items, [Item::Clock]);
         assert_eq!(config.panel.spacing, 2);
         assert_eq!(config.clock.padding, [3, 4]);
@@ -1888,6 +1958,14 @@ mod tests {
             ("[panel]\nwidht = 1\n", "line 2", "widht"),
             ("[panle]\n", "line 1", "panle"),
             ("[panel]\nwidth = 0\n", "line 2", "width"),
+            ("[panel]\nsize = 0\n", "line 2", "size"),
+            ("[panel]\nsize = 30\nwidth = 30\n", "line 3", "panel.size"),
+            ("[panel]\nposition = \"middle\"\n", "line 2", "position"),
+            (
+                "[clock]\nhorizontal_lines = []\n",
+                "line 2",
+                "clock.horizontal_lines",
+            ),
             ("[panel]\nwidth = \"42\"\n", "line 2", "width"),
             ("[panel]\npadding = [1, -1]\n", "line 2", "padding"),
             ("[panel]\nitems = [\"clok\"]\n", "line 2", "items"),
@@ -2087,5 +2165,33 @@ mod tests {
         let error = Config::load(Some(Path::new("/nonexistent/specbar.toml"))).unwrap_err();
         assert!(error.starts_with("/nonexistent/specbar.toml: "), "{error}");
         assert!(Config::load(Some(Path::new("/dev/zero"))).is_err());
+    }
+    #[test]
+    fn the_edge_and_the_thickness() {
+        let config = Config::default();
+        assert_eq!((config.panel.position, config.panel.size), (Edge::Left, 42));
+        // The old name still works, so that older files load unchanged.
+        let old = Config::parse("[panel]\nwidth = 30\n").unwrap();
+        assert!(old == Config::parse("[panel]\nsize = 30\n").unwrap());
+        for (name, edge) in [
+            ("left", Edge::Left),
+            ("right", Edge::Right),
+            ("top", Edge::Top),
+            ("bottom", Edge::Bottom),
+        ] {
+            let text = format!("[panel]\nposition = \"{name}\"\n");
+            assert_eq!(Config::parse(&text).unwrap().panel.position, edge);
+        }
+        // Each direction has its own lines, both in the common zone.
+        let config = Config::parse(
+            "[clock]\ntimezone = \"Asia/Tokyo\"\n\
+             lines = [{ format = \"%H\", font = \"a 8\" }]\n",
+        )
+        .unwrap();
+        assert_eq!(config.clock.lines_for(Edge::Right)[0].format, "%H");
+        let line = &config.clock.lines_for(Edge::Bottom)[0];
+        assert_eq!(line.format, "%d %b  %H:%M");
+        assert_eq!(line.zone, config.clock.lines[0].zone);
+        assert!(line.zone.is_some());
     }
 }

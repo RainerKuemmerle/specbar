@@ -5,8 +5,9 @@
 # Lengths are logical pixels.
 
 [panel]
-width = 42
-items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom; "taskbar" fills the rest
+position = "left"            # "left", "right", "top" or "bottom"; top and bottom are horizontal
+size = 42                    # thickness: the width of a vertical bar, the height of a horizontal one
+items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom or left to right; "taskbar" fills the rest
 # with the volume: ["launcher", "taskbar", "tray", "battery", "volume", "clock"]
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
@@ -151,9 +152,12 @@ tooltip = "%Y-%m-%d %H:%M:%S" # ticks each second while shown; "" for none
 timezone = ""         # such as "America/New_York"; "" for the system's
 tooltip_timezone = "" # "" for `timezone`
 locale = ""           # of month and day names, such as "de_DE"; "" for English
-lines = [
+lines = [ # of a vertical bar
     { format = "%d %b", font = "monospace 8" },
     { format = "%H:%M", font = "monospace 9" },
+]
+horizontal_lines = [ # of a horizontal bar; give two to stack them
+    { format = "%d %b  %H:%M", font = "monospace 9" },
 ]
 
 [calendar] # opened by a click on the clock

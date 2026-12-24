@@ -329,4 +329,10 @@ mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
+# The picture beside tint2, where that is installed.
+if command -v tint2 >/dev/null && python3 -c 'import Xlib' 2>/dev/null; then
+    LABWC_BIN="$LABWC_BIN" "$repo/scripts/compare-tint2.sh"
+else
+    echo "screenshots: no tint2 or python-xlib, docs/images/tint2.png is left as it is" >&2
+fi
 ls -l "$repo/docs/images"

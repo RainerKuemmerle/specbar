@@ -9,7 +9,7 @@
 - [X] T006 [US2] Pixel comparison of shared modules; record in `quickstart.md`
 
 ## Phase 2: tint2 (US3)
-- [ ] T007 [US3] Side by side in the rig; fix specbar faults; numbers in `docs/from-tint2.md`; picture if free of private data
+- [X] T007 [US3] Side by side in the rig; fix specbar faults; numbers in `docs/from-tint2.md`; picture if free of private data
 
 ## Phase 3: Long running (US4)
 - [ ] T008 [US4] Reconfigure and workspace changes, hotplug with popups, modes and scales

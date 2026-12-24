@@ -4,6 +4,30 @@ specbar imitates one tint2 setup: a vertical bar on the left with launcher, one 
 desktop, system tray, battery and clock. It does **not** read `tint2rc`; you write a
 [specbar configuration](configuration.md). The defaults already correspond to that setup, so
 start from an empty file and change what differs in yours.
+[examples/tint2.toml](../examples/tint2.toml) is one user's complete setup.
+
+## Side by side
+
+<img src="images/tint2.png" width="496" alt="the top of a tint2 bar and of a specbar bar with the same windows: they differ in the shade of the minimized icon only at a glance">
+
+tint2 (left, under Xwayland) and specbar (right) with the same windows, launcher and icons, the
+pointer on the focused window ([scripts/compare-tint2.sh](../scripts/compare-tint2.sh)).
+
+Measured on the 42 x 800 bar at scale 1, without the battery: **the boxes, borders, spacing,
+background colours, the clock and the tooltip coincide**. 1.2 % of the pixels differ by more
+than 4 %, all of them in icons:
+
+| What | tint2 | specbar |
+|---|---|---|
+| Minimized task (`task_iconified_icon_asb = 35 0 0`) | about 12/255 lighter per channel than 35 % opacity gives, such as `#836e44` | `#776238`, the icon at 35 % over the box |
+| Other tasks (`90 0 0`) | about 4/255 lighter in dark parts, such as `#292d33` | `#25292f` |
+| Full icons (launcher, focused task) | `#f0b23b` for a source of `#f2b43c` | the source colour |
+| Edges of scaled icons | imlib2's filter | another filter: thin lines in a small icon differ by a pixel's shade |
+| Border of a launcher icon or task under the pointer | lighter (`#6c6c6c`), as tint2 also fills beneath it | the configured colour (`#545454`) |
+| Battery | two lines of text, 36 px high | one icon, 25 px; the task boxes share the 11 px |
+| Tooltip of a launcher icon | `Name (GenericName)` | `Name` |
+
+The tray was not compared, as tint2's takes X11 icons only.
 
 ## Behaviour that differs
 

@@ -1,2 +1,3 @@
 examples/config.toml
 examples/tint2.toml
+examples/scripts/*.sh

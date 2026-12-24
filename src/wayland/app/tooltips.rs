@@ -78,6 +78,7 @@ impl App {
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
             (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
+            (Item::Script(_), _) => self.script_tooltip(bar, item)?,
             (Item::Workspaces, Part::Box) if self.config.workspaces.tooltip => {
                 let list = self.workspaces.list();
                 let at = list.iter().position(|w| w.id == item.group)?;

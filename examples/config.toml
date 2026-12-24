@@ -225,6 +225,12 @@ locale = ""   # "" for clock.locale, or else the system's
 timezone = "" # "" for clock.timezone
 clocks = []   # further clocks below the month, see below
 
+# A command's output on the bar, with "script:NAME" in panel.items; see examples/scripts and
+# docs/configuration.md:
+# [script.memory]
+# exec = "~/.config/specbar/scripts/memory.sh"
+# interval = 10
+
 # [[calendar.clocks]]
 # label = "New York"
 # timezone = "America/New_York"

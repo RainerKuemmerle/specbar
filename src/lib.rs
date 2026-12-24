@@ -25,6 +25,7 @@ pub mod paint;
 pub mod placement;
 pub mod pointer;
 pub mod scene;
+pub mod script;
 pub mod spawn;
 pub mod style;
 pub mod supervise;

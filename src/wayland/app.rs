@@ -47,6 +47,7 @@ mod calendar;
 mod keyboard;
 mod menu;
 mod reload;
+mod scripts;
 mod tooltips;
 mod tray;
 mod volume;
@@ -75,6 +76,7 @@ use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part};
 use crate::paint::UNSCALED;
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
+use crate::script::Scripts;
 use crate::spawn::Children;
 use crate::text::{LineMetrics, Text};
 use crate::timer::{Alarm, Watch};
@@ -354,6 +356,8 @@ pub struct App {
     volume: VolumeState,
     /// Of the volume's two fonts.
     volume_metrics: Option<[LineMetrics; 2]>,
+    /// The commands of the `script:` items.
+    scripts: Scripts,
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
@@ -412,6 +416,7 @@ impl App {
             battery_metrics: None,
             volume: VolumeState::new(&config),
             volume_metrics: None,
+            scripts: Scripts::new(runtime, Rc::clone(&children)),
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
@@ -671,7 +676,30 @@ impl App {
                     label => self.text.advance(label, font, scale),
                 })
                 .collect();
+            let section = bar.section.and_then(|i| self.sections.get(i));
+            let config = section.unwrap_or(&self.config);
+            // What a vertical bar has across for a script's text.
+            let across = (!horizontal).then(|| {
+                let border = config.panel.background.map_or(0, |b| b.border_width);
+                size.0 - 2 * (border + config.panel.padding[0]) as i32
+            });
+            let script_faces: Vec<_> = config
+                .script_items
+                .iter()
+                .enumerate()
+                .map(|(n, name)| {
+                    if !config.panel.items.contains(&Item::Script(n)) {
+                        return None;
+                    }
+                    let table = config.scripts.get(name)?;
+                    let inset = table.padding[0] + table.background.map_or(0, |b| b.border_width);
+                    let width = across.map(|across| (across - 2 * inset as i32).max(0));
+                    let state = self.scripts.state(name);
+                    scripts::face(table, state, width, scale, &mut self.text)
+                })
+                .collect();
             let content = Content {
+                scripts: &script_faces,
                 edge: bar.edge,
                 advances,
                 battery: battery.clone(),
@@ -691,8 +719,6 @@ impl App {
                 more_metrics,
             };
             let id = bar.id;
-            let section = bar.section.and_then(|i| self.sections.get(i));
-            let config = section.unwrap_or(&self.config);
             let (mut scene, targets) = layout::layout(config, &content, size, |item| {
                 self.pointer.state((id, item))
             });
@@ -907,6 +933,7 @@ impl App {
         };
         match self.item_of(bar, item) {
             Some(Item::Volume) => return self.volume_scroll(notches),
+            Some(Item::Script(_)) => return self.script_scroll(bar, item, notches, queue),
             Some(Item::Workspaces) => {
                 let ids = self.workspace_ids();
                 // Up is the previous one.
@@ -995,6 +1022,9 @@ impl App {
                 }
             }
             Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
+            Some(Item::Script(_)) => {
+                self.script_click(bar, item, button, (serial, seat), queue);
+            }
             Some(Item::Clock) if button == BTN_LEFT => match &self.config.clock.command {
                 ClockClick::Calendar => self.open_calendar(item, (serial, seat), queue),
                 ClockClick::Run(command) => self.children.borrow_mut().shell(command),
@@ -1153,6 +1183,8 @@ impl event_loop::App for App {
         let changed = std::mem::take(&mut self.dirty);
         if changed && self.ready {
             self.arrange_bars(queue);
+            // After the bars: what no bar shows does not run.
+            self.sync_scripts();
             self.check_pointer();
             self.draw_bars(queue);
         }
@@ -1182,6 +1214,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.battery.battery.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.poll_scripts(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.volume.poll(cx).is_ready() {

@@ -209,6 +209,40 @@ BUS
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 
+    # Three scripts above the clock. They print fixed numbers, as the examples would.
+    {
+        sed 's/"volume", "clock"/"script:cpu", "script:memory", "script:temp", "clock"/' \
+            "$SHOTS/plain.toml"
+        cat <<'SCRIPTS'
+
+[script.cpu]
+exec = """echo '{"text":"12%","tooltip":"Processor load 12 %"}'; sleep 600"""
+glyph = "\uF0E4"
+glyph_font = "UbuntuMono Nerd Font Mono 20"
+
+[script.memory]
+exec = """echo '{"text":"83%","class":"warning"}'"""
+interval = 600
+glyph = "\U000F035B"
+glyph_font = "UbuntuMono Nerd Font Mono 20"
+
+[script.temp]
+exec = """echo '{"text":"51\u00b0C"}'"""
+interval = 600
+glyph = "\uF2C9"
+glyph_font = "UbuntuMono Nerd Font Mono 18"
+SCRIPTS
+    } >"$config"
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 21 650 sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot scripts 220x149+0+621
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 600 600
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+
     # The same bar at the bottom, with the calendar opening upwards from the clock.
     # shellcheck disable=SC2086
     kill "$bar" $tray_items
@@ -402,14 +436,14 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=150 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=170 \
     RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha; do
+    theme-mocha scripts; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

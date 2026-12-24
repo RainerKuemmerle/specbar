@@ -25,6 +25,11 @@ impl Children {
         Ok(())
     }
 
+    /// Reaps `child`, which something else started, when it ends.
+    pub fn adopt(&mut self, child: Child) {
+        self.0.push(child);
+    }
+
     /// Collects the children that have ended. One signal can stand for several.
     pub fn reap(&mut self) {
         self.0

@@ -25,6 +25,11 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: line N: palette.X: the names refer to each other in a circle` | A name, through others, stands for itself |
 | `FILE: line N: palette.X: a name is a-z, digits, "-" and "_"` | Rename it |
 | `FILE: line N: palette: more than 256 names` | Remove some |
+| `FILE: line N: panel.items: no [script.NAME]` | A `"script:…"` names a script that has no table |
+| `FILE: line N: script.NAME: expected exec` | A script needs a command |
+| `FILE: line N: script.NAME: timeout is for a script with an interval` | Remove `timeout`, or set `interval` |
+| `FILE: line N: script.NAME: expected an icon or glyphs, not both` | Remove one |
+| `FILE: line N: script.NAME: a name is letters, digits, "-" and "_"` | Rename the script |
 | `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
 | `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
 | `FILE: line N: KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |
@@ -153,6 +158,14 @@ socket), `closed`, `no reply` (no answer within 5 seconds), `the server refused 
 (authentication), `protocol version N is too old` and `invalid message: …`.
 
 Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP.
+
+## A script shows nothing, `!` or stays dimmed
+
+Rest the pointer on it: the tooltip says how the last run failed (`ended with status 127` means
+that a command in it was not found; labwc's `PATH` may be shorter than your terminal's). A script
+that prints nothing and has no `icon` or `glyph` takes no room: run its command in a terminal.
+What it writes to standard error is in the bar's log. A script that keeps running must not
+buffer its output; many programs have an option for that, such as `grep --line-buffered`.
 
 ## Icons are missing or generic
 

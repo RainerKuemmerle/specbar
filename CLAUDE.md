@@ -166,6 +166,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/volume/`: the sound server over PulseAudio's native protocol, no Wayland or drawing.
   `protocol.rs` frames and tagstructs, `client.rs` the socket on the loop, `mod.rs` the sink,
   the arithmetic and the changes not yet confirmed. `src/wayland/app/volume.rs` draws and clicks
+- `src/script/`: the commands of `[script.NAME]`: `output.rs` reads what they print, `mod.rs`
+  runs them on the loop, each in a process group under a guard shell. No Wayland.
+  `src/wayland/app/scripts.rs` decides which run and what their items show
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
@@ -194,6 +197,7 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
+  script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
   volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
   (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by

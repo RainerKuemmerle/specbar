@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{Config, Edge, Font, Item, Label};
+use crate::config::{self, Config, Edge, Font, Item, Label};
 use crate::indicator::{Cell, Grid as CellGrid, MIN_CELL, Room};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
@@ -90,6 +90,30 @@ pub struct VolumeFace {
     pub percentage: Option<String>,
 }
 
+/// What a script shows, and how it measures.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptFace {
+    pub mark: Option<ScriptMark>,
+    /// Wrapped for the bar: the lines of a vertical one, or the one of a horizontal one.
+    pub lines: Vec<String>,
+    /// Of the text, the glyph and a symbolic icon.
+    pub color: Color,
+    /// Of the glyph's font and of the text's.
+    pub metrics: [LineMetrics; 2],
+    /// Of the glyph and of the widest line, in a horizontal bar.
+    pub advances: [i32; 2],
+}
+
+/// The picture of a script.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ScriptMark {
+    Icon(Rc<str>),
+    Glyph(String),
+}
+
+/// Between a script's picture and its text in a horizontal bar.
+const SCRIPT_GAP: i32 = 4;
+
 /// How wide the texts of a horizontal bar are, in logical pixels. A vertical bar gives every
 /// item its whole width and needs none of it.
 #[derive(Clone, Debug, Default)]
@@ -167,6 +191,8 @@ pub struct Content<'a> {
     pub workspaces: &'a [Cell],
     /// Of the indicator's font.
     pub workspace_metrics: LineMetrics,
+    /// What each of [`Config::script_items`] shows; `None` for nothing.
+    pub scripts: &'a [Option<ScriptFace>],
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -215,6 +241,7 @@ pub fn layout(
             Item::Battery => Some(battery_length(config, axis, content)),
             Item::Volume => Some(volume_length(config, axis, content)),
             Item::Workspaces => Some(indicator.length),
+            Item::Script(n) => Some(script_length(config, axis, content, *n)),
             Item::Buttons(n) => {
                 Some(Grid::launcher(config, axis, faces(content, *n).len(), area.width).length)
             }
@@ -393,6 +420,14 @@ pub fn layout(
                     (module, rect, bounds),
                     &state,
                 );
+            }
+            Item::Script(n) => {
+                if length > 0 {
+                    let id = id(Part::Entry(0));
+                    let rect = axis.turn(rect);
+                    draw_script(&mut scene, config, axis, content, *n, rect, state(id));
+                    targets.push(Target { id, rect });
+                }
             }
             Item::Clock => {
                 let id = id(Part::Entry(0));
@@ -1121,6 +1156,122 @@ fn draw_volume(
     }
 }
 
+/// The face of the script item `n`, and its table.
+fn script<'a>(
+    config: &'a Config,
+    content: &'a Content<'_>,
+    n: usize,
+) -> Option<(&'a ScriptFace, &'a config::Script)> {
+    let face = content.scripts.get(n)?.as_ref()?;
+    Some((face, config.scripts.get(config.script_items.get(n)?)?))
+}
+
+/// The size of a script's picture: across and along a vertical bar.
+fn mark_size(face: &ScriptFace, table: &config::Script) -> [i32; 2] {
+    match face.mark {
+        None => [0, 0],
+        Some(ScriptMark::Icon(_)) => [table.icon_size as i32; 2],
+        Some(ScriptMark::Glyph(_)) => {
+            let glyph = face.metrics[0];
+            [slot(face.advances[0], glyph), glyph.height]
+        }
+    }
+}
+
+/// The text stands under the picture in a vertical bar, and beside it in a horizontal one.
+fn script_length(config: &Config, axis: Axis, content: &Content<'_>, n: usize) -> i32 {
+    let Some((face, table)) = script(config, content, n) else {
+        return 0;
+    };
+    let [width, height] = mark_size(face, table);
+    if axis.horizontal {
+        let gap = if width > 0 && !face.lines.is_empty() {
+            SCRIPT_GAP
+        } else {
+            0
+        };
+        let text = face.advances[1];
+        return across_text(width + gap + text, table.padding, table.background);
+    }
+    let text = face.metrics[1].height * face.lines.len() as i32;
+    height + text + 2 * (table.padding[1] as i32 + border_of(table.background))
+}
+
+fn draw_script(
+    scene: &mut Scene,
+    config: &Config,
+    axis: Axis,
+    content: &Content<'_>,
+    n: usize,
+    rect: Rect,
+    state: State,
+) {
+    let Some((face, table)) = script(config, content, n) else {
+        return;
+    };
+    push_box(scene, table.background, rect, state);
+    let [width, height] = mark_size(face, table);
+    let text = face.metrics[1];
+    let (picture, mut line) = if axis.horizontal {
+        let inner = text_inner(rect, table.padding, table.background);
+        let picture = Rect {
+            width,
+            ..middle(inner, height)
+        };
+        let gap = if width > 0 { SCRIPT_GAP } else { 0 };
+        let beside = Rect {
+            x: inner.x + width + gap,
+            width: (inner.width - width - gap).max(0),
+            ..middle(inner, text.height)
+        };
+        (picture, beside)
+    } else {
+        let border = border_of(table.background);
+        let [x, y] = table.padding.map(|p| p as i32);
+        let inner = rect.inset(border + x, border + y);
+        let picture = Rect {
+            x: inner.x + (inner.width - width) / 2,
+            y: inner.y,
+            width,
+            height,
+        };
+        let below = Rect {
+            y: inner.y + height,
+            height: text.height,
+            ..inner
+        };
+        (picture, below)
+    };
+    match &face.mark {
+        None => {}
+        Some(ScriptMark::Icon(name)) => scene.push(Op::Icon {
+            rect: picture,
+            name: Rc::clone(name),
+            adjust: [Asb::IDENTITY, effect(config, state)],
+            color: face.color,
+        }),
+        Some(ScriptMark::Glyph(glyph)) => scene.push(Op::Text {
+            rect: picture,
+            text: glyph.clone(),
+            font: table.glyph_font.clone(),
+            color: face.color,
+            align: Align::Center,
+            baseline: face.metrics[0].ascent,
+        }),
+    }
+    for words in &face.lines {
+        scene.push(Op::Text {
+            rect: line,
+            text: words.clone(),
+            font: table.font.clone(),
+            color: face.color,
+            align: Align::Center,
+            baseline: text.ascent,
+        });
+        line.y += text.height;
+    }
+}
+
 /// A glyph on its line, or a symbol in the same place.
 fn mark_op(mark: &Mark, rect: Rect, font: &Font, color: Color, metrics: LineMetrics) -> Op {
     match mark {
@@ -1227,6 +1378,7 @@ mod tests {
             volume_metrics: Default::default(),
             workspaces: &[],
             workspace_metrics: METRICS[0],
+            scripts: &[],
             anchor: None,
             more_metrics: METRICS[0],
         }

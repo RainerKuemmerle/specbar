@@ -202,7 +202,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -276,6 +276,96 @@ Commands are run by `sh -c` and on their own. A program started by a click gets 
 token, so that its window gets the focus; the wheel cannot give one. Characters from the icon
 sets of a [Nerd Font](https://www.nerdfonts.com/) need such a font to be installed; a button has
 no drawn substitute.
+
+## `[script.NAME]`
+
+What a command of yours says, on the bar: put `"script:NAME"` in `panel.items`. specbar runs it
+**once**, however many monitors show it, and only while some bar does.
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "script:cpu", "script:memory", "script:temp", "clock"]
+
+[script.cpu]
+exec = "~/.config/specbar/scripts/cpu.sh"   # keeps running: one line for each update
+glyph = "C"
+
+[script.memory]
+exec = "~/.config/specbar/scripts/memory.sh"
+interval = 10                               # run every 10 seconds
+
+[script.temp]
+exec = "~/.config/specbar/scripts/temperature.sh"
+interval = 10
+```
+
+[examples/scripts](../examples/scripts) has these three (processor, memory, temperature), in
+plain `sh` with nothing else needed. Copy them and make them yours.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `exec` | string | required | `"date +%H"` | The command, run by `sh -c`, so `~` and `$HOME` work |
+| `interval` | seconds, 0 to 86400 | `0` | `10` | Run it this long after the last run ended. `0`: start it once and keep it running; each line it prints is an update |
+| `timeout` | seconds, 1 to 3600 | `10` | `30` | A run that takes longer is killed. Only with an `interval` |
+| `background` | background name | `"box"` | `"none"` | Of the item |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 2]` | Space inside the border |
+| `font` | font | `"monospace 9"` | `"Noto Sans 8"` | Of the text |
+| `color` | [colour](#values) | `"text"` | `"accent"` | Of the text, the glyph and a symbolic icon |
+| `icon` | string | `""` | `"utilities-system-monitor"` | A theme name or a path, shown before the text |
+| `icon_size` | integer, 1 to 256 | `20` | `24` | Of the icon |
+| `glyph` | up to 8 characters | `""` | `"\uF0E4"` | A character used as the icon |
+| `glyphs` | list of glyphs | `[]` | `["_", "-", "^"]` | From low to high `percentage`, in place of `glyph` |
+| `glyph_font` | font | `"monospace 15"` | `"Symbols Nerd Font 14"` | Of `glyph` and `glyphs` |
+| `max_lines` | integer, 1 to 8 | `3` | `2` | Lines of text in a vertical bar |
+| `max_length` | characters, 1 to 256 | `40` | `20` | Of the text in a horizontal bar |
+| `tooltip` | string | `""` | `"Processor"` | Where the output gives none |
+| `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning` and `critical` |
+| `command` | string | `""` | `"foot htop"` | Left click, run by `sh -c` |
+| `middle_command` | string | `""` | `"true"` | Middle click |
+| `right_command` | string | `""` | `"true"` | Right click |
+| `scroll_up_command` | string | `""` | `"true"` | One notch up |
+| `scroll_down_command` | string | `""` | `"true"` | One notch down |
+
+Give a script an `icon`, or `glyph` and `glyphs`, not both. After a click or a notch that runs a
+command, a script with an `interval` runs again a moment later.
+
+### What a script prints
+
+**Plain text.** With an `interval`, the first line of a run is the text, the second the tooltip
+and the third a class. A script that keeps running prints one line of text for each update.
+
+**JSON**, one object on one line, as for a custom module of waybar. Every field is optional:
+
+```json
+{"text": "42 %", "tooltip": "Processor", "class": "warning", "percentage": 42, "icon": "cpu"}
+```
+
+| Field | Meaning |
+|---|---|
+| `text` | Shown on the bar; `\n` starts a new line |
+| `tooltip` | Shown beside the bar |
+| `class` | A string or a list. The last class that is in `states`, or is `good`, `warning` or `critical`, sets the colour |
+| `percentage` | 0 to 100, picks among `glyphs` |
+| `icon` | specbar's own: a theme name or a path, in place of `icon` and `glyph` |
+
+Other fields of waybar, such as `alt`, are ignored. Pango markup (`<b>`, `<span …>`) is removed.
+`return-type`, `format` and `format-icons` of waybar have no counterpart: the form of each line
+decides how it is read, and the script formats its text.
+
+### How it is shown
+
+- In a **vertical** bar the picture is above the text. The text is broken at spaces into at most
+  `max_lines` lines; what does not fit is cut and marked with `…`. A bar 42 px thick holds about
+  five characters of the default font in a line, so keep it short: `42%`, `51°C`.
+- In a **horizontal** bar the text is one line beside the picture, cut after `max_length`.
+- A script that prints nothing and has no picture takes no room.
+- A run that **fails** (a status other than 0, a time-out) keeps the last text, dimmed, or `!`
+  if there is none; the tooltip says why. A script without an `interval` that ends is started
+  again after 1 second, then 2, 4 and so on up to 60.
+- A script that prints in a flood is read at most ten times a second.
+- Each script runs in a process group of its own, which specbar kills when the script's item
+  goes, its table changes, a run ends, or specbar itself ends, however it ends. A program that
+  leaves the group (`setsid`) is on its own.
 
 ## `[taskbar]`
 

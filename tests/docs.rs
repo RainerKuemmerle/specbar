@@ -65,6 +65,15 @@ impl Row {
         if self.section == "top level" {
             return String::new();
         }
+        if self.section == "script.NAME" {
+            // What every script must have, and what `timeout` needs.
+            let interval = if self.key == "timeout" {
+                "interval = 60\n"
+            } else {
+                ""
+            };
+            return format!("[script.box]\nexec = \"c\"\n{interval}");
+        }
         if self.section == "calendar.clocks" {
             return "[[calendar.clocks]]\n".to_owned();
         }
@@ -89,6 +98,9 @@ impl Row {
         let key = &self.key;
         if self.section == "monitor" && key == "name" {
             return format!("[[monitor]]\nname = {value}\n");
+        }
+        if self.section == "script.NAME" && key == "exec" {
+            return format!("[script.box]\nexec = {value}\n");
         }
         if self.section == "button.NAME" {
             // The key under test in place of the one that the table has, or of the other face.
@@ -179,6 +191,12 @@ fn keys() -> Vec<(String, String)> {
         if section == "button" {
             for key in accepted("[button.x]\nunknown = 1") {
                 add("button.NAME", key);
+            }
+            continue;
+        }
+        if section == "script" {
+            for key in accepted("[script.x]\nunknown = 1") {
+                add("script.NAME", key);
             }
             continue;
         }

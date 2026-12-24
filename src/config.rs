@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use jiff::civil::Weekday;
 use jiff::tz::TimeZone;
@@ -19,6 +20,7 @@ use toml::Spanned;
 use crate::asb::Asb;
 use crate::calendar::Numbering;
 use crate::locale::Names;
+use crate::script;
 use crate::style::{Background, Color, Paint};
 use crate::theme::{self, ColorRef, Palette, Theme};
 
@@ -30,6 +32,8 @@ const MAX_CLOCKS: usize = 8;
 
 /// What refers to buttons in `panel.items` and `launcher.apps` begins with.
 pub const BUTTON: &str = "button:";
+/// What refers to a script in `panel.items` begins with.
+pub const SCRIPT: &str = "script:";
 
 /// A panel item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +52,8 @@ pub enum Item {
     Clock,
     /// A box of custom buttons: an index into [`Config::button_boxes`].
     Buttons(usize),
+    /// What a command says: an index into [`Config::script_items`].
+    Script(usize),
 }
 
 /// The names of the items in the file.
@@ -73,6 +79,41 @@ pub struct Button {
     pub scroll_down_command: Option<String>,
     /// Empty for none.
     pub tooltip: String,
+}
+
+/// A `[script.NAME]`: a command whose output is shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Script {
+    pub spec: script::Spec,
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub color: Color,
+    /// A theme name or a path; empty for none.
+    pub icon: String,
+    pub icon_size: u32,
+    /// Empty for none.
+    pub glyph: String,
+    /// From low to high `percentage`; empty for `glyph`.
+    pub glyphs: Vec<String>,
+    pub glyph_font: Font,
+    /// Of the text in a vertical bar.
+    pub max_lines: u32,
+    /// Of the text in a horizontal bar, in characters.
+    pub max_length: u32,
+    /// Where the output has none.
+    pub tooltip: String,
+    /// The colour of the text and glyph for a class of the output.
+    pub states: BTreeMap<String, Color>,
+    /// While the last run has failed: the theme's `dimmed`, and no key.
+    pub failed_color: Color,
+    /// On a left click; `None` for nothing, as the four below.
+    pub command: Option<String>,
+    pub middle_command: Option<String>,
+    pub right_command: Option<String>,
+    pub scroll_up_command: Option<String>,
+    pub scroll_down_command: Option<String>,
 }
 
 /// What a button shows.
@@ -102,6 +143,10 @@ pub struct Config {
     pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
+    /// `[script.NAME]`, by name.
+    pub scripts: BTreeMap<String, Script>,
+    /// The script of each `script:` item of `panel.items` and of the monitors' `items`.
+    pub script_items: Vec<String>,
     /// The buttons of each box of `panel.items` and of the monitors' `items`.
     pub button_boxes: Vec<Vec<String>>,
     /// `[[monitor]]`, in the order of the file.
@@ -563,6 +608,8 @@ impl Config {
         Self {
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
+            scripts: BTreeMap::new(),
+            script_items: Vec::new(),
             monitors: Vec::new(),
             panel: Panel {
                 position: Edge::Left,
@@ -785,6 +832,7 @@ struct File {
     volume: FileVolume,
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
+    script: BTreeMap<String, Spanned<FileScript>>,
     background: BTreeMap<String, FileBackground>,
     monitor: Vec<Spanned<FileMonitor>>,
 }
@@ -872,6 +920,32 @@ impl FileButton {
             tooltip: self.tooltip.unwrap_or_default(),
         })
     }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileScript {
+    exec: Option<String>,
+    interval: Option<Bounded<0, 86400>>,
+    timeout: Option<Bounded<1, 3600>>,
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    color: Option<Spanned<ColorRef>>,
+    icon: Option<String>,
+    icon_size: Option<Bounded<1, 256>>,
+    glyph: Option<Glyph>,
+    glyphs: Option<Spanned<Vec<Glyph>>>,
+    glyph_font: Option<Font>,
+    max_lines: Option<Bounded<1, 8>>,
+    max_length: Option<Bounded<1, 256>>,
+    tooltip: Option<String>,
+    states: BTreeMap<String, Spanned<ColorRef>>,
+    command: Option<String>,
+    middle_command: Option<String>,
+    right_command: Option<String>,
+    scroll_up_command: Option<String>,
+    scroll_down_command: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1338,17 +1412,93 @@ impl Config {
 
         for (name, button) in file.button {
             let at = button.span().start;
-            let valid = !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-            let button = if valid {
+            let button = if valid_name(&name) {
                 button.into_inner().resolve(&palette)
             } else {
                 Err("a name is letters, digits, \"-\" and \"_\"".to_owned())
             };
             let button = button.map_err(|e| invalid_at(text, at, format!("button.{name}: {e}")))?;
             config.buttons.insert(name, button);
+        }
+        for (name, table) in file.script {
+            let at = table.span().start;
+            let table = table.into_inner();
+            let fail = |what: &str| invalid_at(text, at, format!("script.{name}: {what}"));
+            if !valid_name(&name) {
+                return Err(fail("a name is letters, digits, \"-\" and \"_\""));
+            }
+            let given = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
+            let exec = given(table.exec).ok_or_else(|| fail("expected exec"))?;
+            let interval = table.interval.map_or(0, |i| i.0);
+            if interval == 0 && table.timeout.is_some() {
+                return Err(fail("timeout is for a script with an interval"));
+            }
+            let font = |given: Option<Font>, size| {
+                given.unwrap_or_else(|| Font {
+                    family: "monospace".to_owned(),
+                    size,
+                })
+            };
+            let mut states: BTreeMap<String, Color> = ["good", "warning", "critical"]
+                .map(|state| (state.to_owned(), palette.role(state)))
+                .into();
+            for (class, value) in table.states {
+                let mut found = Color::TRANSPARENT;
+                colour(
+                    &format!("script.{name}.states.{class}"),
+                    Some(value),
+                    &mut found,
+                )?;
+                states.insert(class, found);
+            }
+            let mut color = palette.role("text");
+            colour(&format!("script.{name}.color"), table.color, &mut color)?;
+            let background = match table.background {
+                Some(n) => lookup(&format!("script.{name}.background"), n)?,
+                None => backgrounds.get("box").copied(),
+            };
+            let icon = table.icon.unwrap_or_default();
+            let pictured = table.glyph.as_ref().is_some_and(|g| !g.0.is_empty())
+                || table
+                    .glyphs
+                    .as_ref()
+                    .is_some_and(|g| !g.get_ref().is_empty());
+            if !icon.is_empty() && pictured {
+                return Err(fail("expected an icon or glyphs, not both"));
+            }
+            let glyphs = match table.glyphs {
+                Some(list) if !list.get_ref().is_empty() => {
+                    glyphs(text, &format!("script.{name}.glyphs"), list)?
+                }
+                _ => Vec::new(),
+            };
+            let script = Script {
+                spec: script::Spec {
+                    exec,
+                    interval: (interval > 0).then(|| Duration::from_secs(interval.into())),
+                    timeout: Duration::from_secs(table.timeout.map_or(10, |t| t.0).into()),
+                },
+                background,
+                padding: table.padding.map_or([1, 1], |p| p.map(|p| p.0)),
+                font: font(table.font, 9.0),
+                color,
+                icon,
+                icon_size: table.icon_size.map_or(20, |v| v.0),
+                glyph: table.glyph.map_or_else(String::new, |g| g.0),
+                glyphs,
+                glyph_font: font(table.glyph_font, 15.0),
+                max_lines: table.max_lines.map_or(3, |v| v.0),
+                max_length: table.max_length.map_or(40, |v| v.0),
+                tooltip: table.tooltip.unwrap_or_default(),
+                states,
+                failed_color: palette.role("dimmed"),
+                command: given(table.command),
+                middle_command: given(table.middle_command),
+                right_command: given(table.right_command),
+                scroll_up_command: given(table.scroll_up_command),
+                scroll_down_command: given(table.scroll_down_command),
+            };
+            config.scripts.insert(name, script);
         }
         // The names of a "button:A,B", each of which must be a button.
         let names = |key: &str, at: usize, list: &str| {
@@ -1380,13 +1530,23 @@ impl Config {
             config.panel.size = size.0;
         }
         // What an `items` key lists; its boxes of buttons are added to `boxes`.
-        let items = |key: &str, listed: Vec<Spanned<String>>, boxes: &mut Vec<Vec<String>>| {
+        let items = |key: &str,
+                     listed: Vec<Spanned<String>>,
+                     boxes: &mut Vec<Vec<String>>,
+                     scripts: &mut Vec<String>| {
             let mut items = Vec::new();
             for item in listed {
                 let (at, name) = (item.span().start, item.into_inner());
                 let found = if let Some(list) = name.strip_prefix(BUTTON) {
                     boxes.push(names(key, at, list)?);
                     Item::Buttons(boxes.len() - 1)
+                } else if let Some(script) = name.strip_prefix(SCRIPT) {
+                    if !config.scripts.contains_key(script) {
+                        let what = format!("{key}: no [script.{script}]");
+                        return Err(invalid_at(text, at, what));
+                    }
+                    scripts.push(script.to_owned());
+                    Item::Script(scripts.len() - 1)
                 } else {
                     ITEMS
                         .iter()
@@ -1396,8 +1556,8 @@ impl Config {
                             let known: Vec<String> =
                                 ITEMS.iter().map(|i| format!("`{}`", i.0)).collect();
                             let what = format!(
-                                "{key}: unknown item {name:?}, expected one of {} or \
-                                 `button:NAME`",
+                                "{key}: unknown item {name:?}, expected one of {}, \
+                                 `button:NAME` or `script:NAME`",
                                 known.join(", ")
                             );
                             invalid_at(text, at, what)
@@ -1407,9 +1567,9 @@ impl Config {
             }
             Ok::<_, Invalid>(items)
         };
-        let mut boxes = Vec::new();
+        let (mut boxes, mut shown) = (Vec::new(), Vec::new());
         if let Some(listed) = panel.items {
-            config.panel.items = items("panel.items", listed, &mut boxes)?;
+            config.panel.items = items("panel.items", listed, &mut boxes, &mut shown)?;
         }
         if let Some(padding) = panel.padding {
             config.panel.padding = padding.map(|p| p.0);
@@ -1451,7 +1611,7 @@ impl Config {
             panel.position = monitor.position.unwrap_or(panel.position);
             panel.size = monitor.size.map_or(panel.size, |s| s.0);
             if let Some(listed) = monitor.items {
-                panel.items = items("monitor.items", listed, &mut boxes)?;
+                panel.items = items("monitor.items", listed, &mut boxes, &mut shown)?;
             }
             config.monitors.push(Monitor {
                 name,
@@ -1460,6 +1620,7 @@ impl Config {
             });
         }
         config.button_boxes = boxes;
+        config.script_items = shown;
 
         let battery = file.battery;
         let target = &mut config.battery;
@@ -2104,6 +2265,14 @@ fn palette(
             None => Invalid(format!("palette.{}: {}", e.name, e.what)),
         }
     })
+}
+
+/// Whether a button or a script may be called this.
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// The lines of a clock that the key `key` lists.

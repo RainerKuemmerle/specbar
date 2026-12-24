@@ -56,6 +56,9 @@ pub struct Session {
     pub compositor: u32,
     pub layer_surface: u32,
     pub output_name: u32,
+    pub output: u32,
+    /// What the bar asked of its layer surface before it was first configured.
+    pub setup: Vec<Request>,
     /// Surfaces of popups, whose buffers are released as the bar's are.
     pub popup_surfaces: Vec<u32>,
 }
@@ -163,6 +166,8 @@ impl Session {
             compositor: ids[0],
             layer_surface: 0,
             output_name: 5,
+            output: ids[4],
+            setup: Vec::new(),
             popup_surfaces: Vec::new(),
         };
         let (compositor, layer_shell) = (ids[0], ids[2]);
@@ -179,6 +184,9 @@ impl Session {
                 session.pointer = words[0];
             }
             committed |= (object, opcode) == (session.surface, 6);
+            if layer != 0 && object == layer {
+                session.setup.push((object, opcode, words));
+            }
         }
         session.layer_surface = layer;
         event(&mut session.peer, layer, 0, &[1, 42, HEIGHT]);

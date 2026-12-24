@@ -6,11 +6,14 @@
 #
 # LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md).
 # Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
-# Ubuntu Mono and Liberation Sans installed system-wide. The clock shows the current time in UTC,
+# Ubuntu Mono and Liberation Sans installed system-wide, "UbuntuMono Nerd Font Mono" for the
+# battery (also if installed for this user only), and dbus-daemon: the battery is a made-up one on a system bus of the script's own. The clock shows the current time in UTC,
 # so images with the clock in them differ from run to run.
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
+
+NERD="UbuntuMono Nerd Font Mono"
 
 # The output, in pixels; at scale 2 the layout is half of it.
 WIDTH=1600
@@ -74,6 +77,25 @@ inside() {
     magick -size "${WIDTH}x${HEIGHT}" gradient:'#35577d-#141e30' -depth 8 -strip "$SHOTS/background.png"
     swaybg -m fill -i "$SHOTS/background.png" &
     background=$!
+
+    # A system bus of our own with a made-up UPower, for the battery.
+    cat >"$SHOTS/bus.conf" <<BUS
+<busconfig><type>system</type><listen>unix:path=$SHOTS/bus.sock</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*"/><allow eavesdrop="true"/><allow own="*"/>
+</policy></busconfig>
+BUS
+    dbus-daemon --config-file="$SHOTS/bus.conf" --nofork &
+    bus=$!
+    # It would outlive the session if the script failed.
+    trap 'kill "$bus" 2>/dev/null || true' EXIT
+    sleep 0.3
+    export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$SHOTS/bus.sock"
+    mkfifo "$SHOTS/upower"
+    "$repo/target/debug/examples/fake_upower" <"$SHOTS/upower" &
+    upower=$!
+    exec 4>"$SHOTS/upower"
+    printf 'set BAT0 percentage=72 state=2 empty=11400\nac off\n' >&4
+    sleep 0.3
     "$repo/target/debug/specbar" 2>"$SHOTS/specbar.log" &
     bar=$!
     sleep 0.5
@@ -125,10 +147,12 @@ inside() {
     hover_shot launcher 21 43 190x108+0+0
     # The fourth task of the first box: the focused window.
     hover_shot tooltip 21 196 480x70+0+161
+    # The battery, with its tooltip.
+    hover_shot battery 21 671 230x72+0+648
     # The first tray icon, with its tooltip.
-    hover_shot tray 21 620 200x96+0+594
+    hover_shot tray 21 595 200x96+0+569
     # The menu of the second, with its submenu.
-    menu_shot menu 21 645 100 656 360x200+0+520
+    menu_shot menu 21 620 100 654 360x200+0+520
 
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
@@ -139,14 +163,17 @@ inside() {
     echo quit >&3
     # shellcheck disable=SC2086
     kill "$bar" "$background" $tray_items
-    wait "$windows" "$bar" "$background" || true
+    echo quit >&4
+    wait "$windows" "$bar" "$background" "$upower" || true
 }
 
 # Everything the bar, the compositor and the test windows may read, in a directory of our own.
 prepare() {
     home=$1
     mkdir -p "$home/.config/specbar" "$home/.local/share/applications" "$home/icons" \
-        "$home/labwc" "$home/shots"
+        "$home/labwc" "$home/shots" "$home/.local/share/fonts"
+    # The Nerd Font may be installed for one user only, so it is the one file taken along.
+    cp "$(fc-match -f '%{file}' "$NERD")" "$home/.local/share/fonts/"
 
     # Simple icons of our own.
     icon() {
@@ -185,6 +212,11 @@ lines = [
     { format = "%d %b", font = "Ubuntu Mono 8" },
     { format = "%H:%M", font = "Ubuntu Mono 10" },
 ]
+
+[battery]
+low_command = ""
+ac_connected_command = ""
+ac_disconnected_command = ""
 CONFIG
 
     move() {
@@ -213,7 +245,7 @@ if [ "${1:-}" = --inside ]; then
 fi
 
 : "${LABWC_BIN:?set it to a labwc with the IPC, see the header of this script}"
-for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick; do
+for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick dbus-daemon; do
     command -v "$tool" >/dev/null || {
         echo "screenshots: $tool not found" >&2
         exit 1
@@ -224,6 +256,10 @@ case $LABWC_BIN in
 /*) ;;
 *) LABWC_BIN=$PWD/$LABWC_BIN ;;
 esac
+fc-list : family | grep -qF "$NERD" || {
+    echo "screenshots: the font $NERD is not installed" >&2
+    exit 1
+}
 (cd "$repo" && cargo build --bins --examples)
 
 home=$(mktemp -d "${TMPDIR:-/tmp}/specbar-shots.XXXXXX")
@@ -238,7 +274,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip tray menu; do
+for name in desktop workspaces launcher tooltip battery tray menu; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 ls -l "$repo/docs/images"

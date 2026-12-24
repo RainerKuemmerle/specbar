@@ -59,8 +59,11 @@ fn plug(s: &mut Session, name: u32, connector: &str, description: &str) -> (u32,
     (output, s.drain())
 }
 
-/// What was asked of the layer surface made for `output`, if one was.
-fn layer_of(requests: &[Request], output: u32) -> Option<(u32, Vec<(u16, Vec<u32>)>)> {
+/// Requests of one object: opcode and arguments.
+type Asked = Vec<(u16, Vec<u32>)>;
+
+/// The layer surface made for `output`, if one was, and what was asked of it.
+fn layer_of(requests: &[Request], output: u32) -> Option<(u32, Asked)> {
     // `get_layer_surface`: new id, surface, output, layer and namespace.
     let new = requests
         .iter()

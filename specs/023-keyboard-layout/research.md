@@ -37,3 +37,10 @@ Checked against sway c7aa14ea (2026-12-20) and wlroots 0.20.1 sources, and sway-
   `/usr/share/X11/xkb/rules`.
 - Parser: `roxmltree`, already in the tree through `resvg`, so no new code to build.
 - Unknown name: its first two letters or digits, in capitals.
+
+## Found in the rig: a labwc with inputs but no events
+
+The installed `/usr/bin/labwc` accepts `subscribe ["input"]` and answers `GET_INPUTS`, but has
+no `input` events and no switch command (it has the strings of the fork's IPC before
+`a9bbdff8`). The item would have shown a stale name. Decision: probe with a switch that changes
+nothing, see [contracts/ipc.md](contracts/ipc.md).

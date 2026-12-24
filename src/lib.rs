@@ -43,6 +43,7 @@ pub mod watch;
 pub mod wayland;
 pub mod windows;
 pub mod workspaces;
+pub mod xkb;
 
 use std::cell::RefCell;
 use std::future::poll_fn;

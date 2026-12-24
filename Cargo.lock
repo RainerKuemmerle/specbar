@@ -935,6 +935,7 @@ dependencies = [
  "png",
  "pure-rust-locales",
  "resvg",
+ "roxmltree",
  "rustix",
  "serde",
  "serde_json",

@@ -1,0 +1,65 @@
+# specbar as one user's tint2 had it (panel_items = LTSBC), with what their waybar added: the
+# volume, a start button, a screenshot button and a German calendar.
+# Copy to ~/.config/specbar/config.toml and change what is yours. Only what differs from the
+# built-in defaults is here; the colours, backgrounds and sizes of tint2 are the defaults.
+# Needs the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans".
+
+[panel]
+items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", "clock"]
+
+[launcher]
+apps = [ # also paths of desktop files; `~` is the home directory
+    "button:start",
+    "firefox.desktop",
+    "org.gnome.Nautilus.desktop",
+    "foot.desktop",
+]
+
+[button.start]
+glyph = "\uEB94"
+font = "UbuntuMono Nerd Font Mono 20"
+command = "fuzzel"
+tooltip = "Start menu"
+
+[button.screenshot]
+glyph = "\U000F027C"
+font = "UbuntuMono Nerd Font Mono 20"
+command = 'grim "$HOME/screenshot.png"' # run by sh, so $HOME works
+tooltip = "Screenshot"
+
+[battery]
+font = "UbuntuMono Nerd Font Mono 15"
+
+[volume]
+font = "UbuntuMono Nerd Font Mono 20"
+percentage_font = "UbuntuMono Nerd Font Mono 8"
+
+[clock]
+lines = [
+    { format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" },
+    { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" },
+]
+
+[calendar]
+locale = "de_DE"
+weekdays = "single"
+week_numbers = "iso"
+grid = true
+weekend = ["saturday", "sunday"]
+weekend_color = "#e78284"
+date_format = "%d.%m.%Y"
+font = "UbuntuMono Nerd Font Mono 10"
+header_font = "UbuntuMono Nerd Font Mono 10"
+weekday_font = "UbuntuMono Nerd Font Mono 10"
+
+# Further clocks below the month:
+# [[calendar.clocks]]
+# label = "New York"
+# timezone = "America/New_York"
+# format = "%a %H:%M"
+
+[tooltip]
+font = "Liberation Sans 10"
+
+[menu]
+font = "Liberation Sans 10"

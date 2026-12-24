@@ -1,12 +1,12 @@
 # Tasks: Daily driver
 
 ## Phase 1: Neutral defaults and the example (US1, US2)
-- [ ] T001 [US1] Screenshots of the old defaults in the rig, kept for comparison (outside the repo)
-- [ ] T002 [US1] Generic families and `covers` in `src/text.rs`, with tests
-- [ ] T003 [US1] Battery and speaker symbols in `src/symbols.rs`; faces in `src/layout.rs`, `src/wayland/app/{battery,volume}.rs`, with tests
-- [ ] T004 [US1] Neutral defaults in `src/config.rs` and `examples/config.toml`, `docs/configuration.md`
-- [ ] T005 [US2] `examples/tint2.toml` and its test in `tests/config.rs`
-- [ ] T006 [US2] Pixel comparison of shared modules; record in `quickstart.md`
+- [X] T001 [US1] Screenshots of the old defaults in the rig, kept for comparison (outside the repo)
+- [X] T002 [US1] Generic families and `covers` in `src/text.rs`, with tests
+- [X] T003 [US1] Battery and speaker symbols in `src/symbols.rs`; faces in `src/layout.rs`, `src/wayland/app/{battery,volume}.rs`, with tests
+- [X] T004 [US1] Neutral defaults in `src/config.rs` and `examples/config.toml`, `docs/configuration.md`
+- [X] T005 [US2] `examples/tint2.toml` and its test in `tests/config.rs`
+- [X] T006 [US2] Pixel comparison of shared modules; record in `quickstart.md`
 
 ## Phase 2: tint2 (US3)
 - [ ] T007 [US3] Side by side in the rig; fix specbar faults; numbers in `docs/from-tint2.md`; picture if free of private data

@@ -40,3 +40,38 @@ fn a_missing_file_and_a_missing_path_are_reported() {
     assert_eq!(status, Some(2));
     assert_eq!(output, "specbar: --config needs a path\n");
 }
+
+#[test]
+fn the_tint2_example_loads_and_is_what_it_says() {
+    use specbar::config::Item;
+    let text = include_str!("../examples/tint2.toml");
+    let config = Config::parse(text).unwrap();
+    // No path of anybody's home.
+    assert!(!text.contains("/home/"));
+    assert_eq!(
+        config.panel.items,
+        [
+            Item::Launcher,
+            Item::Taskbar,
+            Item::Buttons(0),
+            Item::Tray,
+            Item::Battery,
+            Item::Volume,
+            Item::Clock,
+        ]
+    );
+    assert_eq!(config.launcher.apps[0], "button:start");
+    assert_eq!(config.launcher.apps.len(), 4);
+    assert_eq!(config.buttons["start"].command, "fuzzel");
+    assert_eq!(
+        config.buttons["screenshot"].command,
+        "grim \"$HOME/screenshot.png\""
+    );
+    assert!(config.calendar.names.is_some());
+    assert_eq!(config.calendar.date_format, "%d.%m.%Y");
+    // Colours, backgrounds and sizes are tint2's, which the defaults have.
+    let defaults = Config::default();
+    assert_eq!(config.panel.width, defaults.panel.width);
+    assert_eq!(config.taskbar, defaults.taskbar);
+    assert_eq!(config.tray, defaults.tray);
+}

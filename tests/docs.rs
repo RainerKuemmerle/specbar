@@ -104,7 +104,11 @@ impl Row {
         }
         if self.section == "button.NAME" {
             // The key under test in place of the one that the table has, or of the other face.
-            let replaced = if key == "icon" { "glyph" } else { key };
+            let replaced = match key.as_str() {
+                "icon" => "glyph",
+                "menu" => "command",
+                key => key,
+            };
             let table: String = self
                 .table()
                 .lines()

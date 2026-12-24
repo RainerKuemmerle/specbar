@@ -3,7 +3,7 @@
 use wayland_client::QueueHandle;
 
 use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Cell};
-use crate::config::Item;
+use crate::config::{Item, LeftClick};
 use crate::layout::{ItemId, Part};
 
 impl App {
@@ -37,7 +37,10 @@ impl App {
             return;
         };
         let command = match button {
-            BTN_LEFT => Some(&config.command),
+            BTN_LEFT => match &config.left {
+                LeftClick::Run(command) => Some(command),
+                LeftClick::Apps => None,
+            },
             BTN_MIDDLE => config.middle_command.as_ref(),
             BTN_RIGHT => config.right_command.as_ref(),
             _ => None,

@@ -143,6 +143,14 @@ color = "text"
 disabled_color = "dimmed" # disabled entries and separators
 submenu_delay = 200           # milliseconds
 
+[app_menu] # the application menu of a [button.NAME] with menu = "apps"; its looks are [menu]'s
+width = 280 # of the first level
+# lock_command = "swaylock -f"   # each gives an entry at the end of the menu; none by default
+# logout_command = "labwc --exit"
+# suspend_command = "systemctl suspend"
+# restart_command = "systemctl reboot"
+# shutdown_command = "systemctl poweroff"
+
 [tooltip]
 background = "tooltip"
 padding = [3, 3] # inside the border

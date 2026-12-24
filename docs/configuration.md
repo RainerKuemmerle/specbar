@@ -232,7 +232,8 @@ run directly, not through a shell. D-Bus activation is not used.
 
 ## `[button.NAME]`
 
-A button of your own: an icon or a glyph, and a command. No `.desktop` file is needed. A button
+A button of your own: an icon or a glyph, and a command, or the
+[application menu](#app_menu). No `.desktop` file is needed. A button
 looks and behaves like a launcher icon, with the size, spacing, padding and backgrounds of
 [`[launcher]`](#launcher). `NAME` is made of letters, digits, `-` and `_`.
 
@@ -265,7 +266,8 @@ command = "grim ~/screenshot.png"
 | `glyph` | up to 8 characters | required | `"?"` | The picture as text. Give this or `icon` |
 | `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
 | `color` | [colour](#values) | `"text"` | `"#ffa500"` | Of the glyph |
-| `command` | string | required | `"fuzzel"` | Run on a left click |
+| `command` | string | required | `"fuzzel"` | Run on a left click. Give this or `menu` |
+| `menu` | `"apps"` | required | `"apps"` | A left click opens the [application menu](#app_menu) instead of running a command |
 | `middle_command` | string | `""` | `"foot"` | Run on a middle click |
 | `right_command` | string | `""` | `"foot"` | Run on a right click |
 | `scroll_up_command` | string | `""` | `"light -A 5"` | Run for each notch of the wheel up |
@@ -467,6 +469,70 @@ menu works by keyboard.
 | `color` | [colour](#values) | `"text"` | `"#ffffff"` | Text and marks |
 | `disabled_color` | [colour](#values) | `"dimmed"` | `"#888888"` | Disabled entries, and separators |
 | `submenu_delay` | milliseconds, 0 to 5000 | `200` | `400` | How long the pointer rests before a submenu opens |
+
+## `[app_menu]`
+
+A menu of the installed applications, opened by a button with `menu = "apps"`. Which button, and
+whether it stands in the launcher or in a box of its own, is up to you:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "clock"]
+
+[launcher]
+apps = ["button:start"]           # or "button:start" in panel.items
+
+[button.start]
+icon = "view-app-grid-symbolic"
+menu = "apps"
+tooltip = "Applications"
+
+[app_menu]
+lock_command = "swaylock -f"
+```
+
+It lists the applications of the `.desktop` files in `$XDG_DATA_HOME/applications` (by default
+`~/.local/share/applications`) and in the `applications` folder of every directory of
+`$XDG_DATA_DIRS`, in the categories Accessories, Development, Education, Games, Graphics,
+Internet, Multimedia, Office, Science, Settings, System and Other. Names, generic names and
+keywords are in your language where the file has them; the category names and the last entries
+are in English. Left out are entries with `NoDisplay` or `Hidden`, those whose `OnlyShowIn` or
+`NotShowIn` excludes your desktop (`XDG_CURRENT_DESKTOP`), those whose `TryExec` program is not
+installed, and files over 1 MiB. Of two files with the same id the one in the earlier directory
+counts, also to hide the other. An application that is installed or removed appears or
+disappears while specbar runs. Applications that need a terminal start in `launcher.terminal`.
+
+**Mouse.** A category opens when the pointer rests on it, or on a click; a click on an
+application starts it. Long lists scroll with the wheel and their arrows. A click elsewhere or
+on the bar closes the menu.
+
+**Keyboard.** Type to search the names, generic names and keywords of all applications: every
+word typed must be in one of them, and names that start with it come first. Accents count: `u`
+does not find `ü`. At most 200 matches are listed.
+
+| Key | What it does |
+|---|---|
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PageUp</kbd> <kbd>PageDown</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move |
+| <kbd>Enter</kbd> | Start the application, or open the category |
+| <kbd>→</kbd> / <kbd>←</kbd> | Open a category / close it |
+| <kbd>Backspace</kbd> / <kbd>Ctrl</kbd>+<kbd>U</kbd> | Delete a letter / all of it |
+| <kbd>Esc</kbd> | Close the category, else empty the search, else close the menu |
+
+The letters are those of your keyboard layout, with Shift, AltGr and dead keys. Input methods,
+such as those for Chinese or Japanese, do not work in the menu. The menu opens by a click only.
+
+The last entries run your commands with `sh -c`, **at once and without asking**; put a
+confirmation into the command if you want one. None is shown by default, and the search does not
+find them. The looks are those of [`[menu]`](#menu).
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `width` | 160 to 800 | `280` | `340` | Width of the menu's first level, in pixels |
+| `lock_command` | string | `""` | `"swaylock -f"` | The entry Lock |
+| `logout_command` | string | `""` | `"labwc --exit"` | The entry Log out |
+| `suspend_command` | string | `""` | `"systemctl suspend"` | The entry Suspend |
+| `restart_command` | string | `""` | `"systemctl reboot"` | The entry Restart |
+| `shutdown_command` | string | `""` | `"systemctl poweroff"` | The entry Shut down |
 
 ## `[battery]`
 

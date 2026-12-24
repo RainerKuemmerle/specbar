@@ -77,14 +77,35 @@ const ITEMS: [(&str, Item); 9] = [
 #[derive(Clone, Debug, PartialEq)]
 pub struct Button {
     pub face: ButtonFace,
-    /// Run by `sh -c` on a left click.
-    pub command: String,
+    /// On a left click.
+    pub left: LeftClick,
     pub middle_command: Option<String>,
     pub right_command: Option<String>,
     pub scroll_up_command: Option<String>,
     pub scroll_down_command: Option<String>,
     /// Empty for none.
     pub tooltip: String,
+}
+
+/// What a left click on a button does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LeftClick {
+    /// Runs this with `sh -c`.
+    Run(String),
+    /// Opens the application menu: `menu = "apps"`.
+    Apps,
+}
+
+/// The application menu, `[app_menu]`. Its looks are those of [`Menu`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppMenu {
+    /// Of the first level, in logical pixels.
+    pub width: u32,
+    pub lock_command: Option<String>,
+    pub logout_command: Option<String>,
+    pub suspend_command: Option<String>,
+    pub restart_command: Option<String>,
+    pub shutdown_command: Option<String>,
 }
 
 /// A `[script.NAME]`: a command whose output is shown.
@@ -144,6 +165,7 @@ pub struct Config {
     pub tooltip: Tooltip,
     pub tray: Tray,
     pub menu: Menu,
+    pub app_menu: AppMenu,
     pub battery: Battery,
     pub volume: Volume,
     pub brightness: Brightness,
@@ -764,6 +786,14 @@ impl Config {
                 disabled_color: role("dimmed"),
                 submenu_delay: 200,
             },
+            app_menu: AppMenu {
+                width: 280,
+                lock_command: None,
+                logout_command: None,
+                suspend_command: None,
+                restart_command: None,
+                shutdown_command: None,
+            },
             battery: Battery {
                 background: backgrounds.get("active").copied(),
                 padding: [1, 1],
@@ -911,6 +941,7 @@ struct File {
     tooltip: FileTooltip,
     tray: FileTray,
     menu: FileMenu,
+    app_menu: FileAppMenu,
     battery: FileBattery,
     volume: FileVolume,
     brightness: FileBrightness,
@@ -963,11 +994,19 @@ struct FileButton {
     font: Option<Font>,
     color: Option<Spanned<ColorRef>>,
     command: Option<String>,
+    menu: Option<FileButtonMenu>,
     middle_command: Option<String>,
     right_command: Option<String>,
     scroll_up_command: Option<String>,
     scroll_down_command: Option<String>,
     tooltip: Option<String>,
+}
+
+/// The menus that a button can open.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FileButtonMenu {
+    Apps,
 }
 
 impl FileButton {
@@ -995,9 +1034,15 @@ impl FileButton {
             },
             _ => return Err("expected either icon or glyph".into()),
         };
+        let left = match (given(self.command), self.menu) {
+            (Some(command), None) => LeftClick::Run(command),
+            (None, Some(FileButtonMenu::Apps)) => LeftClick::Apps,
+            (Some(_), Some(_)) => return Err("command and menu exclude each other".into()),
+            (None, None) => return Err("expected a command or a menu".into()),
+        };
         Ok(Button {
             face,
-            command: given(self.command).ok_or("expected a command")?,
+            left,
             middle_command: given(self.middle_command),
             right_command: given(self.right_command),
             scroll_up_command: given(self.scroll_up_command),
@@ -1093,6 +1138,17 @@ struct FileMenu {
     color: Option<Spanned<ColorRef>>,
     disabled_color: Option<Spanned<ColorRef>>,
     submenu_delay: Option<Bounded<0, 5000>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileAppMenu {
+    width: Option<Bounded<160, 800>>,
+    lock_command: Option<String>,
+    logout_command: Option<String>,
+    suspend_command: Option<String>,
+    restart_command: Option<String>,
+    shutdown_command: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1921,6 +1977,16 @@ impl Config {
         if let Some(delay) = menu.submenu_delay {
             config.menu.submenu_delay = delay.0;
         }
+
+        let table = file.app_menu;
+        let given = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
+        let target = &mut config.app_menu;
+        target.width = table.width.map_or(target.width, |w| w.0);
+        target.lock_command = given(table.lock_command);
+        target.logout_command = given(table.logout_command);
+        target.suspend_command = given(table.suspend_command);
+        target.restart_command = given(table.restart_command);
+        target.shutdown_command = given(table.shutdown_command);
 
         let table = file.workspaces;
         let target = &mut config.workspaces;
@@ -3234,5 +3300,28 @@ mod tests {
         assert_eq!(line.format, "%d %b  %H:%M");
         assert_eq!(line.zone, config.clock.lines[0].zone);
         assert!(line.zone.is_some());
+    }
+
+    #[test]
+    fn a_button_runs_a_command_or_opens_the_menu() {
+        let config = Config::parse(
+            "[button.a]\nglyph = \"g\"\nmenu = \"apps\"\nright_command = \"r\"\n\
+             [app_menu]\nwidth = 300\nlock_command = \"l\"\nshutdown_command = \"  \"\n",
+        )
+        .unwrap();
+        assert_eq!(config.buttons["a"].left, LeftClick::Apps);
+        assert_eq!(config.buttons["a"].right_command.as_deref(), Some("r"));
+        assert_eq!(config.app_menu.width, 300);
+        assert_eq!(config.app_menu.lock_command.as_deref(), Some("l"));
+        assert_eq!(config.app_menu.shutdown_command, None);
+        for (text, what) in [
+            ("menu = \"apps\"\ncommand = \"c\"\n", "exclude each other"),
+            ("", "a command or a menu"),
+            ("menu = \"places\"\n", "apps"),
+        ] {
+            let text = format!("[button.a]\nglyph = \"g\"\n{text}");
+            let error = Config::parse(&text).unwrap_err().to_string();
+            assert!(error.contains(what), "{error}");
+        }
     }
 }

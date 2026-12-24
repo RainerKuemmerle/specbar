@@ -43,7 +43,7 @@ fn a_missing_file_and_a_missing_path_are_reported() {
 
 #[test]
 fn the_tint2_example_loads_and_is_what_it_says() {
-    use specbar::config::Item;
+    use specbar::config::{Item, LeftClick};
     let text = include_str!("../examples/tint2.toml");
     let config = Config::parse(text).unwrap();
     // No path of anybody's home.
@@ -62,11 +62,12 @@ fn the_tint2_example_loads_and_is_what_it_says() {
     );
     assert_eq!(config.launcher.apps[0], "button:start");
     assert_eq!(config.launcher.apps.len(), 4);
-    assert_eq!(config.buttons["start"].command, "fuzzel");
-    assert_eq!(
-        config.buttons["screenshot"].command,
-        "grim \"$HOME/screenshot.png\""
-    );
+    let run = |name: &str| match &config.buttons[name].left {
+        LeftClick::Run(command) => command.as_str(),
+        LeftClick::Apps => panic!("{name} opens the menu"),
+    };
+    assert_eq!(run("start"), "fuzzel");
+    assert_eq!(run("screenshot"), "grim \"$HOME/screenshot.png\"");
     assert!(config.volume.percentage);
     assert!(config.calendar.names.is_some());
     assert_eq!(config.calendar.date_format, "%d.%m.%Y");

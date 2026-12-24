@@ -44,6 +44,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Runtime, Shared};
 
+mod appmenu;
 mod battery;
 mod buttons;
 mod calendar;
@@ -56,8 +57,10 @@ mod tooltips;
 mod tray;
 mod volume;
 
+use self::appmenu::AppMenuState;
 use self::battery::BatteryState;
 use self::calendar::CalendarState;
+use self::keyboard::Repeat;
 use self::menu::Menus;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
@@ -335,6 +338,8 @@ pub struct App {
     tooltip_step: i64,
     tooltips: Tooltips,
     menus: Menus,
+    app_menu: AppMenuState,
+    repeat: Repeat,
     calendar: CalendarState,
     runtime: Runtime<Shared>,
     text: Text,
@@ -448,6 +453,8 @@ impl App {
             calendar: CalendarState::new(runtime),
             tooltips: Tooltips::default(),
             menus: Menus::default(),
+            app_menu: AppMenuState::default(),
+            repeat: Repeat::default(),
             runtime: runtime.clone(),
             windows: Windows::default(),
             toplevels: Toplevels::default(),
@@ -1115,7 +1122,7 @@ impl App {
             Some(Item::Launcher | Item::Buttons(_)) => {
                 if let Some(name) = self.button_at(bar, item) {
                     let name = name.to_owned();
-                    return self.button_click(&name, button, (serial, seat), queue);
+                    return self.button_click((bar, item), &name, button, (serial, seat), queue);
                 }
                 let Part::Entry(index) = item.part else {
                     return;
@@ -1272,6 +1279,7 @@ impl event_loop::App for App {
             self.check_pointer();
             self.draw_bars(queue);
         }
+        self.update_repeat(queue);
         self.update_menu(queue);
         self.update_calendar(changed, queue);
         if self.ready {
@@ -1313,6 +1321,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.menus.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.app_menu.poll(cx).is_ready() || self.repeat.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.calendar.poll(cx).is_ready() {
@@ -1673,7 +1684,7 @@ impl Dispatch<wl_seat::WlSeat, u32> for App {
         if !capabilities.contains(wl_seat::Capability::Keyboard) {
             seat.drop_keyboard();
         } else if seat.keyboard.is_none() {
-            seat.keyboard = Some(proxy.get_keyboard(queue, ()));
+            seat.keyboard = Some(proxy.get_keyboard(queue, *name));
         }
         if !capabilities.contains(wl_seat::Capability::Pointer) {
             seat.drop_pointer();

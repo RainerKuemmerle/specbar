@@ -110,6 +110,17 @@ impl Icons {
         Some(image)
     }
 
+    /// Whether [`Self::get`] of these would be answered from the cache.
+    pub fn cached(&self, name: &str, px: u32, adjust: [Asb; 2], color: Color) -> bool {
+        self.cache.iter().any(|(k, _)| {
+            k.name == name
+                && k.px == px
+                && k.adjust == adjust
+                && k.color == color
+                && k.revision == 0
+        })
+    }
+
     /// An image that is already pixels, scaled to a square of `px` and adjusted. Not cached: it
     /// is small, and an application may change it often.
     pub fn pixels(&mut self, image: &Image, px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {

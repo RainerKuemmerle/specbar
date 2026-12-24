@@ -2,8 +2,12 @@
 //! does; `wlrctl keyboard type` cannot press Escape. Never run it on a live session.
 //!
 //! ```text
-//! vkeyboard esc | key CODE | sleep MS ...
+//! vkeyboard esc | key CODE | down CODE | up CODE | mods MASK | type WORD | sleep MS ...
 //! ```
+//!
+//! `mods` sets the held modifiers, which a virtual keyboard has to say itself: 1 is Shift, 4
+//! Control, 128 AltGr. `type` presses the keys that give the letters of `WORD` in the US layout.
+//! `VKEYBOARD_LAYOUT` names another layout, such as `de`; `VKEYBOARD_VARIANT` its variant.
 
 use std::io::{Seek, Write};
 use std::os::fd::AsFd;
@@ -35,12 +39,30 @@ delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: ZwpVirtualKeyboardManagerV1);
 delegate_noop!(State: ZwpVirtualKeyboardV1);
 
-const KEYMAP: &str = "xkb_keymap {\n\
-    xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n\
-    xkb_types { include \"complete\" };\n\
-    xkb_compatibility { include \"complete\" };\n\
-    xkb_symbols { include \"pc+us+inet(evdev)\" };\n\
-};\n\0";
+fn keymap() -> String {
+    let layout = std::env::var("VKEYBOARD_LAYOUT").unwrap_or_else(|_| "us".to_owned());
+    let variant = std::env::var("VKEYBOARD_VARIANT")
+        .map(|v| format!("({v})"))
+        .unwrap_or_default();
+    format!(
+        "xkb_keymap {{\n\
+         xkb_keycodes {{ include \"evdev+aliases(qwerty)\" }};\n\
+         xkb_types {{ include \"complete\" }};\n\
+         xkb_compatibility {{ include \"complete\" }};\n\
+         xkb_symbols {{ include \"pc+{layout}{variant}+inet(evdev)\" }};\n\
+         }};\n\0"
+    )
+}
+
+/// The evdev code of the key of `letter` in the US layout.
+fn code_of(letter: char) -> Option<u32> {
+    let rows = [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")];
+    if letter == ' ' {
+        return Some(57);
+    }
+    rows.iter()
+        .find_map(|(first, row)| Some(first + row.find(letter)? as u32))
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connection = Connection::connect_to_env()?;
@@ -52,32 +74,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let file = rustix::fs::memfd_create("keymap", rustix::fs::MemfdFlags::CLOEXEC)?;
     let mut file = std::fs::File::from(file);
-    file.write_all(KEYMAP.as_bytes())?;
+    let keymap = keymap();
+    file.write_all(keymap.as_bytes())?;
     file.rewind()?;
     // 1 is the format `xkb_v1`.
-    keyboard.keymap(1, file.as_fd(), KEYMAP.len() as u32);
+    keyboard.keymap(1, file.as_fd(), keymap.len() as u32);
     // The seat may only now have a keyboard: give other clients time to ask for it.
     queue.roundtrip(&mut State)?;
     std::thread::sleep(Duration::from_millis(300));
 
     let mut args = std::env::args().skip(1);
     let mut time = 0;
+    let mut send = |key: u32, pressed: u32| {
+        time += 10;
+        keyboard.key(time, key, pressed);
+    };
     while let Some(command) = args.next() {
-        let mut number = || -> Result<u32, Box<dyn std::error::Error>> {
-            Ok(args.next().ok_or("a number is missing")?.parse()?)
-        };
-        let code = match command.as_str() {
-            "esc" => 1,
-            "key" => number()?,
+        let mut argument = || args.next().ok_or("an argument is missing");
+        match command.as_str() {
+            "esc" => {
+                send(1, 1);
+                send(1, 0);
+            }
+            "key" => {
+                let code = argument()?.parse()?;
+                send(code, 1);
+                send(code, 0);
+            }
+            "down" => send(argument()?.parse()?, 1),
+            "up" => send(argument()?.parse()?, 0),
+            "mods" => keyboard.modifiers(argument()?.parse()?, 0, 0, 0),
+            "type" => {
+                for letter in argument()?.chars() {
+                    let code = code_of(letter).ok_or("not a letter")?;
+                    send(code, 1);
+                    send(code, 0);
+                    queue.roundtrip(&mut State)?;
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+            }
             "sleep" => {
-                std::thread::sleep(Duration::from_millis(number()?.into()));
+                std::thread::sleep(Duration::from_millis(argument()?.parse()?));
                 continue;
             }
             other => return Err(format!("unknown command: {other}").into()),
-        };
-        for pressed in [1, 0] {
-            time += 10;
-            keyboard.key(time, code, pressed);
         }
         queue.roundtrip(&mut State)?;
         std::thread::sleep(Duration::from_millis(100));

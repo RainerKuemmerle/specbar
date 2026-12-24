@@ -1,7 +1,7 @@
-//! The menu of a tray item: what is open, the pointer on it, and how it ends.
+//! Menus, of a tray item or of applications: what is open, the pointer on it, and how it ends.
 //!
-//! The menu is asked for on the click and opened once it is there, so that a silent application
-//! never holds a grab. Each level is a popup; only the first grabs, which keeps the pointer on the
+//! A tray menu is asked for on the click and opened once it is there, so that a silent application
+//! never holds a grab; the application menu is here at once. Each level is a popup; only the first grabs, which keeps the pointer on the
 //! bar's own surfaces, gives the bar the keyboard and ends everything on a click elsewhere.
 
 use std::future::Future;
@@ -15,7 +15,7 @@ use wayland_client::protocol::{wl_seat, wl_surface};
 
 use super::{App, FALLBACK_HEIGHT, output_size};
 use crate::config::Edge;
-use crate::layout::Part;
+use crate::layout::{ItemId, Part};
 use crate::menu::{self, Hit, Params, View};
 use crate::pointer::Scroll;
 use crate::scene::Rect;
@@ -29,36 +29,55 @@ const SCROLL_STEP: i32 = 3;
 /// Popup ids of menus are apart from those of tooltips.
 const FIRST_ID: u32 = 1 << 31;
 
+/// Whose menu it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    /// The tray item of this key, which is told what happens to it.
+    Tray(u64),
+    /// The application menu, which is built here.
+    Apps,
+}
+
 /// The click that a menu answers.
 #[derive(Clone, Copy)]
-struct Request {
-    key: u64,
-    bar: u32,
-    serial: u32,
-    seat: u32,
+pub(super) struct Request {
+    pub(super) source: Source,
+    pub(super) bar: u32,
+    pub(super) serial: u32,
+    pub(super) seat: u32,
 }
 
-struct Level {
-    popup: Popup,
+pub(super) struct Level {
+    pub(super) popup: Popup,
     /// The entry whose children these are, 0 for the first level.
-    node: Entry,
-    view: View,
-    first: usize,
-    highlight: Option<usize>,
+    pub(super) node: Entry,
+    pub(super) view: View,
+    pub(super) first: usize,
+    pub(super) highlight: Option<usize>,
     /// The entries are not those that were measured.
-    stale_width: bool,
+    pub(super) stale_width: bool,
 }
 
-struct Open {
-    request: Request,
-    levels: Vec<Level>,
+/// What the first level of the application menu has beside its entries.
+pub(super) struct Search {
+    pub(super) query: String,
+    /// Of the first level, which keeps its size while the entries change.
+    pub(super) width: i32,
+    pub(super) height: i32,
+}
+
+pub(super) struct Open {
+    pub(super) request: Request,
+    pub(super) levels: Vec<Level>,
+    /// For the application menu only.
+    pub(super) search: Option<Search>,
     /// The item's place on the bar, which the first level hangs on.
     anchor: Rect,
     /// Of the bar that the menu is on.
     edge: Edge,
     /// The height a level may have, and the scale it is drawn at.
-    height: i32,
-    scale: u32,
+    pub(super) height: i32,
+    pub(super) scale: u32,
     /// The submenu that was asked for: the level it hangs on and its entry.
     wanted_sub: Option<(usize, i32)>,
     /// A changed menu is being read, and it has changed again since.
@@ -68,7 +87,7 @@ struct Open {
 
 #[derive(Default)]
 pub(super) struct Menus {
-    open: Option<Open>,
+    pub(super) open: Option<Open>,
     /// Asked for and not yet there.
     wanted: Option<Request>,
     /// The last click on a tray item.
@@ -130,14 +149,14 @@ impl Menus {
 
     pub(super) fn clicked(&mut self, key: u64, (serial, seat): (u32, u32), bar: Option<u32>) {
         self.last = bar.map(|bar| Request {
-            key,
+            source: Source::Tray(key),
             bar,
             serial,
             seat,
         });
     }
 
-    fn stop_resting(&mut self) {
+    pub(super) fn stop_resting(&mut self) {
         self.resting = None;
         self.delay = None;
         self.due = false;
@@ -147,7 +166,8 @@ impl Menus {
 impl App {
     /// Asks for the menu of the item that was last clicked.
     pub(super) fn want_menu(&mut self, key: u64) {
-        let Some(request) = self.menus.last.filter(|r| r.key == key) else {
+        let asked = |r: &Request| r.source == Source::Tray(key);
+        let Some(request) = self.menus.last.filter(asked) else {
             return;
         };
         self.close_menu();
@@ -187,26 +207,32 @@ impl App {
         let Some(mut open) = self.menus.open.take() else {
             return Vec::new();
         };
-        let key = open.request.key;
         let mut commands = Vec::new();
         // The deepest popup first, as the protocol asks.
         while let Some(level) = open.levels.pop() {
-            commands.push(event(key, level.node.id, MenuEvent::Closed));
+            if let Source::Tray(key) = open.request.source {
+                commands.push(event(key, level.node.id, MenuEvent::Closed));
+            }
         }
-        commands.push(Command::WatchMenu { key, on: false });
+        match open.request.source {
+            Source::Tray(key) => commands.push(Command::WatchMenu { key, on: false }),
+            Source::Apps => self.app_menu_closed(),
+        }
         self.text.trim();
         commands
     }
 
     /// Closes the levels after the first `keep`.
-    fn close_levels(&mut self, keep: usize) {
+    pub(super) fn close_levels(&mut self, keep: usize) {
         let Some(open) = &mut self.menus.open else {
             return;
         };
         open.wanted_sub = None;
-        let key = open.request.key;
+        let source = open.request.source;
         while open.levels.len() > keep.max(1) {
-            if let Some(level) = open.levels.pop() {
+            if let Some(level) = open.levels.pop()
+                && let Source::Tray(key) = source
+            {
                 self.tray
                     .tray
                     .send(event(key, level.node.id, MenuEvent::Closed));
@@ -220,7 +246,7 @@ impl App {
     /// Takes over a menu that has arrived, acts when the pointer has rested, and draws.
     pub(super) fn update_menu(&mut self, queue: &QueueHandle<Self>) {
         for (key, id, entry) in std::mem::take(&mut self.tray.menus) {
-            let wanted = self.menus.wanted.filter(|w| w.key == key);
+            let wanted = self.menus.wanted.filter(|w| w.source == Source::Tray(key));
             if let Some(request) = wanted.filter(|_| id == 0) {
                 self.menus.wanted = None;
                 if let Some(entry) = entry {
@@ -230,7 +256,7 @@ impl App {
                 .menus
                 .open
                 .as_ref()
-                .is_some_and(|o| o.request.key == key)
+                .is_some_and(|o| o.request.source == Source::Tray(key))
             {
                 if id == 0 {
                     self.menu_changed_to(entry.map(Rc::unwrap_or_clone), queue);
@@ -240,7 +266,8 @@ impl App {
             }
         }
         for key in std::mem::take(&mut self.tray.changed_menus) {
-            let Some(open) = self.menus.open.as_mut().filter(|o| o.request.key == key) else {
+            let mine = |o: &&mut Open| o.request.source == Source::Tray(key);
+            let Some(open) = self.menus.open.as_mut().filter(mine) else {
                 continue;
             };
             if std::mem::replace(&mut open.reading, true) {
@@ -255,11 +282,11 @@ impl App {
         }
         // An item that has gone takes its menu along.
         let asked = self.menus.open.as_ref().map(|o| o.request);
-        if let Some(request) = asked.or(self.menus.wanted)
+        if let Some(Source::Tray(key)) = asked.or(self.menus.wanted).map(|r| r.source)
             && self
                 .tray
                 .tray
-                .item(request.key)
+                .item(key)
                 .is_none_or(|i| i.props.menu.is_empty())
         {
             self.close_menu();
@@ -267,11 +294,12 @@ impl App {
         if std::mem::take(&mut self.menus.due)
             && let Some((level, index)) = self.menus.resting
         {
-            self.rest_on(level, index);
+            self.rest_on(level, index, queue);
         }
         if let Some((level, by)) = self.menus.scroll_wanted.take() {
             self.scroll_menu(level, by, queue);
         }
+        self.update_app_menu(queue);
         self.draw_menu(queue);
     }
 
@@ -279,12 +307,28 @@ impl App {
         if node.children.is_empty() {
             return;
         }
+        let Source::Tray(key) = request.source else {
+            return;
+        };
+        let part = |id: ItemId| id.part == Part::Tray(key);
+        self.open_popups(request, node, part, queue);
+        if self.menus.open.is_some() {
+            self.tray.tray.send(event(key, 0, MenuEvent::Opened));
+            self.tray.tray.send(Command::WatchMenu { key, on: true });
+        }
+    }
+
+    /// Opens the first level of `node` beside the item of the request's bar that `item` picks.
+    pub(super) fn open_popups(
+        &mut self,
+        request: Request,
+        node: Entry,
+        item: impl Fn(ItemId) -> bool,
+        queue: &QueueHandle<Self>,
+    ) {
         let Some((scale, edge, size, room, target)) = self.outputs.iter().find_map(|o| {
             let bar = o.bar.as_ref().filter(|b| b.id == request.bar)?;
-            let target = bar
-                .targets
-                .iter()
-                .find(|t| t.id.part == Part::Tray(request.key))?;
+            let target = bar.targets.iter().find(|t| item(t.id))?;
             let size = bar.size?;
             // Beside a horizontal bar, what it leaves of the output.
             let room = if bar.edge.horizontal() {
@@ -306,9 +350,12 @@ impl App {
         for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
             bar.popup = None;
         }
+        let search =
+            (request.source == Source::Apps).then(|| self.app_search_size(&node, room, scale));
         let open = Open {
             request,
             levels: Vec::new(),
+            search,
             anchor,
             edge,
             height: room,
@@ -320,11 +367,7 @@ impl App {
         self.menus.open = Some(open);
         if !self.push_level(node, queue) {
             self.menus.open = None;
-            return;
         }
-        let key = request.key;
-        self.tray.tray.send(event(key, 0, MenuEvent::Opened));
-        self.tray.tray.send(Command::WatchMenu { key, on: true });
     }
 
     fn open_submenu(&mut self, id: i32, node: Entry, queue: &QueueHandle<Self>) {
@@ -338,23 +381,22 @@ impl App {
         if open.levels.len() != level + 1 || node.children.is_empty() {
             return;
         }
-        let key = open.request.key;
+        let Source::Tray(key) = open.request.source else {
+            return;
+        };
         if self.push_level(node, queue) {
             self.tray.tray.send(event(key, id, MenuEvent::Opened));
         }
     }
 
     /// Adds a level showing the children of `node`.
-    fn push_level(&mut self, node: Entry, queue: &QueueHandle<Self>) -> bool {
+    pub(super) fn push_level(&mut self, node: Entry, queue: &QueueHandle<Self>) -> bool {
         let Some(open) = &mut self.menus.open else {
             return false;
         };
         let config = &self.config.menu;
-        let params = Params {
-            max_height: open.height,
-            scale: open.scale,
-            ..Params::default()
-        };
+        let search = open.search.as_ref().filter(|_| open.levels.is_empty());
+        let params = level_params(open.height, open.scale, search);
         let view = menu::view(config, &node.children, params, &mut self.text);
         let Some(anchor) = anchor(config, open, open.levels.len(), node.id, view.size.1) else {
             return false;
@@ -418,7 +460,7 @@ impl App {
     }
 
     /// Lays a level out again after its entries, scroll or highlight changed.
-    fn relayout(&mut self, index: usize, queue: &QueueHandle<Self>) {
+    pub(super) fn relayout(&mut self, index: usize, queue: &QueueHandle<Self>) {
         let Some(open) = &mut self.menus.open else {
             return;
         };
@@ -426,14 +468,13 @@ impl App {
         let Some(level) = open.levels.get(index) else {
             return;
         };
-        let params = Params {
-            max_height: open.height,
-            first: level.first,
-            highlight: level.highlight,
-            scale: open.scale,
-            width: (!level.stale_width).then_some(level.view.size.0),
-            ..Params::default()
-        };
+        let search = open.search.as_ref().filter(|_| index == 0);
+        let mut params = level_params(open.height, open.scale, search);
+        params.first = level.first;
+        params.highlight = level.highlight;
+        if search.is_none() && !level.stale_width {
+            params.width = Some(level.view.size.0);
+        }
         let view = menu::view(config, &level.node.children, params, &mut self.text);
         let Some(anchor) = anchor(config, open, index, level.node.id, view.size.1) else {
             return self.close_levels(index);
@@ -457,13 +498,17 @@ impl App {
         }
     }
 
-    fn draw_menu(&mut self, queue: &QueueHandle<Self>) {
+    pub(super) fn draw_menu(&mut self, queue: &QueueHandle<Self>) {
         let (Some(open), Some(shm)) = (&mut self.menus.open, &self.globals.shm) else {
             return;
         };
         let scale = open.scale;
         for level in &mut open.levels {
-            let scene = level.view.scene.clone();
+            let mut scene = level.view.scene.clone();
+            if open.request.source == Source::Apps {
+                self.app_menu
+                    .defer_icons(&mut scene, scale, &self.icons, &self.runtime);
+            }
             level
                 .popup
                 .draw(scene, scale, &mut self.text, &mut self.icons, shm, queue);
@@ -478,8 +523,11 @@ impl App {
         open.reading = false;
         if std::mem::take(&mut open.changed_again) {
             open.reading = true;
+            let Source::Tray(key) = open.request.source else {
+                return;
+            };
             self.tray.tray.send(Command::OpenMenu {
-                key: open.request.key,
+                key,
                 id: 0,
                 changed: true,
             });
@@ -552,20 +600,7 @@ impl App {
             return;
         }
         level.highlight = over;
-        let params = Params {
-            max_height: open.height,
-            first: level.first,
-            highlight: over,
-            scale: open.scale,
-            width: Some(level.view.size.0),
-            ..Params::default()
-        };
-        level.view = menu::view(
-            &self.config.menu,
-            &level.node.children,
-            params,
-            &mut self.text,
-        );
+        self.redraw_level(under);
         self.menus.stop_resting();
         if let Some(index) = over {
             self.menus.resting = Some((under, index));
@@ -585,15 +620,27 @@ impl App {
         let Some(level) = open.levels.get_mut(under) else {
             return;
         };
+        // What the keyboard is on stays marked in the application menu.
+        if below.is_none() && open.request.source == Source::Apps {
+            return;
+        }
         level.highlight = level.node.children.iter().position(|e| Some(e.id) == below);
-        let params = Params {
-            max_height: open.height,
-            first: level.first,
-            highlight: level.highlight,
-            scale: open.scale,
-            width: Some(level.view.size.0),
-            ..Params::default()
+        self.redraw_level(under);
+    }
+
+    /// Lays a level out again without a change of its size.
+    pub(super) fn redraw_level(&mut self, index: usize) {
+        let Some(open) = &mut self.menus.open else {
+            return;
         };
+        let search = open.search.as_ref().filter(|_| index == 0);
+        let Some(level) = open.levels.get_mut(index) else {
+            return;
+        };
+        let mut params = level_params(open.height, open.scale, search);
+        params.first = level.first;
+        params.highlight = level.highlight;
+        params.width = Some(level.view.size.0);
         level.view = menu::view(
             &self.config.menu,
             &level.node.children,
@@ -603,7 +650,10 @@ impl App {
     }
 
     /// The pointer rests on an entry: its submenu opens, and any other closes.
-    fn rest_on(&mut self, level: usize, index: usize) {
+    fn rest_on(&mut self, level: usize, index: usize, queue: &QueueHandle<Self>) {
+        if self.app_menu_open() {
+            return self.app_rest_on(level, index, queue);
+        }
         let Some(open) = &self.menus.open else {
             return;
         };
@@ -624,7 +674,9 @@ impl App {
             && level + 1 < crate::tray::menu::MAX_DEPTH as usize
         {
             open.wanted_sub = Some((level, id));
-            let key = open.request.key;
+            let Source::Tray(key) = open.request.source else {
+                return;
+            };
             self.tray.tray.send(Command::OpenMenu {
                 key,
                 id,
@@ -651,10 +703,13 @@ impl App {
                 };
                 if entry.submenu {
                     self.menus.stop_resting();
-                    return self.rest_on(under, index);
+                    return self.rest_on(under, index, queue);
                 }
                 let id = entry.id;
-                let key = open.request.key;
+                let Source::Tray(key) = open.request.source else {
+                    let popup = level.popup.surface().clone();
+                    return self.app_choose(id, (serial, seat), popup, queue);
+                };
                 let seat = self.seats.iter().find(|s| s.name == seat);
                 let click = seat.map(|seat| Click {
                     serial,
@@ -679,7 +734,7 @@ impl App {
         }
     }
 
-    fn scroll_menu(&mut self, index: usize, by: i32, queue: &QueueHandle<Self>) {
+    pub(super) fn scroll_menu(&mut self, index: usize, by: i32, queue: &QueueHandle<Self>) {
         let Some(level) = self
             .menus
             .open
@@ -693,6 +748,30 @@ impl App {
         self.menus.stop_resting();
         self.close_levels(index + 1);
         self.relayout(index, queue);
+    }
+}
+
+/// How a level is laid out; `search` is that of the first level of the application menu.
+fn level_params(height: i32, scale: u32, search: Option<&Search>) -> Params<'_> {
+    let mut params = Params {
+        max_height: height,
+        scale,
+        ..Params::default()
+    };
+    if let Some(search) = search {
+        params.width = Some(search.width);
+        params.height = Some(search.height);
+        params.header = Some(header(&search.query));
+    }
+    params
+}
+
+/// The line above the applications: what was typed, or a hint.
+pub(super) fn header(query: &str) -> (&str, bool) {
+    if query.is_empty() {
+        ("Type to search", true)
+    } else {
+        (query, false)
     }
 }
 

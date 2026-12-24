@@ -16,25 +16,55 @@ const FALLBACK_ICON: &str = "application-x-executable";
 const CATEGORY_ID: i32 = 10_000;
 const SESSION_ID: i32 = 20_000;
 
-/// The categories as they stand in the menu: label, icon, and the `Categories` of the files that
-/// belong to it.
-const CATEGORIES: [(&str, &str, &[&str]); 12] = [
-    ("Accessories", "applications-accessories", &["Utility"]),
-    ("Development", "applications-development", &["Development"]),
-    ("Education", "applications-education", &["Education"]),
-    ("Games", "applications-games", &["Game"]),
-    ("Graphics", "applications-graphics", &["Graphics"]),
-    ("Internet", "applications-internet", &["Network"]),
+/// The categories as they stand in the menu: label, the icons that would do, best first, and
+/// the `Categories` of the files that belong to it.
+type Category = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+const CATEGORIES: [Category; 12] = [
+    (
+        "Accessories",
+        &["applications-accessories", "applications-utilities"],
+        &["Utility"],
+    ),
+    (
+        "Development",
+        &["applications-development", "applications-engineering"],
+        &["Development"],
+    ),
+    (
+        "Education",
+        &["applications-education", "accessories-dictionary"],
+        &["Education"],
+    ),
+    ("Games", &["applications-games"], &["Game"]),
+    ("Graphics", &["applications-graphics"], &["Graphics"]),
+    (
+        "Internet",
+        &["applications-internet", "web-browser"],
+        &["Network"],
+    ),
     (
         "Multimedia",
-        "applications-multimedia",
+        &["applications-multimedia"],
         &["AudioVideo", "Audio", "Video"],
     ),
-    ("Office", "applications-office", &["Office"]),
-    ("Science", "applications-science", &["Science"]),
-    ("Settings", "preferences-system", &["Settings"]),
-    ("System", "applications-system", &["System"]),
-    ("Other", "applications-other", &[]),
+    (
+        "Office",
+        &["applications-office", "x-office-document"],
+        &["Office"],
+    ),
+    ("Science", &["applications-science"], &["Science"]),
+    ("Settings", &["preferences-system"], &["Settings"]),
+    ("System", &["applications-system"], &["System"]),
+    (
+        "Other",
+        &["applications-other", "application-x-executable"],
+        &[],
+    ),
 ];
 
 /// Of an application with several main categories, the first of these counts.
@@ -71,13 +101,14 @@ impl Session {
         Self::ShutDown,
     ];
 
-    fn face(self) -> (&'static str, &'static str) {
+    /// The label and the icons that would do.
+    fn face(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Self::Lock => ("Lock", "system-lock-screen"),
-            Self::LogOut => ("Log out", "system-log-out"),
-            Self::Suspend => ("Suspend", "system-suspend"),
-            Self::Restart => ("Restart", "system-reboot"),
-            Self::ShutDown => ("Shut down", "system-shutdown"),
+            Self::Lock => ("Lock", &["system-lock-screen"]),
+            Self::LogOut => ("Log out", &["system-log-out"]),
+            Self::Suspend => ("Suspend", &["system-suspend", "weather-clear-night"]),
+            Self::Restart => ("Restart", &["system-reboot"]),
+            Self::ShutDown => ("Shut down", &["system-shutdown"]),
         }
     }
 }
@@ -190,9 +221,10 @@ impl Apps {
     }
 
     /// The first level: the categories that are not empty, and the commands of `session`.
-    pub fn tree(&self, session: &[Session]) -> Entry {
+    /// `icon` picks the name of each of theirs from those that would do.
+    pub fn tree(&self, session: &[Session], mut icon: impl FnMut(&[&str]) -> String) -> Entry {
         let mut root = Entry::default();
-        for (index, (label, icon, _)) in CATEGORIES.iter().enumerate() {
+        for (index, (label, icons, _)) in CATEGORIES.iter().enumerate() {
             let children: Vec<Entry> = (0..self.apps.len())
                 .filter(|i| self.apps[*i].category == index)
                 .map(|i| self.entry(i))
@@ -204,7 +236,7 @@ impl Apps {
                 id: CATEGORY_ID + index as i32,
                 label: (*label).to_owned(),
                 enabled: true,
-                icon_name: (*icon).to_owned(),
+                icon_name: icon(icons),
                 submenu: true,
                 children,
                 ..Entry::default()
@@ -220,12 +252,12 @@ impl Apps {
             });
         }
         for which in session {
-            let (label, icon) = which.face();
+            let (label, icons) = which.face();
             root.children.push(Entry {
                 id: SESSION_ID + *which as i32,
                 label: label.to_owned(),
                 enabled: true,
-                icon_name: icon.to_owned(),
+                icon_name: icon(icons),
                 ..Entry::default()
             });
         }
@@ -316,6 +348,10 @@ mod tests {
         Apps::read(&dirs, &Reader::default()).0
     }
 
+    fn first(names: &[&str]) -> String {
+        names[0].to_owned()
+    }
+
     fn labels(entry: &Entry) -> Vec<&str> {
         entry.children.iter().map(|e| e.label.as_str()).collect()
     }
@@ -351,7 +387,7 @@ mod tests {
         temp.write("system/junk.desktop", [0xff, 0, 0xfe]);
         let apps = read(&temp);
         assert_eq!(apps.len(), 6);
-        let tree = apps.tree(&[Session::Lock, Session::ShutDown]);
+        let tree = apps.tree(&[Session::Lock, Session::ShutDown], first);
         assert_eq!(
             labels(&tree),
             [
@@ -383,7 +419,7 @@ mod tests {
 
     #[test]
     fn nothing_installed_says_so() {
-        let tree = Apps::default().tree(&[]);
+        let tree = Apps::default().tree(&[], first);
         assert_eq!(labels(&tree), ["No applications found"]);
         assert!(!tree.children[0].enabled);
     }

@@ -188,6 +188,12 @@ pub fn paint(
 
 /// Draws an icon into the middle of `target`, rendered at the device pixels it covers, so that it
 /// stays sharp.
+/// The side, in device pixels, at which an icon in `rect` is drawn.
+pub fn icon_side(rect: Rect, scale: u32) -> u32 {
+    let target = scale_rect(rect, scale);
+    target.width.min(target.height).max(0).unsigned_abs()
+}
+
 fn draw_icon(pixmap: &mut Pixmap, target: Rect, icon: impl FnOnce(u32) -> Option<Rc<Pixmap>>) {
     let side = target.width.min(target.height).max(0);
     if let Some(icon) = icon(side.unsigned_abs()) {

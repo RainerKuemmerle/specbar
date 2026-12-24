@@ -28,6 +28,7 @@ impl App {
 
     pub(super) fn button_click(
         &mut self,
+        (bar, item): (u32, ItemId),
         name: &str,
         button: u32,
         input: (u32, u32),
@@ -39,7 +40,7 @@ impl App {
         let command = match button {
             BTN_LEFT => match &config.left {
                 LeftClick::Run(command) => Some(command),
-                LeftClick::Apps => None,
+                LeftClick::Apps => return self.open_app_menu(bar, item, input, queue),
             },
             BTN_MIDDLE => config.middle_command.as_ref(),
             BTN_RIGHT => config.right_command.as_ref(),

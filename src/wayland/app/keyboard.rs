@@ -1,14 +1,59 @@
 //! The keyboard of the seats. The bar's surfaces never ask for it: it has it only while a popup
 //! holds a grab, such as a menu, for which the compositor hands it over. So the keys that arrive
-//! here are meant for that popup: Escape for any, and the calendar's keys.
+//! here are meant for that popup: Escape for any, the calendar's keys, and all of them for the
+//! application menu, which alone reads the keymap.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use wayland_client::protocol::wl_keyboard;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 use super::App;
+use crate::keymap::{Key, Modifiers};
 
-/// Linux's code of the key, which Wayland sends as it is. The keymap is not consulted.
+/// Linux's code of the key, which Wayland sends as it is. Menus of tray items and the calendar
+/// take it as it is, without the keymap.
 const KEY_ESC: u32 = 1;
+/// Faster than this no key repeats, per second.
+const MAX_RATE: i32 = 100;
+
+/// A key that is held down and repeats.
+struct Held {
+    code: u32,
+    serial: u32,
+    seat: u32,
+    next: Pin<Box<dyn Future<Output = ()>>>,
+}
+
+#[derive(Default)]
+pub(super) struct Repeat {
+    /// Keys a second, and milliseconds before the first repeat, as the compositor says.
+    info: (i32, i32),
+    held: Option<Held>,
+    due: bool,
+}
+
+impl Repeat {
+    pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(held) = &mut self.held else {
+            return Poll::Pending;
+        };
+        if self.due {
+            return Poll::Pending;
+        }
+        std::task::ready!(held.next.as_mut().poll(cx));
+        self.due = true;
+        Poll::Ready(())
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.held = None;
+        self.due = false;
+    }
+}
 
 impl App {
     /// Steps back from what has the keyboard: the innermost submenu, then the menu.
@@ -19,29 +64,104 @@ impl App {
             self.menu_escape();
         }
     }
+
+    fn key_pressed(&mut self, code: u32, serial: u32, seat: u32, queue: &QueueHandle<Self>) {
+        self.repeat.stop();
+        if !self.app_menu_open() {
+            if code == KEY_ESC {
+                self.escape();
+            } else {
+                self.calendar_key(code);
+            }
+            return;
+        }
+        let key = self.app_menu.keymap.press(code);
+        let Some(key) = key else {
+            // Without a keymap Escape still closes.
+            if code == KEY_ESC {
+                self.app_key(Key::Escape, (serial, seat), queue);
+            }
+            return;
+        };
+        // What starts or opens something is not to be done again by holding the key.
+        let once = matches!(key, Key::Enter | Key::Escape | Key::Left | Key::Right);
+        let (rate, delay) = self.repeat.info;
+        if !once && rate > 0 && self.app_menu.keymap.repeats(code) {
+            let delay = Duration::from_millis(delay.max(0).unsigned_abs().into());
+            self.repeat.held = Some(Held {
+                code,
+                serial,
+                seat,
+                next: Box::pin(self.runtime.sleep(delay)),
+            });
+        }
+        self.app_key(key, (serial, seat), queue);
+    }
+
+    /// Types the held key again when its time has come.
+    pub(super) fn update_repeat(&mut self, queue: &QueueHandle<Self>) {
+        if !std::mem::take(&mut self.repeat.due) {
+            return;
+        }
+        let rate = self.repeat.info.0.clamp(1, MAX_RATE);
+        let Some(held) = &mut self.repeat.held else {
+            return;
+        };
+        let pause = Duration::from_secs(1) / rate.unsigned_abs();
+        held.next = Box::pin(self.runtime.sleep(pause));
+        let (code, input) = (held.code, (held.serial, held.seat));
+        match self.app_menu.keymap.press(code) {
+            Some(key) if self.app_menu_open() => self.app_key(key, input, queue),
+            _ => self.repeat.stop(),
+        }
+    }
 }
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for App {
+impl Dispatch<wl_keyboard::WlKeyboard, u32> for App {
     fn event(
         app: &mut Self,
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
-        _: &(),
+        seat: &u32,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        queue: &QueueHandle<Self>,
     ) {
-        // The keymap's file is closed by dropping the event.
-        if let wl_keyboard::Event::Key {
-            key,
-            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } = event
-        {
-            if key == KEY_ESC {
-                app.escape();
-            } else {
-                app.calendar_key(key);
+        match event {
+            // Kept, and compiled only when the application menu is typed into.
+            wl_keyboard::Event::Keymap { format, fd, size } => {
+                if format == WEnum::Value(wl_keyboard::KeymapFormat::XkbV1) {
+                    app.app_menu.keymap.set_source(fd, size);
+                } else {
+                    app.app_menu.keymap.forget();
+                }
             }
+            wl_keyboard::Event::Key {
+                serial,
+                key,
+                state: WEnum::Value(state),
+                ..
+            } => {
+                if state == wl_keyboard::KeyState::Pressed {
+                    app.key_pressed(key, serial, *seat, queue);
+                } else if app.repeat.held.as_ref().is_some_and(|h| h.code == key) {
+                    app.repeat.stop();
+                }
+            }
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => app.app_menu.keymap.set_modifiers(Modifiers {
+                depressed: mods_depressed,
+                latched: mods_latched,
+                locked: mods_locked,
+                group,
+            }),
+            wl_keyboard::Event::RepeatInfo { rate, delay } => app.repeat.info = (rate, delay),
+            wl_keyboard::Event::Leave { .. } => app.repeat.stop(),
+            _ => {}
         }
     }
 }

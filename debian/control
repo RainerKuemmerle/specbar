@@ -1,0 +1,34 @@
+Source: specbar
+Section: x11
+Priority: optional
+Maintainer: Rainer Kuemmerle <rainer.kuemmerle@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo (>= 1.89),
+ rustc (>= 1.89),
+ python3,
+ dbus <!nocheck>,
+ tzdata <!nocheck>,
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: specbar
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+Recommends:
+ fonts-dejavu-core,
+ upower,
+ libnotify-bin,
+Suggests:
+ pavucontrol,
+ pipewire-pulse | pulseaudio,
+ labwc,
+Description: simple status bar for Wayland, in the spirit of tint2
+ specbar shows a launcher, a taskbar, a system tray, battery, volume and a
+ clock with a calendar on one edge of each monitor. It needs a compositor
+ with the layer shell protocol, such as labwc.
+ .
+ One box per workspace, as tint2 shows, needs the IPC of a labwc fork;
+ without it there is one list of all windows.

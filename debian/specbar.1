@@ -1,0 +1,33 @@
+.TH SPECBAR 1 "2026-12-24" "specbar 0.1.0" "User Commands"
+.SH NAME
+specbar \- status bar for Wayland
+.SH SYNOPSIS
+.B specbar
+.RB [ \-c
+.IR FILE ]
+.SH DESCRIPTION
+Shows a bar on every monitor of a Wayland compositor with the layer shell
+protocol: launcher, taskbar, tray, battery, volume and clock.
+It runs until it gets SIGTERM or SIGINT, or the compositor goes away.
+.PP
+The configuration file is read again when it changes.
+.PP
+The process that is started runs the bar as a child of the same name, and
+starts it again after a crash, at most three times in a minute.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-config " " \fIFILE\fR
+Read this configuration file, which must exist.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/specbar/config.toml
+The configuration file, usually
+.IR ~/.config/specbar/config.toml .
+Without one the defaults apply.
+.TP
+.I /usr/share/doc/specbar/
+The guides and example configurations.
+.SH EXIT STATUS
+0 after SIGTERM or SIGINT, 1 for a bad configuration or a lost compositor,
+2 for wrong arguments.
+After too many crashes it is that of the last one.

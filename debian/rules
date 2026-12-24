@@ -1,0 +1,40 @@
+#!/usr/bin/make -f
+# See "Debian package" in README.md. With a directory `vendor` (`cargo vendor`) the build takes the
+# crates from there and needs no network; without it cargo fetches what Cargo.lock names.
+
+export CARGO_TARGET_DIR = $(CURDIR)/debian/cargo-target
+CARGO_FLAGS = --locked
+ifneq ($(wildcard vendor),)
+CARGO_FLAGS += --offline \
+	--config 'source.crates-io.replace-with="vendored"' \
+	--config 'source.vendored.directory="vendor"'
+endif
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release $(CARGO_FLAGS)
+	python3 -I debian/licences.py debian/cargo-target/third-party-licenses $(CARGO_FLAGS)
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test $(CARGO_FLAGS)
+endif
+
+override_dh_auto_install:
+	install -D -m 0755 debian/cargo-target/release/specbar debian/specbar/usr/bin/specbar
+
+override_dh_installdocs:
+	dh_installdocs README.md debian/cargo-target/third-party-licenses
+
+override_dh_auto_clean:
+	rm -rf debian/cargo-target
+
+# The vendored crates have files named *.orig that dh_clean would take for leftovers, and that
+# cargo checks.
+override_dh_clean:
+	dh_clean -Xvendor/
+
+# Cargo has stripped the binary.
+override_dh_dwz:

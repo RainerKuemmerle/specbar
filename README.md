@@ -51,16 +51,21 @@ the fonts of the tint2 look; the defaults use your generic fonts.
   command of your choice instead.
 - **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume and the
   clock.
-- Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
-- One thread, driven by events: idle, it wakes once a minute for the clock.
+- Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
+  the bar follows; no restart.
+- **Per monitor:** another edge, size or set of modules, or no bar
+  ([`[[monitor]]`](docs/configuration.md#monitor)).
+- **Starts again after a crash**, and gives up if it keeps crashing.
+- Driven by events: idle, it wakes once a minute for the clock.
 
 ## Status
 
 Young. It has everything its reference setup needs, but **it has not been used as a daily bar**:
 try it beside your bar first ([switching](docs/switching.md)).
 
-- **Missing:** configuration reload, per-monitor settings, restart after a crash. Icon and font
-  sizes do not follow the bar's thickness: they have keys of their own.
+- **Missing:** themes, and a sign on the bar itself that the saved configuration has a mistake
+  (it is only named on standard error). Icon and font sizes do not follow the bar's thickness:
+  they have keys of their own.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
@@ -68,9 +73,11 @@ try it beside your bar first ([switching](docs/switching.md)).
   of random input without a crash or growth ([numbers](docs/performance.md)). Those long runs
   were of the left bar. The right, top and bottom bars were checked by screenshots at scales 1
   and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests. The workspace indicator was
-  tried the same way, on all four edges and two virtual outputs.
-- **Not tried:** real hardware output, hotplug of a real monitor, suspend and resume, touch,
-  days of running, and any compositor other than labwc. The tray was tried on a private bus
+  tried the same way, on all four edges and two virtual outputs. So were reloading, the
+  `[[monitor]]` sections and the restart after a crash, which was provoked by signals.
+- **Not tried:** real hardware output, hotplug of a real monitor and its description, suspend
+  and resume, touch, days of running, and any compositor other than labwc. The Debian package
+  was built on Ubuntu 26.04 (amd64) and run from its unpacked files, never installed. The tray was tried on a private bus
   against test items and one real application; `nm-applet` only registered there.
   The battery was tried only against a made-up UPower: no real discharge, charge or unplugging.
   The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
@@ -109,6 +116,22 @@ cargo install --locked --path .      # installs to ~/.cargo/bin/specbar
 
 Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with Ctrl-C.
 
+### Debian package
+
+`debian/` builds a package from a clone. It needs `debhelper`, `python3`, Rust 1.89 or newer and
+`dpkg-dev`, and `dbus` for the tests.
+
+```sh
+cargo vendor                        # optional: the crates into vendor/, for a build without network
+dpkg-buildpackage -b -us -uc        # add -d if your Rust comes from rustup, not from packages
+sudo apt install ../specbar_0.1.0_*.deb
+```
+
+Without `vendor/`, cargo downloads the crates named in `Cargo.lock` while the package is built,
+which Debian's own build servers would not allow. The Rust libraries are linked into the program;
+their licences are collected into `/usr/share/doc/specbar/third-party-licenses.gz`. The program
+is then `/usr/bin/specbar`, so use that path below. `DEB_BUILD_OPTIONS=nocheck` skips the tests.
+
 ## Start it with labwc
 
 Add to `~/.config/labwc/autostart`:
@@ -119,6 +142,12 @@ Add to `~/.config/labwc/autostart`:
 
 It takes effect at the next login. A bar you already run there stays unless you remove its line;
 [switching](docs/switching.md) has the steps, the checks and the way back.
+
+specbar needs no help to come back after a crash. The process you start only watches over a
+second one of the same name, which is the bar; `ps` shows both, and `pkill -x specbar` ends both.
+It starts the bar again after a panic or a fatal signal, at most three times within a minute, and
+never after a configuration or usage error, SIGTERM, SIGINT or the end of the compositor.
+Programs you started from the bar keep running.
 
 ## Configure it
 
@@ -145,7 +174,8 @@ size = 36
 [examples/config.toml](examples/config.toml) has every default.
 [examples/tint2.toml](examples/tint2.toml) is a fuller setup after one user's tint2 and waybar:
 launcher, start and screenshot buttons, volume, a German calendar. specbar reads the file when it
-starts. [Switching](docs/switching.md) says how to try it beside your bar.
+starts and again [whenever it changes](docs/configuration.md#changing-it-while-specbar-runs).
+[Switching](docs/switching.md) says how to try it beside your bar.
 
 ## Documentation
 

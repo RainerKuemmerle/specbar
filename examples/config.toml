@@ -4,6 +4,11 @@
 # Every key is explained in docs/configuration.md.
 # Lengths are logical pixels.
 
+# specbar reads this file again whenever it changes. A monitor can differ from [panel]:
+# [[monitor]]
+# name = "HDMI-A-1"          # the connector, and/or description = "part of make, model, serial"
+# position = "bottom"        # also size and items; or bar = false for none
+
 [panel]
 position = "left"            # "left", "right", "top" or "bottom"; top and bottom are horizontal
 size = 42                    # thickness: the width of a vertical bar, the height of a horizontal one

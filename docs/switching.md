@@ -26,6 +26,8 @@ In a terminal of your session:
 ~/.cargo/bin/specbar
 ```
 
+Keep the file open in an editor: each save shows at once.
+
 Your bar stays. specbar appears beside it (next to a bar on the left edge) and both reserve their
 room. Messages go to the terminal; [troubleshooting](troubleshooting.md) explains them. Stop it
 with Ctrl-C.
@@ -56,7 +58,8 @@ specbar's configuration, such as scripts in `~/.local/bin`: write `"$HOME/.local
 nm-applet --indicator &
 ```
 
-Then log out and in.
+Then log out and in. Installed [from the Debian package](../README.md#debian-package), the line
+is `/usr/bin/specbar >"$HOME/.cache/specbar.log" 2>&1 &`.
 
 ## 4. Check after login
 

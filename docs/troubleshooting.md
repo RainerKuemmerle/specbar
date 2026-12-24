@@ -2,7 +2,7 @@
 
 specbar prints what goes wrong to standard error, each line starting with `specbar:`. When labwc
 starts it from `autostart`, that output goes where labwc's goes. To read it, stop the running bar
-(`kill` its PID) and start `specbar` from a terminal.
+(`pkill -x specbar`) and start `specbar` from a terminal.
 
 ## It does not start
 
@@ -30,6 +30,23 @@ The exit status is 1, or 2 for wrong arguments.
 | `the compositor does not offer NAME` | specbar needs `wl_compositor`, `wl_shm` and `zwlr_layer_shell_v1`. Compositors without layer shell, such as GNOME's, cannot run it |
 | `lost the Wayland connection: …` | The compositor ended, or reported a protocol error. In the second case please report the line |
 | `cannot set up the event loop: …` | A system error; the reason follows |
+
+## It vanishes, or comes back by itself
+
+Two processes are called `specbar`: the one you started, and the bar, its child. After a crash of
+the bar it is started again, and the crash is in the log. Please report it.
+
+| Message | Meaning |
+|---|---|
+| `crashed (REASON); starting it again` | A panic (`exit status: 101`, with the panic's own message above) or a fatal signal |
+| `crashed (REASON), too often; giving up` | The fourth crash within a minute. specbar ends with status 101, or 128 plus the signal |
+| `cannot restart after a crash: …` | A system error; the bar runs without this safety net |
+| `cannot ask to end with the supervisor: …` | A system error: if the first process is killed, stop the second yourself |
+
+A kill with SIGKILL, such as the kernel's for lack of memory, counts as a crash. To stop specbar,
+send SIGTERM or SIGINT to either process, or run `pkill -x specbar`. A battery warning may come
+once more after a restart. Tray icons come back for applications that register again when a new
+tray appears, as most do.
 
 ## A change of the configuration does not show
 

@@ -28,6 +28,23 @@ Xwayland.
 - The three are not equal in what they do: waybar read a real battery and showed no
   tray icons here; tint2 had no tray items or volume, and needs Xwayland, which is not counted.
 
+## Since the restart after a crash
+
+The bar now runs as the child of a second process of its own, which only waits for it. The
+tables here are from before that. Measured again on the same machine, the old build against the
+new one in turn (every module but the workspaces, two tray items, made-up battery and sound
+server):
+
+| | wakeups in 180 s | CPU in 180 s | RSS | PSS | private dirty |
+|---|---|---|---|---|---|
+| before: one process | 6 | 10 ms | 15.5 MB | 12.8 MB | 1.8 MB |
+| now: the bar | | | 15.3 MB | 11.8 MB | 1.8 MB |
+| now: the waiting process | | | 4.6 MB | 1.5 MB | 0.5 MB |
+| now: both | 6 | 10 ms | | 13.3 MB | 2.3 MB |
+
+The waiting process has one thread and did not wake once while the bar ran. It costs about
+0.5 MB of memory. RSS of the two cannot be added, since they share the program's code.
+
 ## Release profile
 
 `Cargo.toml` builds releases with full link-time optimisation, one codegen unit and stripped

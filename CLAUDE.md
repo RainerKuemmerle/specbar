@@ -46,6 +46,11 @@ cargo build
 scripts/headless-labwc.sh SCRIPT   # throwaway labwc and session bus; read the script's header
 ```
 
+specbar is two processes: `$!` is the one that waits, the bar is its child
+(`/proc/$!/task/$!/children`). A rig whose bar has no battery configuration runs the real
+`notify-send` on a low battery: put a stub of it first in `PATH`, or D-Bus activation starts a
+notification daemon on the rig's bus.
+
 Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compositor.
 
 - `cargo build --examples` gives `target/debug/examples/vpointer`, which can hold a button down
@@ -115,6 +120,13 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 
 - `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
+- `src/supervise.rs`: the process the user starts, which runs the bar as a child and starts it
+  again after a crash. No loop, no Wayland
+- `src/watch.rs`: inotify on the files that are read again, through symlinks and missing
+  directories; a further file (a theme) goes into `Source::new`'s list
+- `src/wayland/app/reload.rs`: applying a new configuration to the running bar. Whatever is
+  built from `Config` in `App::new` must be rebuilt in `App::apply`. `App::sections` has one
+  `Config` per `[[monitor]]`, chosen by `bar_config(bar)`
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
   format in `docs/configuration.md`
@@ -166,6 +178,7 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/file.rs`: bounded reading of files
 - `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers,
   starting with an activation token (`activation.rs`)
+- `debian/`: the package; `licences.py` collects the linked crates' licences at build time
 - `tests/common/mod.rs`: fake compositor for running the binary
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
   tooltips (the popup protocol), Escape on a menu (`escape.rs`), a bar on each edge (`edges.rs`:
@@ -175,7 +188,8 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
   volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
-  user documentation (`docs.rs`), the calendar (`calendar.rs`, which reads what it shows by
+  user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
+  (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by
   pasting a clicked day)
 
 ## Adding a module

@@ -114,11 +114,23 @@ fn follows_the_server_through_changes_nonsense_and_absence() {
             server.command("hang off");
             wait("answer", &client, at(42)).await;
 
+            // Nor does a reply to nothing count as one.
+            server.command("hang on");
+            server.command("sink one vol=43");
+            let until = Instant::now() + Duration::from_secs(10);
+            while client.borrow().sink().is_some() {
+                assert!(Instant::now() < until, "the deadline was put off");
+                server.command("unknown");
+                runtime.sleep(Duration::from_millis(100)).await;
+            }
+            server.command("hang off");
+            wait("answer again", &client, at(43)).await;
+
             server.command("stop");
             wait("no server", &client, none).await;
             runtime.sleep(Duration::from_millis(300)).await;
             server.command("start");
-            wait("server again", &client, at(42)).await;
+            wait("server again", &client, at(43)).await;
             assert_eq!(server.writes(), Vec::<String>::new());
         })
         .await;
@@ -188,12 +200,16 @@ fn a_running_bar_shows_the_volume_and_obeys_the_mouse() {
     let server = Server::start(&socket);
     server.command("sink one vol=95,95");
     server.command("default one");
+    // Not yet there, so that its appearance is a drawing of its own.
+    server.command("stop");
     let config = format!(
         "[panel]\nitems = [\"volume\"]\n[volume]\ncommand = 'echo mixer >> {}'\n",
         log.display()
     );
     let mut session = bar(fake, &config);
     let surface = session.surface;
+    session.drain();
+    server.command("start");
     // Drawn again once the volume is known.
     session.until(surface, 6);
     session.drain();

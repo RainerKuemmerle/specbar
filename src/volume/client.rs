@@ -176,9 +176,9 @@ impl Link {
             }
             protocol::REPLY | protocol::ERROR => {
                 let error = command == protocol::ERROR;
-                // A reply, whatever to, shows that the server is there.
-                self.deadline = None;
+                // Only an answer to a request moves the deadline.
                 if state.answered(tag) {
+                    self.deadline = None;
                     // Refused: what was asked is not so.
                     if error {
                         state.forget();
@@ -186,6 +186,7 @@ impl Link {
                     self.stale = true;
                 } else if let Some(at) = self.awaited.iter().position(|a| a.0 == tag) {
                     let (_, request) = self.awaited.remove(at);
+                    self.deadline = None;
                     self.answer(request, tag, (!error).then_some(rest), state)?;
                 }
             }

@@ -37,7 +37,8 @@ sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screens
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
 - **Clock** with up to four lines; a click runs a command of your choice.
-- **Tooltips** for windows, launcher icons, tray icons, the battery and the clock.
+- **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume and the
+  clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
 - One thread, driven by events: idle, it wakes once a minute for the clock.
 

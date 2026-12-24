@@ -43,6 +43,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 use zruntime::{Runtime, Shared};
 
 mod battery;
+mod buttons;
 mod keyboard;
 mod menu;
 mod tooltips;
@@ -61,12 +62,12 @@ use super::toplevels::{self, Toplevels};
 use super::workspaces::{self, ExtWorkspaces};
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{Action, Config, Item, Line};
+use crate::config::{self, Action, ButtonFace, Config, Item, Line};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::ipc::client::{Client, Timing, Update};
 use crate::launcher;
-use crate::layout::{self, Content, ItemId, Part};
+use crate::layout::{self, Content, Face, ItemId, Part};
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::spawn::Children;
@@ -93,24 +94,69 @@ pub enum Sync {
     Recreate(u32),
 }
 
-/// The launcher's applications and the icon of each.
+/// What a cell of the launcher stands for.
+enum Cell {
+    App(Entry),
+    Button(String),
+}
+
+/// The launcher's cells, and what they and the boxes of buttons show.
 struct Entries {
-    list: Vec<Entry>,
-    icons: Vec<Rc<str>>,
+    launcher: Vec<Cell>,
+    faces: Vec<Face>,
+    boxes: Vec<Vec<Face>>,
 }
 
 impl Entries {
-    fn load(config: &Config) -> Self {
-        let list = if config.panel.items.contains(&Item::Launcher) {
-            launcher::load(&config.launcher.apps)
-        } else {
-            Vec::new()
+    fn load(config: &Config, text: &mut Text) -> Self {
+        let mut launcher = Vec::new();
+        if config.panel.items.contains(&Item::Launcher) {
+            for app in &config.launcher.apps {
+                match app.strip_prefix(config::BUTTON) {
+                    Some(list) => launcher.extend(
+                        list.split(',')
+                            .map(|name| Cell::Button(name.trim().to_owned())),
+                    ),
+                    // One that cannot be used is reported and left out.
+                    None => launcher.extend(
+                        launcher::load(std::slice::from_ref(app))
+                            .into_iter()
+                            .map(Cell::App),
+                    ),
+                }
+            }
+        }
+        let mut button = |name: &str| match config.buttons.get(name).map(|b| &b.face) {
+            Some(ButtonFace::Glyph {
+                text: glyph,
+                font,
+                color,
+            }) => Face::Glyph {
+                text: glyph.clone(),
+                font: font.clone(),
+                color: *color,
+                metrics: text.line_metrics(font),
+            },
+            Some(ButtonFace::Icon(name)) => Face::Icon(name.as_str().into()),
+            None => Face::Icon("".into()),
         };
-        let icons = list
+        let faces = launcher
             .iter()
-            .map(|e| e.icon.as_deref().unwrap_or_default().into())
+            .map(|cell| match cell {
+                Cell::App(e) => Face::Icon(e.icon.as_deref().unwrap_or_default().into()),
+                Cell::Button(name) => button(name),
+            })
             .collect();
-        Self { list, icons }
+        let boxes = config
+            .button_boxes
+            .iter()
+            .map(|names| names.iter().map(|name| button(name)).collect())
+            .collect();
+        Self {
+            launcher,
+            faces,
+            boxes,
+        }
     }
 }
 
@@ -385,13 +431,14 @@ impl App {
         };
         let entries = self
             .entries
-            .get_or_insert_with(|| Entries::load(&self.config));
+            .get_or_insert_with(|| Entries::load(&self.config, &mut self.text));
         let content = Content {
             battery,
             battery_metrics,
             volume,
             volume_metrics,
-            launcher: &entries.icons,
+            launcher: &entries.faces,
+            buttons: &entries.boxes,
             clock: &lines,
             clock_metrics: metrics,
             tasks: &self.tasks,
@@ -575,7 +622,7 @@ impl App {
     }
 
     /// The end of a pointer frame: act once for each notch of the wheel over a task.
-    fn scrolled(&mut self, seat: u32) {
+    fn scrolled(&mut self, seat: u32, queue: &QueueHandle<Self>) {
         self.menu_scrolled();
         let over = self.pointer.over();
         let notches = self.scroll.frame(over);
@@ -584,6 +631,10 @@ impl App {
         };
         if let Some(Item::Volume) = self.config.panel.items.get(item.module) {
             return self.volume_scroll(notches);
+        }
+        if let Some(name) = self.button_at(item) {
+            let name = name.to_owned();
+            return self.button_scroll(&name, notches, queue);
         }
         if let Part::Tray(key) = item.part {
             return self.tray_scroll(key, notches);
@@ -657,14 +708,21 @@ impl App {
                     self.children.borrow_mut().shell(command);
                 }
             }
-            Some(Item::Launcher) if button == BTN_LEFT => {
+            Some(Item::Launcher | Item::Buttons(_)) => {
+                if let Some(name) = self.button_at(item) {
+                    let name = name.to_owned();
+                    return self.button_click(&name, button, (serial, seat), queue);
+                }
                 let Part::Entry(index) = item.part else {
                     return;
                 };
-                let entry = self.entries.as_ref().and_then(|e| e.list.get(index));
-                let Some(entry) = entry else {
+                let cell = self.entries.as_ref().and_then(|e| e.launcher.get(index));
+                let Some(Cell::App(entry)) = cell else {
                     return;
                 };
+                if button != BTN_LEFT {
+                    return;
+                }
                 let command = launcher::command(entry, &self.config.launcher.terminal);
                 self.launch(command, Some((serial, seat)), queue);
             }
@@ -1229,7 +1287,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.menus.scroll.distance(value);
                 // Without frames, each event stands alone.
                 if pointer.version() < 5 {
-                    app.scrolled(*seat);
+                    app.scrolled(*seat, queue);
                 }
             }
             wl_pointer::Event::AxisValue120 {
@@ -1255,7 +1313,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.scroll.stop();
                 app.menus.scroll.stop();
             }
-            wl_pointer::Event::Frame => app.scrolled(*seat),
+            wl_pointer::Event::Frame => app.scrolled(*seat, queue),
             _ => {}
         }
     }

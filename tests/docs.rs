@@ -62,12 +62,28 @@ impl Row {
     /// The table of the section, empty. `box` stands for `NAME`: several items use it, so that
     /// what a key changes can be seen.
     fn table(&self) -> String {
-        format!("[{}]\n", self.section.replace("NAME", "box"))
+        let table = format!("[{}]\n", self.section.replace("NAME", "box"));
+        if self.section == "button.NAME" {
+            // What every button must have.
+            return format!("{table}glyph = \"g\"\ncommand = \"c\"\n");
+        }
+        table
     }
 
     /// A file that sets this row's key to `value`.
     fn file(&self, value: &str) -> String {
         let key = &self.key;
+        if self.section == "button.NAME" {
+            // The key under test in place of the one that the table has, or of the other face.
+            let replaced = if key == "icon" { "glyph" } else { key };
+            let table: String = self
+                .table()
+                .lines()
+                .filter(|line| !line.starts_with(&format!("{replaced} =")))
+                .map(|line| format!("{line}\n"))
+                .collect();
+            return format!("{table}{key} = {value}\n");
+        }
         if self.section != "clock.lines" {
             return format!("{}{key} = {value}\n", self.table());
         }
@@ -128,6 +144,12 @@ fn keys() -> Vec<(String, String)> {
                 } else {
                     add("background.NAME", key);
                 }
+            }
+            continue;
+        }
+        if section == "button" {
+            for key in accepted("[button.x]\nunknown = 1") {
+                add("button.NAME", key);
             }
             continue;
         }

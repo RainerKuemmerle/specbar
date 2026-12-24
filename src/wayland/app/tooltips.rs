@@ -9,7 +9,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use wayland_client::QueueHandle;
 
-use super::App;
+use super::{App, Cell};
 use crate::clock;
 use crate::config::Item;
 use crate::layout::{ItemId, Part};
@@ -59,9 +59,14 @@ impl App {
     /// What the tooltip of an item of the bar `bar` says, if it has one.
     fn tip_text(&self, bar: u32, item: ItemId) -> Option<String> {
         let text = match (self.config.panel.items.get(item.module)?, item.part) {
-            (Item::Launcher, Part::Entry(index)) => {
-                self.entries.as_ref()?.list.get(index)?.name.clone()
-            }
+            (Item::Launcher, Part::Entry(index)) => match self.button_at(item) {
+                Some(name) => self.button_tooltip(name)?,
+                None => match self.entries.as_ref()?.launcher.get(index)? {
+                    Cell::App(entry) => entry.name.clone(),
+                    Cell::Button(_) => return None,
+                },
+            },
+            (Item::Buttons(_), _) => self.button_tooltip(self.button_at(item)?)?,
             (Item::Clock, _) => {
                 let format = &self.config.clock.tooltip;
                 clock::format(format, Timestamp::now(), &self.time_zone)

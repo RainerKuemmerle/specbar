@@ -19,9 +19,11 @@ use crate::style::{Background, Color, Paint};
 /// No configuration needs more than this.
 const MAX_FILE: u64 = 1 << 20;
 
+/// What refers to buttons in `panel.items` and `launcher.apps` begins with.
+pub const BUTTON: &str = "button:";
+
 /// A panel item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Launcher,
     /// One icon per window. Fills the space that the other items leave.
@@ -33,6 +35,44 @@ pub enum Item {
     /// The volume of the default output; nothing without a sound server.
     Volume,
     Clock,
+    /// A box of custom buttons: an index into [`Config::button_boxes`].
+    Buttons(usize),
+}
+
+/// The names of the items in the file.
+const ITEMS: [(&str, Item); 6] = [
+    ("launcher", Item::Launcher),
+    ("taskbar", Item::Taskbar),
+    ("tray", Item::Tray),
+    ("battery", Item::Battery),
+    ("volume", Item::Volume),
+    ("clock", Item::Clock),
+];
+
+/// A button of the user's own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub face: ButtonFace,
+    /// Run by `sh -c` on a left click.
+    pub command: String,
+    pub middle_command: Option<String>,
+    pub right_command: Option<String>,
+    pub scroll_up_command: Option<String>,
+    pub scroll_down_command: Option<String>,
+    /// Empty for none.
+    pub tooltip: String,
+}
+
+/// What a button shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ButtonFace {
+    /// A theme name or a path.
+    Icon(String),
+    Glyph {
+        text: String,
+        font: Font,
+        color: Color,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +86,10 @@ pub struct Config {
     pub menu: Menu,
     pub battery: Battery,
     pub volume: Volume,
+    /// `[button.NAME]`, by name.
+    pub buttons: BTreeMap<String, Button>,
+    /// The buttons of each box of `panel.items`.
+    pub button_boxes: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -323,6 +367,8 @@ impl Default for Config {
             },
         };
         Self {
+            buttons: BTreeMap::new(),
+            button_boxes: Vec::new(),
             panel: Panel {
                 width: 42,
                 items: vec![
@@ -495,6 +541,7 @@ struct File {
     menu: FileMenu,
     battery: FileBattery,
     volume: FileVolume,
+    button: BTreeMap<String, Spanned<FileButton>>,
     background: BTreeMap<String, FileBackground>,
 }
 
@@ -518,6 +565,53 @@ struct FileBattery {
     ac_connected_command: Option<String>,
     ac_disconnected_command: Option<String>,
     command: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileButton {
+    icon: Option<String>,
+    glyph: Option<Glyph>,
+    font: Option<Font>,
+    color: Option<Color>,
+    command: Option<String>,
+    middle_command: Option<String>,
+    right_command: Option<String>,
+    scroll_up_command: Option<String>,
+    scroll_down_command: Option<String>,
+    tooltip: Option<String>,
+}
+
+impl FileButton {
+    fn resolve(self) -> Result<Button, &'static str> {
+        let given = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
+        let face = match (given(self.icon), self.glyph.map(|g| g.0)) {
+            (Some(icon), None) => {
+                if self.font.is_some() || self.color.is_some() {
+                    return Err("font and color are for a glyph, not an icon");
+                }
+                ButtonFace::Icon(icon)
+            }
+            (None, Some(text)) if !text.trim().is_empty() => ButtonFace::Glyph {
+                text,
+                font: self.font.unwrap_or_else(|| Font {
+                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    size: 20.0,
+                }),
+                color: self.color.unwrap_or(Color::rgb(0xe7e7e7, 80)),
+            },
+            _ => return Err("expected either icon or glyph"),
+        };
+        Ok(Button {
+            face,
+            command: given(self.command).ok_or("expected a command")?,
+            middle_command: given(self.middle_command),
+            right_command: given(self.right_command),
+            scroll_up_command: given(self.scroll_up_command),
+            scroll_down_command: given(self.scroll_down_command),
+            tooltip: self.tooltip.unwrap_or_default(),
+        })
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -577,7 +671,7 @@ struct FileTooltip {
 #[serde(default, deny_unknown_fields)]
 struct FilePanel {
     width: Option<Bounded<1, 1000>>,
-    items: Option<Vec<Item>>,
+    items: Option<Vec<Spanned<String>>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
     spacing: Option<Bounded<0, 1000>>,
     background: Option<Spanned<String>>,
@@ -590,7 +684,7 @@ struct FilePanel {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct FileLauncher {
-    apps: Option<Vec<String>>,
+    apps: Option<Vec<Spanned<String>>>,
     icon_size: Option<Bounded<1, 256>>,
     background: Option<Spanned<String>>,
     icon_background: Option<Spanned<String>>,
@@ -808,12 +902,65 @@ impl Config {
                 })
         };
 
+        for (name, button) in file.button {
+            let at = button.span().start;
+            let valid = !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            let button = if valid {
+                button.into_inner().resolve()
+            } else {
+                Err("a name is letters, digits, \"-\" and \"_\"")
+            };
+            let button = button.map_err(|e| invalid_at(text, at, format!("button.{name}: {e}")))?;
+            config.buttons.insert(name, button);
+        }
+        // The names of a "button:A,B", each of which must be a button.
+        let names = |key: &str, at: usize, list: &str| {
+            list.split(',')
+                .map(|name| {
+                    let name = name.trim();
+                    if config.buttons.contains_key(name) {
+                        Ok(name.to_owned())
+                    } else {
+                        let what = format!("{key}: no [button.{name}]");
+                        Err(invalid_at(text, at, what))
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()
+        };
+
         let panel = file.panel;
         if let Some(width) = panel.width {
             config.panel.width = width.0;
         }
         if let Some(items) = panel.items {
-            config.panel.items = items;
+            config.panel.items = Vec::new();
+            for item in items {
+                let (at, name) = (item.span().start, item.into_inner());
+                let found = if let Some(list) = name.strip_prefix(BUTTON) {
+                    let buttons = names("panel.items", at, list)?;
+                    config.button_boxes.push(buttons);
+                    Item::Buttons(config.button_boxes.len() - 1)
+                } else {
+                    ITEMS
+                        .iter()
+                        .find(|i| i.0 == name)
+                        .map(|i| i.1)
+                        .ok_or_else(|| {
+                            let known: Vec<String> =
+                                ITEMS.iter().map(|i| format!("`{}`", i.0)).collect();
+                            let what = format!(
+                                "panel.items: unknown item {name:?}, expected one of {} \
+                                 or `button:NAME`",
+                                known.join(", ")
+                            );
+                            invalid_at(text, at, what)
+                        })?
+                };
+                config.panel.items.push(found);
+            }
         }
         if let Some(padding) = panel.padding {
             config.panel.padding = padding.map(|p| p.0);
@@ -1052,7 +1199,12 @@ impl Config {
 
         let launcher = file.launcher;
         if let Some(apps) = launcher.apps {
-            config.launcher.apps = apps;
+            for app in &apps {
+                if let Some(list) = app.get_ref().strip_prefix(BUTTON) {
+                    names("launcher.apps", app.span().start, list)?;
+                }
+            }
+            config.launcher.apps = apps.into_iter().map(Spanned::into_inner).collect();
         }
         if let Some(size) = launcher.icon_size {
             config.launcher.icon_size = size.0;
@@ -1380,6 +1532,84 @@ mod tests {
             let key = bad.split(' ').next().unwrap();
             assert!(error(&format!("[volume]\n{bad}\n")).contains(key), "{bad}");
         }
+    }
+
+    #[test]
+    fn buttons_stand_in_boxes_of_their_own_and_in_the_launcher() {
+        let config = Config::parse(
+            "[panel]\nitems = [\"button:shot\", \"clock\", \"button:menu, shot\"]\n\
+             [launcher]\napps = [\"button:menu\", \"~/a.desktop\"]\n\
+             [button.menu]\nglyph = \"M\"\ncommand = \"fuzzel\"\ntooltip = \"Start\"\n\
+             [button.shot]\nicon = \"camera\"\ncommand = \"shot\"\nright_command = \"r\"\n\
+             middle_command = \"\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config.panel.items,
+            [Item::Buttons(0), Item::Clock, Item::Buttons(1)]
+        );
+        assert_eq!(config.button_boxes, [vec!["shot"], vec!["menu", "shot"]]);
+        assert_eq!(config.launcher.apps, ["button:menu", "~/a.desktop"]);
+        let shot = &config.buttons["shot"];
+        assert_eq!(shot.face, ButtonFace::Icon("camera".to_owned()));
+        assert_eq!(shot.right_command.as_deref(), Some("r"));
+        assert_eq!(shot.middle_command, None);
+        let menu = &config.buttons["menu"];
+        assert!(matches!(&menu.face, ButtonFace::Glyph { text, font, .. }
+            if text == "M" && font.size == 20.0));
+        assert_eq!(menu.tooltip, "Start");
+    }
+
+    #[test]
+    fn mistakes_with_buttons_are_named() {
+        let button = "[button.a]\nicon = \"i\"\ncommand = \"c\"\n";
+        for (text, line, what) in [
+            (
+                "[panel]\nitems = [\n \"button:b\"]\n",
+                "line 3",
+                "panel.items: no [button.b]",
+            ),
+            (
+                "[panel]\nitems = [\"button:a,b\"]\n",
+                "line 2",
+                "no [button.b]",
+            ),
+            ("[panel]\nitems = [\"button:\"]\n", "line 2", "no [button.]"),
+            (
+                "[launcher]\napps = [\"button:b\"]\n",
+                "line 2",
+                "launcher.apps: no [button.b]",
+            ),
+        ] {
+            let error = error(&format!("{text}{button}"));
+            assert!(
+                error.contains(line) && error.contains(what),
+                "{text:?}: {error}"
+            );
+        }
+        for (table, what) in [
+            ("command = \"c\"", "either icon or glyph"),
+            (
+                "icon = \"i\"\nglyph = \"g\"\ncommand = \"c\"",
+                "either icon or glyph",
+            ),
+            ("glyph = \" \"\ncommand = \"c\"", "either icon or glyph"),
+            ("icon = \"i\"", "expected a command"),
+            ("icon = \"i\"\ncommand = \" \"", "expected a command"),
+            (
+                "icon = \"i\"\ncommand = \"c\"\ncolor = \"#000000\"",
+                "for a glyph",
+            ),
+            ("icon = \"i\"\ncommand = \"c\"\nclick = \"d\"", "click"),
+        ] {
+            let error = error(&format!("\n[button.a]\n{table}\n"));
+            assert!(error.contains(what), "{table:?}: {error}");
+        }
+        let error = error("\n[button.\"a b\"]\nicon = \"i\"\ncommand = \"c\"\n");
+        assert!(
+            error.contains("line 2") && error.contains("button.a b"),
+            "{error}"
+        );
     }
 
     #[test]

@@ -26,6 +26,24 @@ start from an empty file and change what differs in yours.
 - **The battery** is one icon, coloured by level and charge, rather than tint2's two lines of
   text; percentage and time are in its tooltip.
 
+### Buttons
+
+tint2's `P` items, each a `button = new` block, are [`[button.NAME]`](configuration.md#buttonname)
+tables, named in `panel.items` or among the launcher's icons.
+
+| tint2 | specbar |
+|---|---|
+| `button = new` | `[button.NAME]` |
+| `button_icon` | `icon` |
+| `button_text`, `button_font`, `button_font_color` | `glyph`, `font`, `color`: a character used as the icon, not a line of text |
+| `button_tooltip` | `tooltip` |
+| `button_lclick_command` | `command` |
+| `button_mclick_command`, `button_rclick_command` | `middle_command`, `right_command` |
+| `button_uwheel_command`, `button_dwheel_command` | `scroll_up_command`, `scroll_down_command` |
+| `button_background_id`, `button_padding`, `button_max_icon_size`, `button_centered` | those of `[launcher]` |
+
+Executors (`execp`, `E`), which show what a command prints, have no counterpart.
+
 ## Added
 
 tint2 has no volume module (people use an executor or a mixer in the tray). specbar has
@@ -39,7 +57,7 @@ tint2 has no volume module (people use an executor or a mixer in the tray). spec
 
 | tint2 | specbar |
 |---|---|
-| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `B` `"battery"`, `C` `"clock"`. Other items: none |
+| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `B` `"battery"`, `C` `"clock"`, `P` `"button:NAME"`. `E` (executor), `F` (free space) and `:` (separator): none |
 | `panel_size` | `panel.width` for the width; the length is always 100% |
 | `panel_margin` | none |
 | `panel_padding` | `panel.padding` (first two values would be `x`, `y`) and `panel.spacing` (third) |

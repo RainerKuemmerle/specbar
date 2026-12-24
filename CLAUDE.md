@@ -188,6 +188,9 @@ any time and may be anything.
 - Text as Pango lays it out: ascent and descent rounded up separately, whole-pixel advances.
 - No frame callbacks, and no timer while nothing shown can change.
 
+A button of the user's own is not a module: `[button.NAME]` is drawn as a launcher cell
+(`layout::Face`), in the launcher or in `Item::Buttons`; `src/wayland/app/buttons.rs` runs it.
+
 ## Rules of the loop
 
 - One thread. `zruntime` is the only loop; there is no calloop, tokio or async-io.

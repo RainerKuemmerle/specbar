@@ -14,6 +14,11 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: TOML parse error at line N, column M` … `unknown field` | A key that does not exist; the message lists those that do. See the [configuration guide](configuration.md) |
 | `FILE: TOML parse error` … with another reason | The line shown has a syntax error, a value of the wrong type or out of range, an invalid colour, font, time format or action |
 | `FILE: line N: KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |
+| `FILE: line N: panel.items: no [button.NAME]`, `… launcher.apps: no [button.NAME]` | A `"button:…"` names a button that has no table |
+| `FILE: line N: button.NAME: expected either icon or glyph`, `… expected a command` | A button needs one picture and a `command` |
+| `FILE: line N: button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
+| `FILE: line N: button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
+| `FILE: line N: panel.items: unknown item "X", …` | The message lists the items there are |
 | `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
 | `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
 | `FILE: No such file or directory` | The file given with `-c` does not exist |
@@ -137,7 +142,7 @@ lines = [
 
 | Message | What to do |
 |---|---|
-| `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command`, `volume.command` or a command of `[battery]` could not be started |
+| `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command`, `volume.command`, a button or a command of `[battery]` could not be started |
 
 `clock.command` is run by `sh -c`, so a program that is not installed fails inside the shell,
 without a `specbar:` line. The default command is `gsimplecal`.

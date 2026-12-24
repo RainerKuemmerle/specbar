@@ -7,8 +7,10 @@
 # LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md).
 # Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
 # Ubuntu Mono and Liberation Sans installed system-wide, "UbuntuMono Nerd Font Mono" for the
-# battery (also if installed for this user only), and dbus-daemon: the battery is a made-up one on a system bus of the script's own. The clock shows the current time in UTC,
-# so images with the clock in them differ from run to run.
+# battery, the volume and the buttons (also if installed for this user only), and dbus-daemon:
+# the battery is a made-up one on a system bus of the script's own, and the volume that of a
+# made-up sound server. The clock shows the current time in UTC, so images with the clock in them
+# differ from run to run.
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,7 +19,7 @@ NERD="UbuntuMono Nerd Font Mono"
 
 # The output, in pixels; at scale 2 the layout is half of it.
 WIDTH=1600
-HEIGHT=1440
+HEIGHT=1600
 
 press() {
     wlrctl keyboard type "$1" modifiers SUPER
@@ -86,18 +88,30 @@ inside() {
 BUS
     dbus-daemon --config-file="$SHOTS/bus.conf" --nofork &
     bus=$!
-    # It would outlive the session if the script failed.
-    trap 'kill "$bus" 2>/dev/null || true' EXIT
+    # They would outlive the session if the script failed.
+    started="$bus"
+    # shellcheck disable=SC2064
+    trap 'kill $started 2>/dev/null || true' EXIT
     sleep 0.3
     export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$SHOTS/bus.sock"
     mkfifo "$SHOTS/upower"
     "$repo/target/debug/examples/fake_upower" <"$SHOTS/upower" &
     upower=$!
+    started="$started $upower"
     exec 4>"$SHOTS/upower"
     printf 'set BAT0 percentage=72 state=2 empty=11400\nac off\n' >&4
+    # A made-up sound server, for the volume.
+    export PULSE_SERVER="unix:$SHOTS/pulse.sock"
+    mkfifo "$SHOTS/pulse"
+    "$repo/target/debug/examples/fake_pulse" "$SHOTS/pulse.sock" <"$SHOTS/pulse" &
+    pulse=$!
+    started="$started $pulse"
+    exec 5>"$SHOTS/pulse"
+    printf 'sink speakers vol=45 desc=Built-in Audio Analogue Stereo\ndefault speakers\n' >&5
     sleep 0.3
     "$repo/target/debug/specbar" 2>"$SHOTS/specbar.log" &
     bar=$!
+    started="$started $bar $background"
     sleep 0.5
     tray_items=""
     for spec in "Network:network:Home network\\nSignal 86 %" "Sync:cloud:Up to date" "Vault:lock:Locked"; do
@@ -108,11 +122,13 @@ BUS
         "$repo/target/debug/examples/tray_item" "$name" theme_path="$HOME/icons" $menu \
             icon="tray-${rest%%:*}" tooltip="${rest#*:}" </dev/null >/dev/null &
         tray_items="$tray_items $!"
+        started="$started $!"
     done
     mkfifo "$SHOTS/commands"
     TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page \
         "$repo/target/debug/examples/toplevels" <"$SHOTS/commands" >"$SHOTS/windows.log" &
     windows=$!
+    started="$started $windows"
     exec 3>"$SHOTS/commands"
     sleep 1
 
@@ -142,17 +158,21 @@ BUS
     sleep 0.5
     shot desktop
     # The boxes of the first two workspaces, below the launcher.
-    shot workspaces 42x255+0+88
+    shot workspaces 42x238+0+111
     # The second launcher icon.
-    hover_shot launcher 21 43 190x108+0+0
+    hover_shot launcher 21 68 190x111+0+0
     # The fourth task of the first box: the focused window.
-    hover_shot tooltip 21 196 480x70+0+161
+    hover_shot tooltip 21 213 480x70+0+178
     # The battery, with its tooltip.
-    hover_shot battery 21 671 230x72+0+648
+    hover_shot battery 21 718 230x56+0+696
+    # The volume, with the device and the percentage.
+    hover_shot volume 21 749 270x60+0+720
+    # A button in a box of its own.
+    hover_shot buttons 21 598 160x52+0+573
     # The first tray icon, with its tooltip.
-    hover_shot tray 21 595 200x96+0+569
+    hover_shot tray 21 636 200x96+0+610
     # The menu of the second, with its submenu.
-    menu_shot menu 21 620 100 654 360x200+0+520
+    menu_shot menu 21 660 100 730 360x240+0+560
 
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
@@ -164,7 +184,8 @@ BUS
     # shellcheck disable=SC2086
     kill "$bar" "$background" $tray_items
     echo quit >&4
-    wait "$windows" "$bar" "$background" "$upower" || true
+    echo quit >&5
+    wait "$windows" "$bar" "$background" "$upower" "$pulse" || true
 }
 
 # Everything the bar, the compositor and the test windows may read, in a directory of our own.
@@ -199,8 +220,26 @@ prepare() {
     done
 
     cat >"$home/.config/specbar/config.toml" <<CONFIG
+[panel]
+items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", "clock"]
+
+# Commands that do nothing: the pictures show the buttons.
+[button.start]
+glyph = "\\uEB94"
+command = "true"
+tooltip = "Start menu"
+
+[button.screenshot]
+glyph = "\\U000F027C"
+command = "true"
+tooltip = "Screenshot"
+
+[volume]
+command = ""
+
 [launcher]
 apps = [
+    "button:start",
     "~/.local/share/applications/org.example.Web.desktop",
     "~/.local/share/applications/org.example.Files.desktop",
     "~/.local/share/applications/org.example.Terminal.desktop",
@@ -274,7 +313,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip battery tray menu; do
+for name in desktop workspaces launcher tooltip battery volume buttons tray menu; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 ls -l "$repo/docs/images"

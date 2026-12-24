@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{Config, Item};
+use crate::config::{Config, Font, Item};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, Color, State};
@@ -55,6 +55,19 @@ pub struct TrayIcon {
     pub overlay: Option<Picture>,
 }
 
+/// What a cell of the launcher or of a button box shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Face {
+    /// An icon by theme name or path; empty for none.
+    Icon(Rc<str>),
+    Glyph {
+        text: String,
+        font: Font,
+        color: Color,
+        metrics: LineMetrics,
+    },
+}
+
 /// What the volume module shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeFace {
@@ -66,8 +79,10 @@ pub struct VolumeFace {
 
 /// What the modules show and how their text measures.
 pub struct Content<'a> {
-    /// The icon of each launcher entry; empty for one without.
-    pub launcher: &'a [Rc<str>],
+    /// The launcher's cells, in order.
+    pub launcher: &'a [Face],
+    /// The cells of each box of buttons.
+    pub buttons: &'a [Vec<Face>],
     /// The clock's lines, formatted.
     pub clock: &'a [String],
     pub clock_metrics: &'a [LineMetrics],
@@ -125,6 +140,9 @@ pub fn layout(
             Item::Tray => Some(tray.length),
             Item::Battery => Some(battery_length(config, content)),
             Item::Volume => Some(volume_length(config, content)),
+            Item::Buttons(n) => {
+                Some(Grid::launcher(config, faces(content, *n).len(), area.width).length)
+            }
         })
         .collect();
     // An item that shows nothing takes no spacing either.
@@ -207,14 +225,24 @@ pub fn layout(
                     ));
                 }
             }
-            Item::Launcher => {
-                draw_launcher(&mut scene, config, content, &launcher, rect, |index| {
+            Item::Launcher | Item::Buttons(_) => {
+                let (cells, grid) = match item {
+                    Item::Buttons(n) => {
+                        let cells = faces(content, *n);
+                        (cells, Grid::launcher(config, cells.len(), area.width))
+                    }
+                    _ => {
+                        let cells = content.launcher;
+                        (cells, Grid::launcher(config, cells.len(), area.width))
+                    }
+                };
+                draw_cells(&mut scene, config, cells, &grid, rect, |index| {
                     state(id(Part::Entry(index)))
                 });
-                targets.extend((0..content.launcher.len()).map(|index| {
-                    let mut hit = launcher.cell(index, rect);
+                targets.extend((0..cells.len()).map(|index| {
+                    let mut hit = grid.cell(index, rect);
                     // With one column, the whole width of the bar, as in tint2.
-                    if launcher.columns == 1 {
+                    if grid.columns == 1 {
                         (hit.x, hit.width) = (bounds.x, bounds.width);
                     }
                     Target {
@@ -392,10 +420,16 @@ impl Grid {
     }
 }
 
-fn draw_launcher(
+/// The cells of the box of buttons `n`.
+fn faces<'a>(content: &Content<'a>, n: usize) -> &'a [Face] {
+    content.buttons.get(n).map_or(&[], Vec::as_slice)
+}
+
+/// The launcher and the boxes of buttons look alike.
+fn draw_cells(
     scene: &mut Scene,
     config: &Config,
-    content: &Content<'_>,
+    faces: &[Face],
     grid: &Grid,
     rect: Rect,
     state: impl Fn(usize) -> State,
@@ -404,16 +438,37 @@ fn draw_launcher(
         return;
     }
     push_box(scene, config.launcher.background, rect, State::Normal);
-    for (index, name) in content.launcher.iter().enumerate() {
+    for (index, face) in faces.iter().enumerate() {
         let cell = grid.cell(index, rect);
         let state = state(index);
         push_box(scene, config.launcher.icon_background, cell, state);
-        scene.push(Op::Icon {
-            rect: cell,
-            name: Rc::clone(name),
-            adjust: [config.launcher.icon_asb, effect(config, state)],
-            color: config.panel.symbolic_icon_color,
-        });
+        match face {
+            Face::Icon(name) => scene.push(Op::Icon {
+                rect: cell,
+                name: Rc::clone(name),
+                adjust: [config.launcher.icon_asb, effect(config, state)],
+                color: config.panel.symbolic_icon_color,
+            }),
+            Face::Glyph {
+                text,
+                font,
+                color,
+                metrics,
+            } => {
+                // As the pointer changes an icon.
+                let mut rgba = [color.r, color.g, color.b, color.a];
+                effect(config, state).apply(&mut rgba);
+                let [r, g, b, a] = rgba;
+                scene.push(Op::Text {
+                    rect: cell,
+                    text: text.clone(),
+                    font: font.clone(),
+                    color: Color { r, g, b, a },
+                    align: Align::Center,
+                    baseline: (cell.height - metrics.height) / 2 + metrics.ascent,
+                });
+            }
+        }
     }
 }
 
@@ -747,6 +802,7 @@ mod tests {
     fn empty() -> Content<'static> {
         Content {
             launcher: &[],
+            buttons: &[],
             clock: &[],
             clock_metrics: &[],
             tasks: &[],
@@ -764,6 +820,7 @@ mod tests {
     fn build(config: &Config, state: State) -> (Scene, Vec<Target>) {
         let content = Content {
             launcher: &[],
+            buttons: &[],
             clock: &["23 Dec".to_owned(), "18:42".to_owned()],
             clock_metrics: &METRICS,
             ..empty()
@@ -871,9 +928,12 @@ mod tests {
     }
 
     fn build_launcher(config: &Config, icons: usize, hovered: usize) -> (Scene, Vec<Target>) {
-        let names: Vec<Rc<str>> = (0..icons).map(|i| i.to_string().into()).collect();
+        let names: Vec<Face> = (0..icons)
+            .map(|i| Face::Icon(i.to_string().into()))
+            .collect();
         let content = Content {
             launcher: &names,
+            buttons: &[],
             ..empty()
         };
         layout(config, &content, (config.panel.width as i32, 800), |id| {
@@ -938,6 +998,61 @@ mod tests {
         assert_eq!(icons(&scene)[0].0.width, 18);
         config.panel.width = 1;
         assert!(build_launcher(&config, 3, 9).0.is_empty());
+    }
+
+    #[test]
+    fn boxes_of_buttons_look_like_the_launcher() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Buttons(0), Item::Buttons(1), Item::Buttons(7)];
+        let glyph = Face::Glyph {
+            text: "g".to_owned(),
+            font: config.clock.lines[0].font.clone(),
+            color: Color::rgb(0x646464, 100),
+            metrics: LineMetrics {
+                height: 20,
+                ascent: 15,
+            },
+        };
+        let boxes = [vec![glyph.clone(), Face::Icon("i".into())], vec![glyph]];
+        let content = Content {
+            buttons: &boxes,
+            ..empty()
+        };
+        let pressed = ItemId {
+            module: 1,
+            group: 0,
+            part: Part::Entry(0),
+        };
+        let (scene, targets) = layout(&config, &content, (42, 800), |id| {
+            if id == pressed {
+                State::Pressed
+            } else {
+                State::Normal
+            }
+        });
+        let at: Vec<_> = targets
+            .iter()
+            .map(|t| (t.id.module, t.id.part, t.rect.y))
+            .collect();
+        // As the launcher: 24 px cells 1 apart, 6 from the box's edge, boxes 2 apart. A box
+        // that is not there takes no room.
+        assert_eq!(
+            at,
+            [
+                (0, Part::Entry(0), 6),
+                (0, Part::Entry(1), 31),
+                (1, Part::Entry(0), 69)
+            ]
+        );
+        let colours: Vec<_> = scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { color, rect, .. } => Some((color.r, rect.height)),
+                _ => None,
+            })
+            .collect();
+        // Brightened by 25 % while pressed.
+        assert_eq!(colours, [(100, 24), (163, 24)]);
     }
 
     #[test]

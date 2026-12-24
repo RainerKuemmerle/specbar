@@ -4,22 +4,27 @@ A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000
 Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock, on compositors with layer
 shell.
 
-<img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes, tray, battery and clock">
+<img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher with a start menu button, four workspace boxes, a screenshot button, tray, battery, volume and clock">
 
 | Workspaces | Launcher | Tooltip | Tray |
 |---|---|---|---|
 | <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons, with the tooltip of the first"> |
 
-<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon between tray and clock, with its tooltip: 72 %, discharging, 3 h 10 min left">
+<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left">
+
+<img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
 
 The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
-workspaces, so it is in every box. The pictures come from a headless compositor, with test
-windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
+workspaces, so it is in every box. The volume and the two buttons are not in the defaults. The
+pictures come from a headless compositor, with test windows, tray items, a made-up battery and
+sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
 
 ## What it does
 
 - One 42 px bar on the left edge of every monitor, sharp at fractional scales.
 - **Launcher** from `.desktop` files; the started application gets the focus.
+- **Buttons** of your own, an icon or glyph and a command, among the launcher icons or in boxes
+  anywhere in the bar.
 - **Taskbar** with one icon per window. Click to focus or minimize, middle click to close, right
   click to maximize, wheel to show or minimize. Too many windows are paged behind `+N`.
 - **One box per workspace** with its windows, and a click to switch (needs a

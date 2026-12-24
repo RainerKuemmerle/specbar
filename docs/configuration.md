@@ -55,7 +55,7 @@ The bar: on the left edge of every monitor, over its full height, with its space
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`. The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -70,7 +70,7 @@ One icon per application. A left click starts it; its tooltip is the application
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `apps` | list of files | `["/usr/share/applications/firefox.desktop", "/usr/share/applications/org.gnome.Nautilus.desktop", "~/.local/share/applications/editor.desktop"]` | `["~/.local/share/applications/foot.desktop"]` | Desktop entry files, in this order. A leading `~/` is your home directory. `[]` for no launcher |
+| `apps` | list of files | `["/usr/share/applications/firefox.desktop", "/usr/share/applications/org.gnome.Nautilus.desktop", "~/.local/share/applications/editor.desktop"]` | `["~/.local/share/applications/foot.desktop"]` | Desktop entry files, in this order, and `"button:NAME"` for a [button](#buttonname) among them. A leading `~/` is your home directory. `[]` for no launcher |
 | `icon_size` | integer, 1 to 256 | `24` | `32` | Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns |
 | `background` | background name | `"box"` | `"none"` | Behind the launcher |
 | `icon_background` | background name | `"item"` | `"none"` | Behind each icon, with its hover and pressed colours |
@@ -82,6 +82,52 @@ One icon per application. A left click starts it; its tooltip is the application
 An entry is left out, with a message, if its file cannot be read, it is `Hidden`, it is not an
 application, it has no usable `Exec` line, or its `TryExec` program is not installed. `Exec` is
 run directly, not through a shell. D-Bus activation is not used.
+
+## `[button.NAME]`
+
+A button of your own: an icon or a glyph, and a command. No `.desktop` file is needed. A button
+looks and behaves like a launcher icon, with the size, spacing, padding and backgrounds of
+[`[launcher]`](#launcher). `NAME` is made of letters, digits, `-` and `_`.
+
+It appears where it is named:
+
+- `"button:NAME"` in `panel.items` is a box with that button, anywhere in the bar.
+  `"button:A,B"` is one box with both; several such entries are several boxes.
+- `"button:NAME"` (or `"button:A,B"`) in `launcher.apps` puts it among the launcher's icons.
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "button:screenshot", "tray", "clock"]
+
+[launcher]
+apps = ["button:start", "/usr/share/applications/firefox.desktop"]
+
+[button.start]
+glyph = "\uEB94"
+command = "fuzzel"
+tooltip = "Start menu"
+
+[button.screenshot]
+glyph = "\U000F027C"
+command = "screenshot.sh"
+```
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `icon` | theme name or path | required | `"camera-photo"` | The picture: an icon of `panel.icon_theme` or a PNG or SVG file. Give this or `glyph` |
+| `glyph` | up to 8 characters | required | `"?"` | The picture as text. Give this or `icon` |
+| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
+| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffa500"` | Of the glyph |
+| `command` | string | required | `"fuzzel"` | Run on a left click |
+| `middle_command` | string | `""` | `"foot"` | Run on a middle click |
+| `right_command` | string | `""` | `"foot"` | Run on a right click |
+| `scroll_up_command` | string | `""` | `"light -A 5"` | Run for each notch of the wheel up |
+| `scroll_down_command` | string | `""` | `"light -U 5"` | Run for each notch of the wheel down |
+| `tooltip` | string | `""` | `"Start menu"` | The text of its tooltip |
+
+Commands are run by `sh -c` and on their own. A program started by a click gets an activation
+token, so that its window gets the focus; the wheel cannot give one. The default glyph font needs
+a [Nerd Font](https://www.nerdfonts.com/).
 
 ## `[taskbar]`
 
@@ -128,7 +174,7 @@ These clicks cannot be changed:
 - Left click on the free space of a workspace's box: switch to that workspace.
 - Left click on `+N`: focus the first window of the next page, which turns to it.
 - Left click on a launcher icon: start the application. On the clock: run `clock.command`.
-- On the volume: see [`[volume]`](#volume).
+- On the volume: see [`[volume]`](#volume). On a button: its commands.
 
 Right and middle clicks elsewhere do nothing.
 
@@ -272,7 +318,7 @@ the percentage and whether it is muted, and stays while you scroll. The default 
 ## `[tooltip]`
 
 Shown beside the bar for tasks (the window's title), launcher icons (the application's name),
-tray icons (the title and description the application gives, without markup), the clock (see
+your buttons (their `tooltip`), tray icons (the title and description the application gives, without markup), the clock (see
 `clock.tooltip`) and `+N` (the titles of the windows not shown). Needs
 `xdg_wm_base` from the compositor.
 

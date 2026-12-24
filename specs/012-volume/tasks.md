@@ -24,8 +24,8 @@
 
 ## Phase 3: US3 and polish
 
-- [ ] T008 [US3] `examples/fake_pulse.rs`; rig checks with private PulseAudio and PipeWire:
+- [X] T008 [US3] `examples/fake_pulse.rs`; rig checks with private PulseAudio and PipeWire:
   levels, mute, two outputs, scales 1 and 1.5, restart; results in `quickstart.md`
 - [X] T009 [P] README, `docs/`, `CLAUDE.md`
-- [ ] T010 Screenshots through `scripts/screenshots.sh`
+- [X] T010 Screenshots through `scripts/screenshots.sh`
 - [ ] T011 Idle wakeups and RSS of a release build in `quickstart.md`

@@ -87,6 +87,23 @@ The icon is a box or missing: install a Nerd Font, or set `icons`, `charging_ico
 `plugged_icon` and `font` in [`[battery]`](configuration.md#battery). No notification: the
 commands need `notify-send` and a notification daemon.
 
+## The volume
+
+Nothing is shown if `"volume"` is not in `panel.items`, if there is no sound server, or if the
+server has no default output. `pactl info` shows what the server answers.
+
+| Message | Meaning |
+|---|---|
+| `sound server: REASON; no volume until it is back` | The connection failed or broke. specbar tries again, waiting longer each time, up to 30 seconds |
+
+Reasons you may see: `No such file or directory` or `Connection refused` (no server at that
+socket), `closed`, `no reply` (no answer within 5 seconds), `the server refused the connection`
+(authentication), `protocol version N is too old` and `invalid message: …`.
+
+Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP. The icon is a box:
+install a Nerd Font, or set `icons`, `muted_icon`, `bluetooth_icon` and `font` in
+[`[volume]`](configuration.md#volume).
+
 ## Icons are missing or generic
 
 | Message | What to do |
@@ -120,7 +137,7 @@ lines = [
 
 | Message | What to do |
 |---|---|
-| `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command` or a command of `[battery]` could not be started |
+| `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command`, `volume.command` or a command of `[battery]` could not be started |
 
 `clock.command` is run by `sh -c`, so a program that is not installed fails inside the shell,
 without a `specbar:` line. The default command is `gsimplecal`.

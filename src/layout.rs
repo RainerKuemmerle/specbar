@@ -55,6 +55,15 @@ pub struct TrayIcon {
     pub overlay: Option<Picture>,
 }
 
+/// What the volume module shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VolumeFace {
+    pub glyph: String,
+    pub color: Color,
+    /// The number under the glyph, if it is shown.
+    pub percentage: Option<String>,
+}
+
 /// What the modules show and how their text measures.
 pub struct Content<'a> {
     /// The icon of each launcher entry; empty for one without.
@@ -72,6 +81,10 @@ pub struct Content<'a> {
     pub battery: Option<(&'a str, Color)>,
     /// Of the battery's font.
     pub battery_metrics: LineMetrics,
+    /// `None` without a sound server or an output.
+    pub volume: Option<&'a VolumeFace>,
+    /// Of the volume's two fonts.
+    pub volume_metrics: [LineMetrics; 2],
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -111,6 +124,7 @@ pub fn layout(
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
             Item::Battery => Some(battery_length(config, content)),
+            Item::Volume => Some(volume_length(config, content)),
         })
         .collect();
     // An item that shows nothing takes no spacing either.
@@ -229,6 +243,13 @@ pub fn layout(
                 if length > 0 {
                     let id = id(Part::Entry(0));
                     draw_battery(&mut scene, config, content, rect, state(id));
+                    targets.push(Target { id, rect });
+                }
+            }
+            Item::Volume => {
+                if length > 0 {
+                    let id = id(Part::Entry(0));
+                    draw_volume(&mut scene, config, content, rect, state(id));
                     targets.push(Target { id, rect });
                 }
             }
@@ -617,6 +638,61 @@ fn draw_battery(
     });
 }
 
+fn volume_length(config: &Config, content: &Content<'_>) -> i32 {
+    let volume = &config.volume;
+    let Some(face) = content.volume else {
+        return 0;
+    };
+    let [glyph, percentage] = content.volume_metrics;
+    let text = face.percentage.as_ref().map_or(0, |_| percentage.height);
+    glyph.height + text + 2 * (volume.padding[1] as i32 + border_of(volume.background))
+}
+
+fn draw_volume(
+    scene: &mut Scene,
+    config: &Config,
+    content: &Content<'_>,
+    rect: Rect,
+    state: State,
+) {
+    let volume = &config.volume;
+    let Some(face) = content.volume else {
+        return;
+    };
+    push_box(scene, volume.background, rect, state);
+    let border = border_of(volume.background);
+    let [x, y] = volume.padding.map(|p| p as i32);
+    let inner = rect.inset(border + x, border + y);
+    let [glyph, percentage] = content.volume_metrics;
+    let lines = [
+        (Some(&face.glyph), &volume.font, glyph),
+        (
+            face.percentage.as_ref(),
+            &volume.percentage_font,
+            percentage,
+        ),
+    ];
+    let mut top = inner.y;
+    for (text, font, metrics) in lines {
+        let Some(text) = text else {
+            continue;
+        };
+        scene.push(Op::Text {
+            rect: Rect {
+                y: top,
+                height: metrics.height,
+                ..inner
+            },
+            text: text.clone(),
+            font: font.clone(),
+            color: face.color,
+            align: Align::Center,
+            baseline: metrics.ascent,
+        });
+        top += metrics.height;
+    }
+}
+
 fn clock_length(config: &Config, content: &Content<'_>) -> i32 {
     let clock = &config.clock;
     let text: i32 = content.clock_metrics.iter().map(|m| m.height).sum();
@@ -678,6 +754,8 @@ mod tests {
             tray: None,
             battery: None,
             battery_metrics: METRICS[1],
+            volume: None,
+            volume_metrics: Default::default(),
             anchor: None,
             more_metrics: METRICS[0],
         }

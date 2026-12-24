@@ -27,6 +27,7 @@ pub mod text;
 pub mod timer;
 pub mod tooltip;
 pub mod tray;
+pub mod volume;
 pub mod wayland;
 pub mod windows;
 pub mod workspaces;

@@ -55,7 +55,7 @@ The bar: on the left edge of every monitor, over its full height, with its space
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"clock"`. The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`. The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -128,6 +128,7 @@ These clicks cannot be changed:
 - Left click on the free space of a workspace's box: switch to that workspace.
 - Left click on `+N`: focus the first window of the next page, which turns to it.
 - Left click on a launcher icon: start the application. On the clock: run `clock.command`.
+- On the volume: see [`[volume]`](#volume).
 
 Right and middle clicks elsewhere do nothing.
 
@@ -223,6 +224,50 @@ Commands are run by `sh -c`, once per event however many monitors there are; `""
   runs it at once. After a suspend it runs if the level fell to `low` meanwhile.
 - The mains commands run on a change only: not when the bar starts, nor when UPower comes back.
 - The commands need `"battery"` in `panel.items` and a laptop battery.
+
+## `[volume]`
+
+The volume of the default output, as one icon. **It is not shown by default:** add `"volume"` to
+`panel.items`:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "battery", "volume", "clock"]
+```
+
+It talks to PipeWire's PulseAudio server or to PulseAudio over its local socket
+(`PULSE_SERVER`, else `$XDG_RUNTIME_DIR/pulse/native`), and is told of changes, so nothing is
+polled. Without a server, or without an output, nothing is shown, not even a gap; specbar tries
+again, waiting longer each time up to 30 seconds. Servers reached over TCP are not supported,
+and `client.conf` is not read.
+
+| Mouse | Effect |
+|---|---|
+| Wheel over the icon | Volume up or down by `step` per notch, all channels, keeping the balance |
+| Middle click | Mute or unmute |
+| Left click | Run `command` |
+
+Scrolling up stops at `max`. A volume that something else set above `max` is not lowered by
+scrolling up. The percentage is that of the loudest channel. The tooltip gives the device's name,
+the percentage and whether it is muted, and stays while you scroll. The default glyphs need a
+[Nerd Font](https://www.nerdfonts.com/).
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"active"` | Behind the icon |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `icons` | 1 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
+| `muted_icon` | up to 8 characters | `"\U000F0581"` | `"x"` | While muted |
+| `bluetooth_icon` | up to 8 characters | `"\U000F0970"` | `""` | A bluetooth output that is not muted; `""` for the level's icon |
+| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#008000"` | Of the icon and number |
+| `muted_color` | [colour](#values) | `"#e7e7e7 40"` | `"#ff0000"` | While muted |
+| `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
+| `max` | percent, 1 to 150 | `100` | `150` | Where scrolling up stops |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+| `percentage` | boolean | `false` | `true` | Show the number under the icon |
+| `percentage_font` | [font](#values) | `"UbuntuMono Nerd Font Mono 8"` | `"Ubuntu Mono 7"` | Font of the number |
+| `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
 
 ## `[tooltip]`
 

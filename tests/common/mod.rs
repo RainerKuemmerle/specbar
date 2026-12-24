@@ -60,6 +60,13 @@ impl Fake {
                 "DBUS_SYSTEM_BUS_ADDRESS",
                 format!("unix:path={}", self.file("no-system-bus").display()),
             )
+            // Nor the desktop's sound server.
+            .env(
+                "PULSE_SERVER",
+                format!("unix:{}", self.file("no-sound-server").display()),
+            )
+            .env("PIPEWIRE_REMOTE", self.file("no-pipewire"))
+            .env("PULSE_COOKIE", self.file("no-cookie"))
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .envs(env.iter().copied())
             .stdin(Stdio::null())

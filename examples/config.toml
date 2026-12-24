@@ -6,6 +6,7 @@
 [panel]
 width = 42
 items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom; "taskbar" fills the rest
+# with the volume: ["launcher", "taskbar", "tray", "battery", "volume", "clock"]
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
@@ -57,6 +58,22 @@ low_command = 'notify-send -u critical "Battery low"'
 ac_connected_command = 'notify-send -u normal "AC connected"'
 ac_disconnected_command = 'notify-send -u normal "AC disconnected"'
 command = "" # left click
+
+[volume] # of the default output; only with "volume" in panel.items
+background = "box"
+padding = [1, 1] # inside the border
+font = "UbuntuMono Nerd Font Mono 20"
+icons = ["\U000F057F", "\U000F0580", "\U000F057E"] # quiet to loud, for equal steps up to 100 %
+muted_icon = "\U000F0581"
+bluetooth_icon = "\U000F0970" # a bluetooth output that is not muted; "" for the level's
+color = "#e7e7e7 80"
+muted_color = "#e7e7e7 40"
+step = 5   # percent per notch of the wheel
+max = 100  # scrolling up stops here
+tooltip = true
+percentage = false # the number under the icon
+percentage_font = "UbuntuMono Nerd Font Mono 8"
+command = "pavucontrol" # left click; "" for none
 
 [menu] # menus of tray icons
 background = "tooltip"

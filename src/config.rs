@@ -30,6 +30,8 @@ pub enum Item {
     Tray,
     /// The laptop battery; nothing on a machine without one.
     Battery,
+    /// The volume of the default output; nothing without a sound server.
+    Volume,
     Clock,
 }
 
@@ -43,6 +45,32 @@ pub struct Config {
     pub tray: Tray,
     pub menu: Menu,
     pub battery: Battery,
+    pub volume: Volume,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Volume {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    /// Glyphs from quiet to loud, for equal steps of the level up to 100 %.
+    pub icons: Vec<String>,
+    pub muted_icon: String,
+    /// Of a bluetooth output that is not muted; empty for the level's.
+    pub bluetooth_icon: String,
+    pub color: Color,
+    pub muted_color: Color,
+    /// Percent per notch of the wheel.
+    pub step: u32,
+    /// Percent beyond which scrolling does not go.
+    pub max: u32,
+    pub tooltip: bool,
+    /// The number under the icon.
+    pub percentage: bool,
+    pub percentage_font: Font,
+    /// On a left click.
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -414,6 +442,30 @@ impl Default for Config {
                 ),
                 command: None,
             },
+            volume: Volume {
+                background: box_,
+                padding: [1, 1],
+                font: Font {
+                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    size: 20.0,
+                },
+                icons: ["\u{f057f}", "\u{f0580}", "\u{f057e}"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                muted_icon: "\u{f0581}".to_owned(),
+                bluetooth_icon: "\u{f0970}".to_owned(),
+                color: Color::rgb(0xe7e7e7, 80),
+                muted_color: Color::rgb(0xe7e7e7, 40),
+                step: 5,
+                max: 100,
+                tooltip: true,
+                percentage: false,
+                percentage_font: Font {
+                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    size: 8.0,
+                },
+                command: Some("pavucontrol".to_owned()),
+            },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
@@ -442,6 +494,7 @@ struct File {
     tray: FileTray,
     menu: FileMenu,
     battery: FileBattery,
+    volume: FileVolume,
     background: BTreeMap<String, FileBackground>,
 }
 
@@ -464,6 +517,25 @@ struct FileBattery {
     low_command: Option<String>,
     ac_connected_command: Option<String>,
     ac_disconnected_command: Option<String>,
+    command: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileVolume {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    icons: Option<Spanned<Vec<Glyph>>>,
+    muted_icon: Option<Glyph>,
+    bluetooth_icon: Option<Glyph>,
+    color: Option<Color>,
+    muted_color: Option<Color>,
+    step: Option<Bounded<1, 100>>,
+    max: Option<Bounded<1, 150>>,
+    tooltip: Option<bool>,
+    percentage: Option<bool>,
+    percentage_font: Option<Font>,
     command: Option<String>,
 }
 
@@ -717,6 +789,7 @@ impl Config {
         config.menu.background = backgrounds.get("tooltip").copied();
         config.menu.item_background = backgrounds.get("item").copied();
         config.battery.background = backgrounds.get("active").copied();
+        config.volume.background = backgrounds.get("box").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -777,11 +850,7 @@ impl Config {
             target.font = font;
         }
         if let Some(icons) = battery.icons {
-            if !(1..=101).contains(&icons.get_ref().len()) {
-                let what = "battery.icons: expected 1 to 101 glyphs".to_owned();
-                return Err(invalid_at(text, icons.span().start, what));
-            }
-            target.icons = icons.into_inner().into_iter().map(|g| g.0).collect();
+            target.icons = glyphs(text, "battery.icons", icons)?;
         }
         for (value, glyph) in [
             (battery.charging_icon, &mut target.charging_icon),
@@ -821,6 +890,41 @@ impl Config {
             if let Some(value) = value {
                 *command = Some(value).filter(|c| !c.trim().is_empty());
             }
+        }
+
+        let volume = file.volume;
+        let target = &mut config.volume;
+        if let Some(name) = volume.background {
+            target.background = lookup("volume.background", name)?;
+        }
+        if let Some(padding) = volume.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = volume.font {
+            target.font = font;
+        }
+        if let Some(icons) = volume.icons {
+            target.icons = glyphs(text, "volume.icons", icons)?;
+        }
+        for (value, glyph) in [
+            (volume.muted_icon, &mut target.muted_icon),
+            (volume.bluetooth_icon, &mut target.bluetooth_icon),
+        ] {
+            if let Some(value) = value {
+                *glyph = value.0;
+            }
+        }
+        target.color = volume.color.unwrap_or(target.color);
+        target.muted_color = volume.muted_color.unwrap_or(target.muted_color);
+        target.step = volume.step.map_or(target.step, |v| v.0);
+        target.max = volume.max.map_or(target.max, |v| v.0);
+        target.tooltip = volume.tooltip.unwrap_or(target.tooltip);
+        target.percentage = volume.percentage.unwrap_or(target.percentage);
+        if let Some(font) = volume.percentage_font {
+            target.percentage_font = font;
+        }
+        if let Some(command) = volume.command {
+            target.command = Some(command).filter(|c| !c.trim().is_empty());
         }
 
         let menu = file.menu;
@@ -1028,6 +1132,15 @@ impl Config {
             Err(e) => Err(report(&e)),
         }
     }
+}
+
+/// The glyphs of a level.
+fn glyphs(text: &str, key: &str, icons: Spanned<Vec<Glyph>>) -> Result<Vec<String>, Invalid> {
+    if !(1..=101).contains(&icons.get_ref().len()) {
+        let what = format!("{key}: expected 1 to 101 glyphs");
+        return Err(invalid_at(text, icons.span().start, what));
+    }
+    Ok(icons.into_inner().into_iter().map(|g| g.0).collect())
 }
 
 fn invalid_at(text: &str, offset: usize, what: String) -> Invalid {
@@ -1242,6 +1355,31 @@ mod tests {
             default.current_background
         );
         assert!(Config::parse("[taskbar]\ncurrent_background = \"nope\"\n").is_err());
+    }
+
+    #[test]
+    fn the_volume_is_off_by_default_and_configurable() {
+        let default = Config::default();
+        assert!(!default.panel.items.contains(&Item::Volume));
+        let config = Config::parse(
+            "[panel]\nitems = [\"volume\"]\n[volume]\nstep = 2\nmax = 150\ncommand = \"\"\n\
+             percentage = true\nicons = [\"a\"]\nbluetooth_icon = \"\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.items, [Item::Volume]);
+        let volume = config.volume;
+        assert_eq!((volume.step, volume.max, volume.percentage), (2, 150, true));
+        assert_eq!((volume.command, volume.icons), (None, vec!["a".to_owned()]));
+        for bad in [
+            "step = 0",
+            "step = 101",
+            "max = 0",
+            "max = 151",
+            "icons = []",
+        ] {
+            let key = bad.split(' ').next().unwrap();
+            assert!(error(&format!("[volume]\n{bad}\n")).contains(key), "{bad}");
+        }
     }
 
     #[test]

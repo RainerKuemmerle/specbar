@@ -26,6 +26,11 @@ start from an empty file and change what differs in yours.
 - **The battery** is one icon, coloured by level and charge, rather than tint2's two lines of
   text; percentage and time are in its tooltip.
 
+## Added
+
+tint2 has no volume module (people use an executor or a mixer in the tray). specbar has
+[`"volume"`](configuration.md#volume), off until it is in `panel.items`.
+
 ## Settings
 
 "Fixed" means specbar always behaves as if the tint2 value given were set, and has no key.

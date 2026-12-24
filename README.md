@@ -1,7 +1,7 @@
 # specbar
 
 A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
-Wayland: launcher, one taskbar per workspace, system tray, battery and clock, on compositors with layer
+Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock, on compositors with layer
 shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes, tray, battery and clock">
@@ -29,6 +29,8 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
   `-symbolic` are drawn in the bar's text colour.
 - **Battery** as one icon for level and charge, with percentage and time in its tooltip, a
   warning when low and notifications for mains power (needs UPower).
+- **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
+  for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
 - **Clock** with up to four lines; a click runs a command of your choice.
 - **Tooltips** for windows, launcher icons, tray icons, the battery and the clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
@@ -38,14 +40,15 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
 
 Young. Use it to try it out, not yet to rely on it.
 
-- **Missing:** volume, bars on other edges (horizontal bars), configuration reload.
-  Volume is planned, then other edges.
+- **Missing:** a calendar, bars on other edges (horizontal bars), configuration reload.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
   tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
   compositor other than labwc. The tray was tried on a private bus against test items and
   a password manager; `nm-applet` only registered there. The battery was tried
-  only against a made-up UPower: no real discharge, charge, unplugging or suspend yet.
+  only against a made-up UPower: no real discharge, charge, unplugging or suspend yet. The volume was
+  tried against private PulseAudio and PipeWire servers with silent test outputs, never with a
+  sound card, real speakers or a bluetooth device.
 - **CI** is set up but has never run.
 
 ## Requirements
@@ -57,6 +60,7 @@ Young. Use it to try it out, not yet to rely on it.
 - Fonts: the defaults ask for *UbuntuMono Nerd Font Mono* (clock) and *Liberation Sans*
   (tooltips). Without them a monospace font is used, which has no battery glyph.
 - For the battery: UPower; for its messages `notify-send` and a notification daemon.
+- For the volume: a PulseAudio-compatible sound server; `pavucontrol` for the click.
 
 **Workspace boxes are optional and need a patched labwc.** Which window is on which workspace
 comes from an IPC that exists only in the

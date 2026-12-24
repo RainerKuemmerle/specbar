@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::io;
 use std::path::PathBuf;
+use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,11 +47,13 @@ mod keyboard;
 mod menu;
 mod tooltips;
 mod tray;
+mod volume;
 
 use self::battery::BatteryState;
 use self::menu::Menus;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
+use self::volume::VolumeState;
 use super::activation::{Activation, Click};
 use super::bar::Bar;
 use super::popup::Popup;
@@ -214,6 +217,9 @@ pub struct App {
     battery: BatteryState,
     /// Of the battery's font.
     battery_metrics: Option<LineMetrics>,
+    volume: VolumeState,
+    /// Of the volume's two fonts.
+    volume_metrics: Option<[LineMetrics; 2]>,
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
@@ -263,6 +269,8 @@ impl App {
             tray,
             battery: BatteryState::new(&config),
             battery_metrics: None,
+            volume: VolumeState::new(&config),
+            volume_metrics: None,
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
@@ -367,12 +375,22 @@ impl App {
                 .get_or_insert_with(|| self.text.line_metrics(&self.config.battery.font)),
             None => LineMetrics::default(),
         };
+        let volume = self.volume.shown();
+        let volume_metrics = match volume {
+            Some(_) => *self.volume_metrics.get_or_insert_with(|| {
+                let config = &self.config.volume;
+                [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
+            }),
+            None => Default::default(),
+        };
         let entries = self
             .entries
             .get_or_insert_with(|| Entries::load(&self.config));
         let content = Content {
             battery,
             battery_metrics,
+            volume,
+            volume_metrics,
             launcher: &entries.icons,
             clock: &lines,
             clock_metrics: metrics,
@@ -564,6 +582,9 @@ impl App {
         let Some((_, item)) = over else {
             return;
         };
+        if let Some(Item::Volume) = self.config.panel.items.get(item.module) {
+            return self.volume_scroll(notches);
+        }
         if let Part::Tray(key) = item.part {
             return self.tray_scroll(key, notches);
         }
@@ -579,6 +600,14 @@ impl App {
         for _ in 0..notches.unsigned_abs() {
             self.act(window, action, item, seat);
         }
+    }
+
+    /// The wheel ends a tooltip, except the volume's, which shows what the wheel does.
+    fn dismiss_by_wheel(&mut self) {
+        let volume = self.pointer.over().is_some_and(|(_, item)| {
+            self.config.panel.items.get(item.module) == Some(&Item::Volume)
+        });
+        self.tooltips.dismissed |= !volume;
     }
 
     fn pointer_at(&mut self, id: u32, x: f64, y: f64) {
@@ -622,6 +651,7 @@ impl App {
                     self.children.borrow_mut().shell(command);
                 }
             }
+            Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
             Some(Item::Clock) if button == BTN_LEFT => {
                 if let Some(command) = &self.config.clock.command {
                     self.children.borrow_mut().shell(command);
@@ -636,22 +666,38 @@ impl App {
                     return;
                 };
                 let command = launcher::command(entry, &self.config.launcher.terminal);
-                let seat = self.seats.iter().find(|s| s.name == seat);
-                let surface = self
-                    .outputs
-                    .iter()
-                    .filter_map(|o| o.bar.as_ref())
-                    .find(|b| Some(b.id) == self.pointer_bar)
-                    .map(|b| b.surface());
-                let click = seat.zip(surface).map(|(seat, surface)| Click {
-                    serial,
-                    seat: &seat.proxy,
-                    surface,
-                });
-                self.activation.launch(command, click, queue);
+                self.launch(command, Some((serial, seat)), queue);
             }
             _ => {}
         }
+    }
+
+    /// Starts `command` with an activation token for the click `input`, the serial and seat of
+    /// a button on the bar under the pointer.
+    fn launch(&mut self, command: Command, input: Option<(u32, u32)>, queue: &QueueHandle<Self>) {
+        let surface = self
+            .outputs
+            .iter()
+            .filter_map(|o| o.bar.as_ref())
+            .find(|b| Some(b.id) == self.pointer_bar)
+            .map(|b| b.surface());
+        let click = input.zip(surface).and_then(|((serial, seat), surface)| {
+            let seat = self.seats.iter().find(|s| s.name == seat)?;
+            Some(Click {
+                serial,
+                seat: &seat.proxy,
+                surface,
+            })
+        });
+        self.activation.launch(command, click, queue);
+    }
+
+    /// The same for a command line, run by `sh -c`.
+    fn launch_shell(&mut self, line: &str, input: Option<(u32, u32)>, queue: &QueueHandle<Self>) {
+        let mut command = Command::new("sh");
+        command.arg("-c").arg(line);
+        launcher::set_token(&mut command, None);
+        self.launch(command, input, queue);
     }
 
     /// The arrow, on entering a bar.
@@ -742,6 +788,7 @@ impl event_loop::App for App {
         }
         self.update_tray();
         self.update_battery();
+        self.update_volume();
         if std::mem::take(&mut self.dirty) && self.ready {
             self.create_bars(queue);
             self.check_pointer();
@@ -769,6 +816,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.battery.battery.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.volume.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.tooltips.poll(cx).is_ready() {
@@ -1174,7 +1224,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 value,
                 ..
             } => {
-                app.tooltips.dismissed = true;
+                app.dismiss_by_wheel();
                 app.scroll.distance(value);
                 app.menus.scroll.distance(value);
                 // Without frames, each event stands alone.
@@ -1186,7 +1236,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 value120,
             } => {
-                app.tooltips.dismissed = true;
+                app.dismiss_by_wheel();
                 app.scroll.value120(value120);
                 app.menus.scroll.value120(value120);
             }
@@ -1194,7 +1244,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 discrete,
             } => {
-                app.tooltips.dismissed = true;
+                app.dismiss_by_wheel();
                 app.scroll.discrete(discrete);
                 app.menus.scroll.discrete(discrete);
             }

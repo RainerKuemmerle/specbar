@@ -15,8 +15,10 @@ cargo test
 
 Plain `cargo test` must not need a compositor, a network or a real D-Bus bus. `tests/tray.rs`
 starts a private `dbus-daemon` of its own, as `tests/battery.rs` does, and says so if there is none.
-**Nothing in tests or the rig may use the real system bus**: the test harness and the rig script
-point `DBUS_SYSTEM_BUS_ADDRESS` at nothing.
+**Nothing in tests or the rig may use the real system bus or sound server**: the test harness and
+the rig script point `DBUS_SYSTEM_BUS_ADDRESS`, `PULSE_SERVER` and `PIPEWIRE_REMOTE` at nothing.
+Never change the desktop's volume or mute; `pactl` in a rig script only with `PULSE_SERVER`
+naming a private server.
 
 ## User documentation
 
@@ -69,6 +71,11 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - For a battery start a `dbus-daemon` of its own inside SCRIPT, export its address as
   `DBUS_SYSTEM_BUS_ADDRESS` and pipe commands into `target/debug/examples/fake_upower` (see
   `tests/common/upower.rs`). Give the bar stub commands, never the real `notify-send`.
+- For the volume, pipe commands into `target/debug/examples/fake_pulse SOCKET` (see
+  `tests/common/pulse.rs`) and give the bar `PULSE_SERVER=unix:SOCKET`; `volume.command` a stub,
+  never `pavucontrol`. For a real server start one inside SCRIPT with null sinks only and no
+  hardware modules: `pulseaudio -n -L module-null-sink -L "module-native-protocol-unix
+  socket=PATH"` (see `specs/012-volume/quickstart.md`).
 - With two outputs, `grim` of the whole layout finds a tooltip; `-o` only one of them.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
@@ -132,6 +139,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/battery/`: UPower on the system bus, no Wayland or drawing. `upower.rs` is one future
   that reads everything again after a signal; `mod.rs` combines batteries, writes the tooltip and
   decides when commands run. `src/wayland/app/battery.rs` picks the glyph and runs them
+- `src/volume/`: the sound server over PulseAudio's native protocol, no Wayland or drawing.
+  `protocol.rs` frames and tagstructs, `client.rs` the socket on the loop, `mod.rs` the sink,
+  the arithmetic and the changes not yet confirmed. `src/wayland/app/volume.rs` draws and clicks
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
@@ -155,7 +165,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   compositor; its session is in
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
-  battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), and the
+  battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
+  volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
   user documentation (`docs.rs`)
 
 ## Adding a module

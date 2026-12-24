@@ -68,6 +68,7 @@ impl App {
             }
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
+            (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
             (Item::Taskbar, Part::Window(window)) => self.windows.get(window)?.title.clone(),
             (Item::Taskbar, Part::More(_)) => self.hidden_titles(bar, item)?,
             _ => return None,

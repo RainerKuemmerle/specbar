@@ -152,7 +152,7 @@ otherwise one list; see [the README](../README.md#requirements).
 | `spacing` | integer, 0 to 1000 | `1` | `3` | Space between tasks |
 | `task_size` | integer, 1 to 256 | `34` | `40` | Length of a task along the bar, and the most its icon can take |
 | `task_min_size` | integer, 1 to 256 | `18` | `24` | Tasks shrink down to this; what still does not fit is paged behind `+N` |
-| `task_padding` | integer, 0 to 1000 | `4` | `2` | From the left border of a task to its icon; in a horizontal bar from its top border, the icon being centred along the bar |
+| `task_padding` | integer, 0 to 1000 | `4` | `2` | From the left border of a task to its icon; in a horizontal bar from its top border, the icon being centred along the bar. Where the bar is thicker than the icon needs, the icon is in the middle across the bar |
 | `task_background` | background name | `"item"` | `"none"` | A window that is neither active nor minimized, and the `+N` cell |
 | `active_background` | background name | `"task-active"` | `"active"` | The focused window |
 | `minimized_background` | background name | `"item"` | `"box"` | A minimized window |

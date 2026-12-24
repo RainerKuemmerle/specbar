@@ -723,8 +723,10 @@ fn draw_tasks(
         push_box(scene, background, axis.turn(cell), state);
         let size = (full.min(cell.height - 2 * edge)).max(0);
         if size > 0 {
-            // At tint2's place when full size; a smaller one keeps the same centre.
+            // At tint2's place when full size; a smaller one keeps the same centre. Where the
+            // bar leaves more room than that, the icon is in the middle of it.
             let left = edge + taskbar.task_padding as i32 + (full - size) / 2;
+            let left = left.max((cell.width - size) / 2);
             let left = left.min(cell.width - edge - size).max(0);
             scene.push(Op::Icon {
                 rect: axis.turn(Rect {
@@ -1509,6 +1511,44 @@ mod tests {
         // where only one cell fits, it is the active task; where none does, nothing
         assert_eq!(parts(&build_tasks(20, 7, 22).1), [Part::Window(7)]);
         assert!(build_tasks(20, 7, 2).1.is_empty());
+    }
+
+    #[test]
+    fn task_icons_are_centred_across_a_thick_bar() {
+        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+            // Full size, shrunk, and shrunk with a count of the hidden ones.
+            for (count, along) in [(3, 800), (12, 300), (30, 192)] {
+                let mut config = Config::default();
+                config.panel.items = vec![Item::Taskbar];
+                config.panel.size = 64;
+                let tasks = tasks(count);
+                let content = Content {
+                    edge,
+                    tasks: &tasks,
+                    ..empty()
+                };
+                let bounds = if edge.horizontal() {
+                    (along, 64)
+                } else {
+                    (64, along)
+                };
+                let (scene, _) = layout(&config, &content, bounds, |_| State::Normal);
+                let drawn = icons(&scene);
+                assert!(!drawn.is_empty());
+                for (icon, _) in drawn {
+                    let (start, length) = if edge.horizontal() {
+                        (icon.y, icon.height)
+                    } else {
+                        (icon.x, icon.width)
+                    };
+                    // Half a pixel is left over for an odd size.
+                    assert!(
+                        (64 - length - 2 * start).abs() <= 1,
+                        "{edge:?} {count} {icon:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

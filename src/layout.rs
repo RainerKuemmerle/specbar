@@ -81,7 +81,8 @@ pub enum Mark {
     Symbol(Symbol),
 }
 
-/// What the volume module shows.
+/// What a module with a glyph and a number under it shows: the volume, the brightness, and
+/// without the number keep-awake.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeFace {
     pub mark: Mark,
@@ -124,6 +125,9 @@ pub struct Advances {
     pub battery: i32,
     /// The volume's glyph, and the widest that its number gets.
     pub volume: [i32; 2],
+    /// The same for the brightness and for keep-awake, which has no number.
+    pub brightness: [i32; 2],
+    pub keep_awake: [i32; 2],
     /// One digit in the font of the count of tasks not shown.
     pub digit: i32,
     /// The labels of the workspace indicator, in its order, on every edge.
@@ -187,6 +191,11 @@ pub struct Content<'a> {
     pub volume: Option<&'a VolumeFace>,
     /// Of the volume's two fonts.
     pub volume_metrics: [LineMetrics; 2],
+    pub brightness: Option<&'a VolumeFace>,
+    pub brightness_metrics: [LineMetrics; 2],
+    /// The button, and whether it is on.
+    pub keep_awake: Option<(&'a VolumeFace, bool)>,
+    pub keep_awake_metrics: [LineMetrics; 2],
     /// The cells of the workspace indicator; empty without the item or workspaces.
     pub workspaces: &'a [Cell],
     /// Of the indicator's font.
@@ -239,7 +248,9 @@ pub fn layout(
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
             Item::Battery => Some(battery_length(config, axis, content)),
-            Item::Volume => Some(volume_length(config, axis, content)),
+            Item::Volume | Item::Brightness | Item::KeepAwake => {
+                Some(level(config, content, *item).map_or(0, |level| level.length(axis)))
+            }
             Item::Workspaces => Some(indicator.length),
             Item::Script(n) => Some(script_length(config, axis, content, *n)),
             Item::Buttons(n) => {
@@ -400,11 +411,13 @@ pub fn layout(
                     targets.push(Target { id, rect });
                 }
             }
-            Item::Volume => {
-                if length > 0 {
+            Item::Volume | Item::Brightness | Item::KeepAwake => {
+                if let Some(level) = level(config, content, *item)
+                    && length > 0
+                {
                     let id = id(Part::Entry(0));
                     let rect = axis.turn(rect);
-                    draw_volume(&mut scene, config, axis, content, rect, state(id));
+                    level.draw(&mut scene, axis, rect, state(id));
                     targets.push(Target { id, rect });
                 }
             }
@@ -1083,76 +1096,114 @@ fn draw_battery(
 }
 
 /// The number stands under the glyph in a vertical bar, and beside it in a horizontal one.
-fn volume_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
-    let volume = &config.volume;
-    let Some(face) = content.volume else {
-        return 0;
-    };
-    let [glyph, percentage] = content.volume_metrics;
-    if axis.horizontal {
-        let text = face
-            .percentage
-            .as_ref()
-            .map_or(0, |_| content.advances.volume[1]);
-        let glyph = slot(content.advances.volume[0], glyph);
-        return across_text(glyph + text, volume.padding, volume.background);
-    }
-    let text = face.percentage.as_ref().map_or(0, |_| percentage.height);
-    glyph.height + text + 2 * (volume.padding[1] as i32 + border_of(volume.background))
+/// A glyph with a number under it, or beside it in a horizontal bar, and how its table draws it.
+struct Level<'a> {
+    face: &'a VolumeFace,
+    metrics: [LineMetrics; 2],
+    advances: [i32; 2],
+    background: Option<Background>,
+    padding: [u32; 2],
+    font: &'a Font,
+    percentage_font: &'a Font,
 }
 
-fn draw_volume(
-    scene: &mut Scene,
-    config: &Config,
-    axis: Axis,
-    content: &Content<'_>,
-    rect: Rect,
-    state: State,
-) {
-    let volume = &config.volume;
-    let Some(face) = content.volume else {
-        return;
-    };
-    push_box(scene, volume.background, rect, state);
-    let [glyph, percentage] = content.volume_metrics;
-    let (top, below) = if axis.horizontal {
-        let inner = text_inner(rect, volume.padding, volume.background);
-        let width = slot(content.advances.volume[0], glyph);
-        let top = Rect {
-            width,
-            ..middle(inner, glyph.height)
+fn level<'a>(config: &'a Config, content: &Content<'a>, item: Item) -> Option<Level<'a>> {
+    Some(match item {
+        Item::Volume => Level {
+            face: content.volume?,
+            metrics: content.volume_metrics,
+            advances: content.advances.volume,
+            background: config.volume.background,
+            padding: config.volume.padding,
+            font: &config.volume.font,
+            percentage_font: &config.volume.percentage_font,
+        },
+        Item::Brightness => Level {
+            face: content.brightness?,
+            metrics: content.brightness_metrics,
+            advances: content.advances.brightness,
+            background: config.brightness.background,
+            padding: config.brightness.padding,
+            font: &config.brightness.font,
+            percentage_font: &config.brightness.percentage_font,
+        },
+        Item::KeepAwake => {
+            let (face, on) = content.keep_awake?;
+            let table = &config.keep_awake;
+            Level {
+                face,
+                metrics: content.keep_awake_metrics,
+                advances: content.advances.keep_awake,
+                background: if on {
+                    table.active_background
+                } else {
+                    table.background
+                },
+                padding: table.padding,
+                font: &table.font,
+                percentage_font: &table.font,
+            }
+        }
+        _ => return None,
+    })
+}
+
+impl Level<'_> {
+    fn length(&self, axis: Axis) -> i32 {
+        let [glyph, percentage] = self.metrics;
+        let number = self.face.percentage.as_ref();
+        if axis.horizontal {
+            let text = number.map_or(0, |_| self.advances[1]);
+            let glyph = slot(self.advances[0], glyph);
+            return across_text(glyph + text, self.padding, self.background);
+        }
+        let text = number.map_or(0, |_| percentage.height);
+        glyph.height + text + 2 * (self.padding[1] as i32 + border_of(self.background))
+    }
+
+    fn draw(&self, scene: &mut Scene, axis: Axis, rect: Rect, state: State) {
+        push_box(scene, self.background, rect, state);
+        let [glyph, percentage] = self.metrics;
+        let (top, below) = if axis.horizontal {
+            let inner = text_inner(rect, self.padding, self.background);
+            let width = slot(self.advances[0], glyph);
+            let top = Rect {
+                width,
+                ..middle(inner, glyph.height)
+            };
+            let beside = Rect {
+                x: inner.x + width,
+                width: (inner.width - width).max(0),
+                ..middle(inner, percentage.height)
+            };
+            (top, beside)
+        } else {
+            let border = border_of(self.background);
+            let [x, y] = self.padding.map(|p| p as i32);
+            let inner = rect.inset(border + x, border + y);
+            let top = Rect {
+                height: glyph.height,
+                ..inner
+            };
+            let below = Rect {
+                y: inner.y + glyph.height,
+                height: percentage.height,
+                ..inner
+            };
+            (top, below)
         };
-        let beside = Rect {
-            x: inner.x + width,
-            width: (inner.width - width).max(0),
-            ..middle(inner, percentage.height)
-        };
-        (top, beside)
-    } else {
-        let border = border_of(volume.background);
-        let [x, y] = volume.padding.map(|p| p as i32);
-        let inner = rect.inset(border + x, border + y);
-        let top = Rect {
-            height: glyph.height,
-            ..inner
-        };
-        let below = Rect {
-            y: inner.y + glyph.height,
-            height: percentage.height,
-            ..inner
-        };
-        (top, below)
-    };
-    scene.push(mark_op(&face.mark, top, &volume.font, face.color, glyph));
-    if let Some(text) = &face.percentage {
-        scene.push(Op::Text {
-            rect: below,
-            text: text.clone(),
-            font: volume.percentage_font.clone(),
-            color: face.color,
-            align: Align::Center,
-            baseline: percentage.ascent,
-        });
+        let face = self.face;
+        scene.push(mark_op(&face.mark, top, self.font, face.color, glyph));
+        if let Some(text) = &face.percentage {
+            scene.push(Op::Text {
+                rect: below,
+                text: text.clone(),
+                font: self.percentage_font.clone(),
+                color: face.color,
+                align: Align::Center,
+                baseline: percentage.ascent,
+            });
+        }
     }
 }
 
@@ -1376,6 +1427,10 @@ mod tests {
             battery_metrics: METRICS[1],
             volume: None,
             volume_metrics: Default::default(),
+            brightness: None,
+            brightness_metrics: Default::default(),
+            keep_awake: None,
+            keep_awake_metrics: Default::default(),
             workspaces: &[],
             workspace_metrics: METRICS[0],
             scripts: &[],

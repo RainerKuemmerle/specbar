@@ -159,6 +159,21 @@ socket), `closed`, `no reply` (no answer within 5 seconds), `the server refused 
 
 Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP.
 
+## Brightness
+
+Nothing is shown if `"brightness"` is not in `panel.items` or if `/sys/class/backlight` is empty
+(desktop computers, external monitors).
+
+| Message | Meaning |
+|---|---|
+| `cannot set the brightness: REASON` | logind refused or did not answer. It sets the backlight only for the user of the active session |
+| `cannot watch FILE: REASON` | Changes made elsewhere will not show |
+
+## The screen locks although keep-awake is on
+
+Keep-awake reaches what waits for the compositor's idle notification (`swayidle`'s `timeout`).
+Locks on suspend or lid close do not. See [keep-awake](configuration.md#keep_awake).
+
 ## A script shows nothing, `!` or stays dimmed
 
 Rest the pointer on it: the tooltip says how the last run failed (`ended with status 127` means

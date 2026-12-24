@@ -202,7 +202,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -555,6 +555,80 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `percentage` | boolean | `false` | `true` | Show the number: under the icon, or beside it in a horizontal bar |
 | `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
 | `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
+
+## `[brightness]`
+
+The backlight of a laptop's screen, as an icon with the percentage under it. **It is not shown by
+default:** add `"brightness"` to `panel.items`:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "brightness", "battery", "clock"]
+```
+
+It reads `/sys/class/backlight`, is told of changes (by hotkeys too), and sets the level through
+logind (`SetBrightness` of your session), so it needs no root and no helper program. Without a
+backlight, as on a desktop computer, nothing is shown, not even a gap; specbar looks when it
+starts and when `device` changes. External monitors have none.
+
+| Mouse | Effect |
+|---|---|
+| Wheel over the icon | Brighter or darker by `step` per notch |
+| Left click | Run `command` |
+
+Scrolling down stops at `min`, and never turns the backlight off. A level that something else set
+below `min` is not raised by scrolling down. Where no installed font has the glyphs, specbar draws
+a sun.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the icon |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `icons` | 1 to 101 glyphs | `["\U000F00DE", "\U000F00DF", "\U000F00E0"]` | `["o"]` | From dim to bright, for equal steps |
+| `color` | [colour](#values) | `"text"` | `"accent"` | Of the icon and number |
+| `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
+| `min` | percent, 1 to 100 | `5` | `1` | Where scrolling down stops |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+| `percentage` | boolean | `true` | `false` | The number under the icon |
+| `percentage_font` | [font](#values) | `"monospace 8"` | `"sans-serif 8"` | Font of the number |
+| `device` | string | `""` | `"intel_backlight"` | Which one, of several. `""`: a firmware's before a platform's before a raw one |
+| `command` | string | `""` | `"true"` | Left click, run by `sh -c` |
+
+## `[keep_awake]`
+
+A button that stops the session from going idle, so that the screen neither locks nor turns off:
+for a film or a talk. **It is not shown by default:** add `"keep-awake"` to `panel.items`:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "keep-awake", "clock"]
+```
+
+Left click switches it. While on, the cup is full and orange on a lit box. It stays on through a
+reload of the configuration and is **off after specbar starts**, also after a crash. Removing the
+button switches it off.
+
+It uses the compositor's idle-inhibit protocol; no program runs. What that reaches:
+
+- Idle daemons that ask the compositor, such as `swayidle` with its `timeout`, wait while it is
+  on. Locking on suspend or on closing the lid, and logind's own idle action, are not affected.
+- specbar holds the inhibitor on its bars. labwc honours it even while an output is powered off.
+  Other compositors may ignore it while no bar is visible.
+- While no output is enabled there is no bar and so no inhibitor; it returns with the bar.
+- Without the protocol the button is not shown.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the button while off |
+| `active_background` | background name | `"active"` | `"box"` | While on |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `icon` | up to 8 characters | `"\U000F06CA"` | `"z"` | While off |
+| `active_icon` | up to 8 characters | `"\U000F0176"` | `"Z"` | While on |
+| `color` | [colour](#values) | `"muted"` | `"text"` | Of the icon while off |
+| `active_color` | [colour](#values) | `"warning"` | `"accent"` | While on |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 
 ## `[workspaces]`
 

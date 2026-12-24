@@ -67,6 +67,8 @@ impl Fake {
                 format!("unix:{}", self.file("no-sound-server").display()),
             )
             .env("PIPEWIRE_REMOTE", self.file("no-pipewire"))
+            // Never the machine's backlight.
+            .env("SPECBAR_BACKLIGHT_DIR", self.file("no-backlight"))
             .env("PULSE_COOKIE", self.file("no-cookie"))
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .envs(env.iter().copied())

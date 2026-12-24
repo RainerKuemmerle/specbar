@@ -102,6 +102,8 @@ impl App {
         self.metrics = Default::default();
         self.battery_metrics = None;
         self.volume_metrics = None;
+        self.brightness_metrics = None;
+        self.keep_awake_metrics = None;
         self.indicator_metrics = None;
         self.steps = steps(&self.config);
         self.tooltip_step = clock::step_of(&self.config.clock.tooltip);
@@ -115,6 +117,13 @@ impl App {
         }
         if toggled(Item::Volume) {
             self.volume = super::VolumeState::new(&self.config);
+        }
+        if toggled(Item::Brightness) || self.config.brightness.device != old.brightness.device {
+            self.brightness = super::BrightnessState::new(&self.config);
+        }
+        // Without its button nothing could turn it off.
+        if !self.config.shows(Item::KeepAwake) {
+            self.keep_awake = Default::default();
         }
         if toggled(Item::Battery) {
             self.battery.renew(&self.config);

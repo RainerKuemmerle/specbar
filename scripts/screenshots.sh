@@ -70,7 +70,8 @@ menu_shot() {
 
 # A bar with three tray items, which register once: a new bar needs new ones.
 start_bar() {
-    "$repo/target/debug/specbar" 2>>"$SHOTS/specbar.log" &
+    # A made-up backlight, never the machine's.
+    SPECBAR_BACKLIGHT_DIR="$SHOTS/backlight" "$repo/target/debug/specbar" 2>>"$SHOTS/specbar.log" &
     bar=$!
     started="$started $bar"
     sleep 0.5
@@ -238,6 +239,21 @@ SCRIPTS
     pointer=$!
     sleep 1.5
     shot scripts 220x149+0+621
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 600 600
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+
+    # The brightness and keep-awake, switched on, above the clock.
+    mkdir -p "$SHOTS/backlight/made_up"
+    echo 1000 >"$SHOTS/backlight/made_up/max_brightness"
+    echo 450 >"$SHOTS/backlight/made_up/actual_brightness"
+    sed 's/"volume", "clock"/"brightness", "keep-awake", "clock"/' "$SHOTS/plain.toml" >"$config"
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 21 749 sleep 100 down sleep 100 up sleep 2500 &
+    pointer=$!
+    sleep 1.8
+    shot power 220x118+0+682
     wait "$pointer"
     "$repo/target/debug/examples/vpointer" move 600 600
     cp "$SHOTS/plain.toml" "$config"
@@ -436,14 +452,14 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=170 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=190 \
     RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts; do
+    theme-mocha scripts power; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

@@ -60,6 +60,8 @@ export XDG_CONFIG_HOME="${RIG_CONFIG_HOME:-$work/config-home}"
 unset PULSE_SINK PULSE_SOURCE
 export PULSE_SERVER="unix:$work/run/no-sound-server" PULSE_COOKIE="$work/run/no-cookie"
 export PULSE_RUNTIME_PATH="$work/run/pulse"
+# Nor the machine's backlight.
+export SPECBAR_BACKLIGHT_DIR="$work/run/no-backlight"
 export PIPEWIRE_RUNTIME_DIR="$work/run" PIPEWIRE_REMOTE="$work/run/no-pipewire"
 # No gvfs: a GIO client would have it mounted in the runtime directory, which then cannot be
 # removed.

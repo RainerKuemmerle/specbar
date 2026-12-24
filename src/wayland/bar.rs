@@ -6,6 +6,9 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::WpFractionalScaleV1,
 };
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
+};
 use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
@@ -37,6 +40,8 @@ pub struct Bar {
     layer: ZwlrLayerSurfaceV1,
     fractional: Option<WpFractionalScaleV1>,
     pub popup: Option<Popup>,
+    /// While keep-awake is on.
+    inhibitor: Option<ZwpIdleInhibitorV1>,
     /// The logical size, once configured.
     pub size: Option<(i32, i32)>,
     /// In 120ths, from `wp_fractional_scale_v1`.
@@ -91,6 +96,7 @@ impl Bar {
             layer,
             fractional,
             popup: None,
+            inhibitor: None,
             size: None,
             preferred_fraction: None,
             preferred_scale: None,
@@ -174,6 +180,22 @@ impl Bar {
         self.popup = Some(Popup::new(id, place, &parent, None, globals, queue));
     }
 
+    /// Keeps the session from going idle for as long as `with` is given.
+    pub fn inhibit(&mut self, with: Option<(&ZwpIdleInhibitManagerV1, &QueueHandle<App>)>) {
+        match with {
+            Some((manager, queue)) if self.inhibitor.is_none() => {
+                let surface = &self.canvas.surface;
+                self.inhibitor = Some(manager.create_inhibitor(surface, queue, ()));
+            }
+            Some(_) => {}
+            None => {
+                if let Some(inhibitor) = self.inhibitor.take() {
+                    inhibitor.destroy();
+                }
+            }
+        }
+    }
+
     pub fn layer(&self) -> &ZwlrLayerSurfaceV1 {
         &self.layer
     }
@@ -202,6 +224,7 @@ impl Drop for Bar {
     fn drop(&mut self) {
         // Popups go before their parent.
         self.popup = None;
+        self.inhibit(None);
         if let Some(fractional) = &self.fractional {
             fractional.destroy();
         }

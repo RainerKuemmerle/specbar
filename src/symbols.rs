@@ -1,4 +1,4 @@
-//! The battery and the speaker, drawn by the bar where no installed font has the glyph that the
+//! The battery, the speaker, the sun and the cup, drawn by the bar where no installed font has the glyph that the
 //! configuration names.
 
 use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
@@ -18,6 +18,10 @@ pub enum Symbol {
     Muted,
     /// A bluetooth output, as headphones.
     Headphones,
+    /// The brightness.
+    Sun,
+    /// Keep-awake: a cup, with steam when it is on.
+    Cup(bool),
 }
 
 /// The side of the square that the shapes are written in.
@@ -135,6 +139,37 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
                 stroked.extend(line(&[(15.0, 5.5), (10.0, 10.5)], false));
             }
         }
+        Symbol::Sun => {
+            filled.extend(PathBuilder::from_circle(8.0, 8.0, 3.0));
+            for (x, y) in [(1.0, 0.0), (0.707, 0.707), (0.0, 1.0), (-0.707, 0.707)] {
+                for side in [1.0, -1.0] {
+                    let at = |r: f32| (8.0 + side * r * x, 8.0 + side * r * y);
+                    stroked.extend(line(&[at(5.0), at(7.5)], false));
+                }
+            }
+        }
+        Symbol::Cup(steaming) => {
+            let cup = [
+                (2.0, 7.0),
+                (11.0, 7.0),
+                (11.0, 12.0),
+                (9.0, 14.5),
+                (4.0, 14.5),
+                (2.0, 12.0),
+            ];
+            if steaming {
+                filled.extend(line(&cup, true));
+                for x in [4.0, 6.5, 9.0] {
+                    stroked.extend(line(&[(x, 5.0), (x + 1.0, 3.0), (x, 1.0)], false));
+                }
+            } else {
+                stroked.extend(line(&cup, true));
+            }
+            stroked.extend(line(
+                &[(11.0, 8.0), (14.0, 8.5), (13.5, 11.0), (11.0, 11.5)],
+                false,
+            ));
+        }
         Symbol::Headphones => {
             let mut band = PathBuilder::new();
             // Ends above the pads: a translucent colour would show the overlap.
@@ -181,6 +216,9 @@ mod tests {
             Speaker(3),
             Muted,
             Headphones,
+            Sun,
+            Cup(false),
+            Cup(true),
         ];
         let pictures: Vec<_> = all.iter().map(|&s| drawn(s, 16)).collect();
         for (i, a) in pictures.iter().enumerate() {

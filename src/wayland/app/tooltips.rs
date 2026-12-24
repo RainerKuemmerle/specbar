@@ -79,6 +79,8 @@ impl App {
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
             (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
             (Item::Script(_), _) => self.script_tooltip(bar, item)?,
+            (Item::Brightness, _) => self.brightness_tooltip()?,
+            (Item::KeepAwake, _) => self.keep_awake_tooltip()?,
             (Item::Workspaces, Part::Box) if self.config.workspaces.tooltip => {
                 let list = self.workspaces.list();
                 let at = list.iter().position(|w| w.id == item.group)?;

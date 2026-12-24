@@ -93,6 +93,31 @@ percentage = false # the number under the icon
 percentage_font = "monospace 8"
 command = "pavucontrol" # left click; "" for none
 
+[brightness] # of the screen's backlight; only with "brightness" in panel.items
+background = "box"
+padding = [1, 1] # inside the border
+font = "monospace 20"
+icons = ["\U000F00DE", "\U000F00DF", "\U000F00E0"] # dim to bright, for equal steps
+color = "text"
+step = 5 # percent per notch of the wheel
+min = 5  # percent; scrolling down stops here
+tooltip = true
+percentage = true # the number under the icon
+percentage_font = "monospace 8"
+device = ""  # a name in /sys/class/backlight; "" to choose
+command = "" # left click
+
+[keep_awake] # a button that stops idle locking; only with "keep-awake" in panel.items
+background = "box"
+active_background = "active" # while it is on
+padding = [1, 1]             # inside the border
+font = "monospace 20"
+icon = "\U000F06CA"
+active_icon = "\U000F0176"
+color = "muted"
+active_color = "warning"
+tooltip = true
+
 [workspaces] # one cell per workspace; only with "workspaces" in panel.items
 background = "box"
 cell_background = "cell"

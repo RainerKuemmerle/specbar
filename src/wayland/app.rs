@@ -25,6 +25,9 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
 };
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
+};
 use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
@@ -46,6 +49,7 @@ mod buttons;
 mod calendar;
 mod keyboard;
 mod menu;
+mod power;
 mod reload;
 mod scripts;
 mod tooltips;
@@ -55,6 +59,7 @@ mod volume;
 use self::battery::BatteryState;
 use self::calendar::CalendarState;
 use self::menu::Menus;
+use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
@@ -262,6 +267,7 @@ struct Globals {
     shm: Option<wl_shm::WlShm>,
     layer_shell: Option<ZwlrLayerShellV1>,
     viewporter: Option<WpViewporter>,
+    idle_inhibit: Option<ZwpIdleInhibitManagerV1>,
     fractional: Option<WpFractionalScaleManagerV1>,
     cursor_shape: Option<WpCursorShapeManagerV1>,
     /// For popups; without it there are no tooltips.
@@ -356,6 +362,11 @@ pub struct App {
     volume: VolumeState,
     /// Of the volume's two fonts.
     volume_metrics: Option<[LineMetrics; 2]>,
+    brightness: BrightnessState,
+    /// Of the brightness' two fonts and of keep-awake's.
+    brightness_metrics: Option<[LineMetrics; 2]>,
+    keep_awake: KeepAwakeState,
+    keep_awake_metrics: Option<[LineMetrics; 2]>,
     /// The commands of the `script:` items.
     scripts: Scripts,
 
@@ -416,6 +427,10 @@ impl App {
             battery_metrics: None,
             volume: VolumeState::new(&config),
             volume_metrics: None,
+            brightness: BrightnessState::new(&config),
+            brightness_metrics: None,
+            keep_awake: KeepAwakeState::default(),
+            keep_awake_metrics: None,
             scripts: Scripts::new(runtime, Rc::clone(&children)),
             boxes: None,
             workspaces: Workspaces::default(),
@@ -571,6 +586,47 @@ impl App {
             }
             face
         });
+        let brightness = self
+            .brightness
+            .face(&self.config.brightness)
+            .map(|mut face| {
+                if let Mark::Glyph(glyph) = &face.mark {
+                    face.mark = mark(
+                        glyph,
+                        &self.config.brightness.font,
+                        crate::symbols::Symbol::Sun,
+                    );
+                }
+                face
+            });
+        let on = self.keep_awake.on;
+        // A button that the compositor could not honour is not shown.
+        let keep_awake = self
+            .globals
+            .idle_inhibit
+            .is_some()
+            .then(|| {
+                let table = &self.config.keep_awake;
+                let mut face = power::keep_awake_face(table, on);
+                if let Mark::Glyph(glyph) = &face.mark {
+                    face.mark = mark(glyph, &table.font, crate::symbols::Symbol::Cup(on));
+                }
+                face
+            })
+            .filter(|_| self.config.shows(Item::KeepAwake));
+        let brightness_metrics = match &brightness {
+            Some(_) => *self.brightness_metrics.get_or_insert_with(|| {
+                let config = &self.config.brightness;
+                [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
+            }),
+            None => Default::default(),
+        };
+        let keep_awake_metrics = match &keep_awake {
+            Some(_) => *self
+                .keep_awake_metrics
+                .get_or_insert_with(|| [self.text.line_metrics(&self.config.keep_awake.font); 2]),
+            None => Default::default(),
+        };
         // Its font is read only once there is a battery.
         let battery_metrics = match &battery {
             Some(_) => *self
@@ -661,6 +717,24 @@ impl App {
                         });
                         [glyph, number]
                     }),
+                    brightness: brightness.as_ref().map_or([0; 2], |face| {
+                        let config = &self.config.brightness;
+                        let glyph = match &face.mark {
+                            Mark::Glyph(glyph) => advance(glyph, &config.font),
+                            Mark::Symbol(_) => 0,
+                        };
+                        let number = face.percentage.as_ref().map_or(0, |number| {
+                            let font = &config.percentage_font;
+                            advance(number, font).max(advance("100%", font))
+                        });
+                        [glyph, number]
+                    }),
+                    keep_awake: match keep_awake.as_ref().map(|face| &face.mark) {
+                        Some(Mark::Glyph(glyph)) => {
+                            [advance(glyph, &self.config.keep_awake.font), 0]
+                        }
+                        _ => [0; 2],
+                    },
                     digit: more_font.map_or(0, |line| advance("0", &line.font)),
                     labels: Vec::new(),
                 }
@@ -706,6 +780,10 @@ impl App {
                 battery_metrics,
                 volume: volume.as_ref(),
                 volume_metrics,
+                brightness: brightness.as_ref(),
+                brightness_metrics,
+                keep_awake: keep_awake.as_ref().map(|face| (face, on)),
+                keep_awake_metrics,
                 workspaces: &self.indicator,
                 workspace_metrics,
                 launcher: &entries.faces,
@@ -933,6 +1011,7 @@ impl App {
         };
         match self.item_of(bar, item) {
             Some(Item::Volume) => return self.volume_scroll(notches),
+            Some(Item::Brightness) => return self.brightness_scroll(notches),
             Some(Item::Script(_)) => return self.script_scroll(bar, item, notches, queue),
             Some(Item::Workspaces) => {
                 let ids = self.workspace_ids();
@@ -965,12 +1044,13 @@ impl App {
         }
     }
 
-    /// The wheel ends a tooltip, except the volume's, which shows what the wheel does.
+    /// The wheel ends a tooltip, except the volume's and the brightness', which show what the
+    /// wheel does.
     fn dismiss_by_wheel(&mut self) {
-        let volume = self
-            .pointer
-            .over()
-            .is_some_and(|(bar, item)| self.item_of(bar, item) == Some(Item::Volume));
+        let volume = self.pointer.over().is_some_and(|(bar, item)| {
+            let item = self.item_of(bar, item);
+            matches!(item, Some(Item::Volume | Item::Brightness))
+        });
         self.tooltips.dismissed |= !volume;
     }
 
@@ -1022,6 +1102,8 @@ impl App {
                 }
             }
             Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
+            Some(Item::Brightness) => self.brightness_click(button, (serial, seat), queue),
+            Some(Item::KeepAwake) => self.keep_awake_click(button),
             Some(Item::Script(_)) => {
                 self.script_click(bar, item, button, (serial, seat), queue);
             }
@@ -1180,11 +1262,13 @@ impl event_loop::App for App {
         self.update_tray();
         self.update_battery();
         self.update_volume();
+        self.update_brightness();
         let changed = std::mem::take(&mut self.dirty);
         if changed && self.ready {
             self.arrange_bars(queue);
             // After the bars: what no bar shows does not run.
             self.sync_scripts();
+            self.sync_keep_awake(queue);
             self.check_pointer();
             self.draw_bars(queue);
         }
@@ -1217,6 +1301,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.poll_scripts(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.poll_brightness(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.volume.poll(cx).is_ready() {
@@ -1284,6 +1371,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wl_shm" => globals.shm = Some(bind!(1, ())),
                     "zwlr_layer_shell_v1" => globals.layer_shell = Some(bind!(4, ())),
                     "wp_viewporter" => globals.viewporter = Some(bind!(1, ())),
+                    "zwp_idle_inhibit_manager_v1" => {
+                        globals.idle_inhibit = Some(bind!(1, ()));
+                        app.dirty = true;
+                    }
                     "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
                     "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
                     "zwlr_foreign_toplevel_manager_v1" => {
@@ -1812,6 +1903,8 @@ delegate_noop!(App: ignore wl_shm::WlShm);
 delegate_noop!(App: wl_shm_pool::WlShmPool);
 delegate_noop!(App: ZwlrLayerShellV1);
 delegate_noop!(App: WpViewporter);
+delegate_noop!(App: ZwpIdleInhibitManagerV1);
+delegate_noop!(App: ZwpIdleInhibitorV1);
 delegate_noop!(App: WpViewport);
 delegate_noop!(App: WpFractionalScaleManagerV1);
 delegate_noop!(App: WpCursorShapeManagerV1);

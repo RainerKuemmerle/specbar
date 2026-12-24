@@ -14,7 +14,7 @@ compositors with layer shell.
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
-<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
+<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
 
 <img src="docs/images/horizontal.png" width="800" alt="specbar at the bottom of the screen: launcher, four workspace boxes side by side, a button, tray, battery, volume and a one-line clock, with the calendar open above the clock">
 
@@ -55,6 +55,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
+- **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
+- **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
 - **Scripts** of your own, if you add them: their text, icon, tooltip and state on the bar, also
   from JSON written for waybar; examples for processor, memory and temperature.
 - **Clock** with up to four lines, in any time zone and language; one line by default in a
@@ -82,6 +84,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   they have keys of their own.
   The themes were checked by screenshots and by calculating contrast, not on a real screen.
   The script module was tried with its examples and test scripts, not with other people's.
+  Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
+  keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs

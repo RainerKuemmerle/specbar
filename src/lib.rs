@@ -6,6 +6,7 @@
 pub mod apps;
 pub mod asb;
 pub mod battery;
+pub mod brightness;
 pub mod calendar;
 pub mod clipboard;
 pub mod clock;

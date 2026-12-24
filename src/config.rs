@@ -47,6 +47,10 @@ pub enum Item {
     Battery,
     /// The volume of the default output; nothing without a sound server.
     Volume,
+    /// The screen's backlight; nothing on a machine without one.
+    Brightness,
+    /// A button that keeps the session from going idle.
+    KeepAwake,
     /// The workspaces and which one is current; nothing without the workspace protocol.
     Workspaces,
     Clock,
@@ -57,12 +61,14 @@ pub enum Item {
 }
 
 /// The names of the items in the file.
-const ITEMS: [(&str, Item); 7] = [
+const ITEMS: [(&str, Item); 9] = [
     ("launcher", Item::Launcher),
     ("taskbar", Item::Taskbar),
     ("tray", Item::Tray),
     ("battery", Item::Battery),
     ("volume", Item::Volume),
+    ("brightness", Item::Brightness),
+    ("keep-awake", Item::KeepAwake),
     ("workspaces", Item::Workspaces),
     ("clock", Item::Clock),
 ];
@@ -140,6 +146,8 @@ pub struct Config {
     pub menu: Menu,
     pub battery: Battery,
     pub volume: Volume,
+    pub brightness: Brightness,
+    pub keep_awake: KeepAwake,
     pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
@@ -229,6 +237,45 @@ pub struct Volume {
     pub percentage_font: Font,
     /// On a left click.
     pub command: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Brightness {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    /// Glyphs from dim to bright, for equal steps of the level.
+    pub icons: Vec<String>,
+    pub color: Color,
+    /// Percent per notch of the wheel.
+    pub step: u32,
+    /// Percent below which scrolling does not go.
+    pub min: u32,
+    pub tooltip: bool,
+    /// The number under the icon.
+    pub percentage: bool,
+    pub percentage_font: Font,
+    /// Its name in `/sys/class/backlight`; empty to choose.
+    pub device: String,
+    /// On a left click.
+    pub command: Option<String>,
+}
+
+/// The button that keeps the session from going idle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeepAwake {
+    pub background: Option<Background>,
+    /// While it is on.
+    pub active_background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub icon: String,
+    pub active_icon: String,
+    pub color: Color,
+    pub active_color: Color,
+    pub tooltip: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -778,6 +825,42 @@ impl Config {
                 },
                 command: Some("pavucontrol".to_owned()),
             },
+            brightness: Brightness {
+                background: box_,
+                padding: [1, 1],
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 20.0,
+                },
+                icons: ["\u{f00de}", "\u{f00df}", "\u{f00e0}"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                color: role("text"),
+                step: 5,
+                min: 5,
+                tooltip: true,
+                percentage: true,
+                percentage_font: Font {
+                    family: "monospace".to_owned(),
+                    size: 8.0,
+                },
+                device: String::new(),
+                command: None,
+            },
+            keep_awake: KeepAwake {
+                background: box_,
+                active_background: backgrounds.get("active").copied(),
+                padding: [1, 1],
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 20.0,
+                },
+                icon: "\u{f06ca}".to_owned(),
+                active_icon: "\u{f0176}".to_owned(),
+                color: role("muted"),
+                active_color: role("warning"),
+                tooltip: true,
+            },
             workspaces: Indicator {
                 background: box_,
                 cell_background: backgrounds.remove("cell"),
@@ -830,6 +913,8 @@ struct File {
     menu: FileMenu,
     battery: FileBattery,
     volume: FileVolume,
+    brightness: FileBrightness,
+    keep_awake: FileKeepAwake,
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     script: BTreeMap<String, Spanned<FileScript>>,
@@ -965,6 +1050,37 @@ struct FileVolume {
     percentage: Option<bool>,
     percentage_font: Option<Font>,
     command: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileBrightness {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    icons: Option<Spanned<Vec<Glyph>>>,
+    color: Option<Spanned<ColorRef>>,
+    step: Option<Bounded<1, 100>>,
+    min: Option<Bounded<1, 100>>,
+    tooltip: Option<bool>,
+    percentage: Option<bool>,
+    percentage_font: Option<Font>,
+    device: Option<String>,
+    command: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileKeepAwake {
+    background: Option<Spanned<String>>,
+    active_background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    icon: Option<Glyph>,
+    active_icon: Option<Glyph>,
+    color: Option<Spanned<ColorRef>>,
+    active_color: Option<Spanned<ColorRef>>,
+    tooltip: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1387,6 +1503,9 @@ impl Config {
         config.menu.item_background = backgrounds.get("item").copied();
         config.battery.background = backgrounds.get("active").copied();
         config.volume.background = backgrounds.get("box").copied();
+        config.brightness.background = backgrounds.get("box").copied();
+        config.keep_awake.background = backgrounds.get("box").copied();
+        config.keep_awake.active_background = backgrounds.get("active").copied();
         config.calendar.background = backgrounds.get("tooltip").copied();
         config.calendar.header_background = backgrounds.get("active").copied();
         config.calendar.label_background = backgrounds.get("active").copied();
@@ -1722,6 +1841,63 @@ impl Config {
         if let Some(command) = volume.command {
             target.command = Some(command).filter(|c| !c.trim().is_empty());
         }
+
+        let brightness = file.brightness;
+        let target = &mut config.brightness;
+        if let Some(name) = brightness.background {
+            target.background = lookup("brightness.background", name)?;
+        }
+        if let Some(padding) = brightness.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = brightness.font {
+            target.font = font;
+        }
+        if let Some(icons) = brightness.icons {
+            target.icons = glyphs(text, "brightness.icons", icons)?;
+        }
+        colour("brightness.color", brightness.color, &mut target.color)?;
+        target.step = brightness.step.map_or(target.step, |v| v.0);
+        target.min = brightness.min.map_or(target.min, |v| v.0);
+        target.tooltip = brightness.tooltip.unwrap_or(target.tooltip);
+        target.percentage = brightness.percentage.unwrap_or(target.percentage);
+        if let Some(font) = brightness.percentage_font {
+            target.percentage_font = font;
+        }
+        target.device = brightness.device.unwrap_or_default();
+        if let Some(command) = brightness.command {
+            target.command = Some(command).filter(|c| !c.trim().is_empty());
+        }
+
+        let awake = file.keep_awake;
+        let target = &mut config.keep_awake;
+        if let Some(name) = awake.background {
+            target.background = lookup("keep_awake.background", name)?;
+        }
+        if let Some(name) = awake.active_background {
+            target.active_background = lookup("keep_awake.active_background", name)?;
+        }
+        if let Some(padding) = awake.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = awake.font {
+            target.font = font;
+        }
+        for (value, glyph) in [
+            (awake.icon, &mut target.icon),
+            (awake.active_icon, &mut target.active_icon),
+        ] {
+            if let Some(value) = value {
+                *glyph = value.0;
+            }
+        }
+        colour("keep_awake.color", awake.color, &mut target.color)?;
+        colour(
+            "keep_awake.active_color",
+            awake.active_color,
+            &mut target.active_color,
+        )?;
+        target.tooltip = awake.tooltip.unwrap_or(target.tooltip);
 
         let menu = file.menu;
         if let Some(name) = menu.background {

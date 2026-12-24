@@ -166,6 +166,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/volume/`: the sound server over PulseAudio's native protocol, no Wayland or drawing.
   `protocol.rs` frames and tagstructs, `client.rs` the socket on the loop, `mod.rs` the sink,
   the arithmetic and the changes not yet confirmed. `src/wayland/app/volume.rs` draws and clicks
+- `src/brightness/`: the backlight: sysfs with inotify, set through logind. No Wayland.
+  `src/wayland/app/power.rs` draws it, and keeps an idle inhibitor on every bar for keep-awake.
+  `SPECBAR_BACKLIGHT_DIR` stands in for `/sys/class/backlight`: tests and rig set it, and never
+  touch the real one or the real logind
 - `src/script/`: the commands of `[script.NAME]`: `output.rs` reads what they print, `mod.rs`
   runs them on the loop, each in a process group under a guard shell. No Wayland.
   `src/wayland/app/scripts.rs` decides which run and what their items show
@@ -197,6 +201,7 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
+  backlight against a made-up logind (`brightness.rs`), keep-awake (`keep_awake.rs`), the
   script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
   volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections

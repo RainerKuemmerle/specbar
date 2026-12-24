@@ -4,7 +4,8 @@
 #
 # Usage: LABWC_BIN=/path/to/labwc scripts/screenshots.sh
 #
-# LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md).
+# LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md),
+# with keyboard layouts in it for the picture of those.
 # Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
 # Ubuntu Mono and Liberation Sans installed system-wide, "UbuntuMono Nerd Font Mono" for the
 # battery, the volume and the buttons (also if installed for this user only), and dbus-daemon:
@@ -66,6 +67,57 @@ menu_shot() {
     # A click beside it closes the menu.
     "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
     sleep 0.3
+}
+
+# The keyboard layout, in a labwc of its own that runs as a window of the rig's: a headless
+# compositor has no keyboard, and a nested one gets that of the outer seat.
+nested_shot() {
+    "$repo/target/debug/examples/vkeyboard" sleep 600000 &
+    keyboard=$!
+    started="$started $keyboard"
+    sleep 0.5
+    mkdir "$HOME/nested"
+    echo 'XKB_DEFAULT_LAYOUT=de,us' >"$HOME/nested/environment"
+    cat >"$HOME/.config/specbar/config.toml" <<CONFIG
+[panel]
+items = ["keyboard-layout", "clock"]
+
+[keyboard_layout]
+font = "Ubuntu Mono 11"
+
+[tooltip]
+font = "Liberation Sans 10"
+
+[clock]
+lines = [{ format = "%H:%M", font = "Ubuntu Mono 10" }]
+CONFIG
+    WLR_BACKENDS=wayland LABWC_UPDATE_ACTIVATION_ENV=0 \
+        "$LABWC_BIN" -C "$HOME/nested" -S "'$repo/scripts/screenshots.sh' --nested" \
+        2>"$SHOTS/nested.log" &
+    nested=$!
+    started="$started $nested"
+    # It ends when its command has.
+    wait "$nested" || true
+    kill "$keyboard"
+    [ -f "$SHOTS/keyboard-layout.png" ] || {
+        cat "$SHOTS/nested.log" >&2
+        echo "screenshots: no picture of the keyboard layout" >&2
+        exit 1
+    }
+}
+
+# What the nested compositor runs.
+nested() {
+    wlr-randr --output WL-1 --on --custom-mode "1280x720" --scale 2
+    export SPECBAR_LAYOUT=640x360
+    swaybg -m fill -i "$SHOTS/background.png" &
+    background=$!
+    "$repo/target/debug/specbar" 2>>"$SHOTS/specbar.log" &
+    bar=$!
+    # shellcheck disable=SC2064
+    trap "kill $bar $background 2>/dev/null || true" EXIT
+    sleep 1.5
+    hover_shot keyboard-layout 21 12 150x56+0+0
 }
 
 # A bar with three tray items, which register once: a new bar needs new ones.
@@ -346,6 +398,11 @@ CONFIG
     "$repo/target/debug/examples/vpointer" move 500 400 down sleep 100 up
     sleep 0.3
 
+    # The test windows and the bar go; the nested compositor covers the rest.
+    kill "$bar"
+    wait "$bar" || true
+    nested_shot
+
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
         echo "screenshots: the bar could not use the IPC" >&2
@@ -353,7 +410,7 @@ CONFIG
     fi
     cat "$SHOTS/specbar.log" >&2
     # shellcheck disable=SC2086
-    kill "$bar" "$background" $tray_items
+    kill "$background" $tray_items
     echo quit >&4
     echo quit >&5
     wait "$bar" "$background" "$upower" "$pulse" || true
@@ -484,6 +541,10 @@ CONFIG
     } >"$home/labwc/rc.xml"
 }
 
+if [ "${1:-}" = --nested ]; then
+    nested
+    exit
+fi
 if [ "${1:-}" = --inside ]; then
     inside
     exit
@@ -522,7 +583,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts power app-menu; do
+    theme-mocha scripts power app-menu keyboard-layout; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

@@ -14,14 +14,14 @@ compositors with layer shell.
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
-<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
+<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot"> <img src="docs/images/keyboard-layout.png" width="150" alt="the keyboard layout DE above the clock, with its tooltip German">
 
 <img src="docs/images/horizontal.png" width="800" alt="specbar at the bottom of the screen: launcher, four workspace boxes side by side, a button, tray, battery, volume and a one-line clock, with the calendar open above the clock">
 
 The same bar with `position = "bottom"`. The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The volume and the two buttons are not in the defaults. The
 pictures come from a headless compositor, with test windows, tray items, a made-up battery and
-sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
+sound server (the keyboard layout from a second compositor nested in the first), and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
 the fonts of the tint2 look; the defaults use your generic fonts.
 
 ## Themes
@@ -60,6 +60,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
 - **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
+- **Keyboard layout**, if you add it: `EU`, `DE` and so on, click or wheel to switch (needs a
+  [labwc fork](#requirements)).
 - **Scripts** of your own, if you add them ([`[script.NAME]`](docs/configuration.md#scriptname)):
   their text, icon, tooltip and state on the bar, also
   from JSON written for waybar; [examples](examples/scripts) for processor, memory and
@@ -91,6 +93,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   The script module was tried with its examples and test scripts, not with other people's.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
   keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
+  The keyboard layout was tried in a headless labwc and one nested in it, never with a real
+  keyboard: its own switching keys only through a test build with a made-up keyboard.
   The application menu was tried with made-up applications and stand-in commands, never with a
   real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
   keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, the
@@ -133,6 +137,10 @@ comes from an IPC that exists only in the
 (commit `a9bbdff8` or later). Upstream labwc does not have it. There, and on other compositors,
 specbar shows one list of all windows. The workspace indicator works without it, except for its
 marks on workspaces with windows.
+
+**The keyboard layout item needs more of that IPC**: its requests for input devices, which are
+on a branch of the fork that is not published yet (`rainer/ipc-keyboard-layout`). With the
+published branch and everywhere else the item is not shown.
 
 ## Build and install
 

@@ -478,6 +478,20 @@ impl App {
         let entries = self
             .entries
             .get_or_insert_with(|| Entries::load(&self.config, &mut self.text));
+        // The count of hidden tasks is in the font of the first line of `clock.lines`, on every
+        // edge.
+        let more_font = self.config.clock.lines.first().filter(|_| shown);
+        let more_metrics = self.metrics[0]
+            .get_or_insert_with(|| {
+                let lines: &[_] = if shown { &self.config.clock.lines } else { &[] };
+                lines
+                    .iter()
+                    .map(|l| self.text.line_metrics(&l.font))
+                    .collect()
+            })
+            .first()
+            .copied()
+            .unwrap_or_default();
         let now = Timestamp::now();
         for output in &mut self.outputs {
             let Some(bar) = &mut output.bar else {
@@ -502,9 +516,6 @@ impl App {
                     .map(|l| self.text.line_metrics(&l.font))
                     .collect()
             });
-            // The count of hidden tasks is in the font of the first line of `clock.lines`.
-            let more_font = self.config.clock.lines.first().filter(|_| shown);
-            let more_metrics = more_font.map(|l| self.text.line_metrics(&l.font));
             let advances = if horizontal {
                 let text = &mut self.text;
                 let mut advance = |line: &str, font| text.advance(line, font, scale);
@@ -552,7 +563,7 @@ impl App {
                 boxes: self.boxes.as_deref(),
                 tray: self.tray.shown(),
                 anchor: self.anchor,
-                more_metrics: more_metrics.unwrap_or_default(),
+                more_metrics,
             };
             let id = bar.id;
             let (mut scene, targets) = layout::layout(&self.config, &content, size, |item| {

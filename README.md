@@ -1,8 +1,8 @@
 # specbar
 
 A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
-Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock, on compositors with layer
-shell.
+Wayland: launcher, one taskbar per workspace, system tray, battery, volume and clock with a calendar, on
+compositors with layer shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher with a start menu button, four workspace boxes, a screenshot button, tray, battery, volume and clock">
 
@@ -11,6 +11,8 @@ shell.
 | <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons, with the tooltip of the first"> |
 
 <img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left">
+
+<img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
 <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot">
 
@@ -36,7 +38,10 @@ sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screens
   warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
-- **Clock** with up to four lines; a click runs a command of your choice.
+- **Clock** with up to four lines, in any time zone and language.
+- **Calendar** on a click on the clock: week numbers, weekend colour, today marked, months by
+  arrows, wheel and keys, further clocks of other zones; a click on a day copies its date. Or a
+  command of your choice instead.
 - **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume and the
   clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
@@ -46,7 +51,7 @@ sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screens
 
 Young. Use it to try it out, not yet to rely on it.
 
-- **Missing:** a calendar, bars on other edges (horizontal bars), configuration reload.
+- **Missing:** bars on other edges (horizontal bars), configuration reload.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
   tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
@@ -54,7 +59,8 @@ Young. Use it to try it out, not yet to rely on it.
   a password manager; `nm-applet` only registered there. The battery was tried
   only against a made-up UPower: no real discharge, charge, unplugging or suspend yet. The volume was
   tried against private PulseAudio and PipeWire servers with silent test outputs, never with a
-  sound card, real speakers or a bluetooth device.
+  sound card, real speakers or a bluetooth device. The calendar was tried only in the headless
+  compositor; its clipboard with `wl-paste` there, not with a clipboard manager in daily use.
 - **CI** is set up but has never run.
 
 ## Requirements
@@ -106,7 +112,7 @@ A minimal `~/.config/specbar/config.toml` that names your own, and a common font
 apps = ["/usr/share/applications/firefox.desktop"] # your .desktop files
 
 [clock]
-command = "" # run on click; the default is gsimplecal
+command = "calendar" # on click: the calendar (the default), a command, or "" for none
 lines = [
     { format = "%d %b", font = "DejaVu Sans Mono 8" },
     { format = "%H:%M", font = "DejaVu Sans Mono 10" },

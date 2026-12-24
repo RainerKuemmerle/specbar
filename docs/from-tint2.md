@@ -46,6 +46,8 @@ Executors (`execp`, `E`), which show what a command prints, have no counterpart.
 
 ## Added
 
+tint2 has no calendar; specbar has [one](configuration.md#calendar) on the clock.
+
 tint2 has no volume module (people use an executor or a mixer in the tray). specbar has
 [`"volume"`](configuration.md#volume), off until it is in `panel.items`.
 
@@ -152,12 +154,14 @@ The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `activ
 |---|---|
 | `time1_format`, `time1_font` | first entry of `clock.lines` |
 | `time2_format`, `time2_font` | second entry of `clock.lines` |
-| `time1_timezone`, `time2_timezone`, `clock_tooltip_timezone` | none: the system's zone |
+| `time1_timezone`, `time2_timezone` | `timezone` of the entry in `clock.lines`, or `clock.timezone` for all (tint2's `:America/New_York` is `"America/New_York"`) |
+| `clock_tooltip_timezone` | `clock.tooltip_timezone` |
+| the locale of the session (`LC_TIME`) | `clock.locale`, such as `"de_DE"`; the clock's names are English without it |
 | `clock_font_color` | `clock.color` |
 | `clock_padding` | `clock.padding` |
 | `clock_background_id` | `clock.background` |
 | `clock_tooltip` | `clock.tooltip` |
-| `clock_lclick_command` | `clock.command` |
+| `clock_lclick_command` | `clock.command`; the default `"calendar"` opens the built-in [calendar](configuration.md#calendar), so a `calendar` or `gsimplecal` program is not needed |
 | `clock_rclick_command`, `clock_mclick_command`, `clock_uwheel_command`, `clock_dwheel_command` | none |
 
 ### Tooltips

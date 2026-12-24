@@ -33,6 +33,6 @@
 
 ## Phase 5: Polish
 
-- [ ] T010 [P] `examples/config.toml`, README, `docs/`, `CLAUDE.md`
-- [ ] T011 Screenshots through `scripts/screenshots.sh`
+- [X] T010 [P] `examples/config.toml`, README, `docs/`, `CLAUDE.md`
+- [X] T011 Screenshots through `scripts/screenshots.sh`
 - [ ] T012 Rig checks and next to the reference program; memory and wakeups; results in `quickstart.md`

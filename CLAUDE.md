@@ -127,6 +127,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/wayland/popup.rs`: popups of a bar and where they go (tooltips and menus);
   `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
+- `src/calendar/`: dates and week numbers (`mod.rs`), and the scene, size and hit areas
+  (`view.rs`); no Wayland. `src/wayland/app/calendar.rs` is the grab popup and the data source
+- `src/locale.rs`: names and first weekday of locales (`pure-rust-locales`, glibc's data)
+- `src/clipboard.rs`: writing what was copied to each receiver, non-blocking and bounded
 - `src/tray/`: StatusNotifierItem over the session bus, no Wayland or drawing. `host.rs` is one
   future (watcher and host roles, items, actions, reconnect), `props.rs` reads and bounds what an
   item says, `watcher.rs` the interface served, `themed.rs` the item's own icon directory.
@@ -167,7 +171,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
   volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
-  user documentation (`docs.rs`)
+  user documentation (`docs.rs`), the calendar (`calendar.rs`, which reads what it shows by
+  pasting a clicked day)
 
 ## Adding a module
 

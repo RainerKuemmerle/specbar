@@ -171,6 +171,15 @@ BUS
     hover_shot buttons 21 598 160x52+0+573
     # The first tray icon, with its tooltip.
     hover_shot tray 21 636 200x96+0+610
+    # The calendar beside the clock, the pointer on a day. A click elsewhere closes it.
+    "$repo/target/debug/examples/vpointer" move 21 780 sleep 100 down sleep 100 up sleep 300 \
+        move 160 700 sleep 2000 &
+    pointer=$!
+    sleep 1.5
+    shot calendar 340x260+0+540
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+    sleep 0.3
     # The menu of the second, with its submenu.
     menu_shot menu 21 660 100 730 360x240+0+560
 
@@ -245,8 +254,12 @@ apps = [
     "~/.local/share/applications/org.example.Terminal.desktop",
 ]
 
+[[calendar.clocks]]
+label = "New York"
+timezone = "America/New_York"
+format = "%a %H:%M"
+
 [clock]
-command = ""
 lines = [
     { format = "%d %b", font = "Ubuntu Mono 8" },
     { format = "%H:%M", font = "Ubuntu Mono 10" },
@@ -313,7 +326,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip battery volume buttons tray menu; do
+for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 ls -l "$repo/docs/images"

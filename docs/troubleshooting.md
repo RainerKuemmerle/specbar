@@ -21,6 +21,9 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: line N: panel.items: unknown item "X", …` | The message lists the items there are |
 | `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
 | `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
+| `FILE: line N: KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |
+| `FILE: line N: KEY: unknown locale "NAME"` | Name it as glibc does, such as `de_DE` or `en_GB` |
+| `FILE: line N: calendar.clocks: expected at most 8 clocks` | Remove some |
 | `FILE: No such file or directory` | The file given with `-c` does not exist |
 | `FILE: not a regular file`, `FILE: larger than 1048576 bytes`, `FILE: Permission denied` | The configuration file cannot be read |
 | `cannot connect to the Wayland compositor: …` | Start it inside a Wayland session (`WAYLAND_DISPLAY` set) |
@@ -144,8 +147,13 @@ lines = [
 |---|---|
 | `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command`, `volume.command`, a button or a command of `[battery]` could not be started |
 
-`clock.command` is run by `sh -c`, so a program that is not installed fails inside the shell,
-without a `specbar:` line. The default command is `gsimplecal`.
+`clock.command`, if not `"calendar"`, is run by `sh -c`, so a program that is not installed fails
+inside the shell, without a `specbar:` line.
+
+The calendar needs a compositor with `xdg_wm_base` popups, as tooltips do. A click on a day does
+nothing if the compositor has no clipboard (`wl_data_device_manager`). If a pasted date is gone
+after specbar was restarted, that is how Wayland's clipboard works; a clipboard manager such as
+`cliphist` keeps it.
 
 ## The clock
 

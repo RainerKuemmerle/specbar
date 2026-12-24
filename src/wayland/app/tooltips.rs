@@ -20,8 +20,9 @@ use crate::windows::Task;
 /// An item of one bar.
 type Key = (u32, ItemId);
 
-/// Of `+N`: more titles than a tooltip has lines, to be marked as cut.
+/// Of a workspace's name.
 const MAX_NAME_CHARS: usize = 256;
+/// Of `+N`: more titles than a tooltip has lines, to be marked as cut.
 const MAX_TITLES: usize = 17;
 /// And of each, about one line.
 const MAX_TITLE_CHARS: usize = 60;

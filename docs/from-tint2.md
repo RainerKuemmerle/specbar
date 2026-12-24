@@ -368,6 +368,9 @@ tables, named in `panel.items` or among the launcher's icons.
 | `button_uwheel_command`, `button_dwheel_command` | `scroll_up_command`, `scroll_down_command` |
 | `button_background_id`, `button_padding`, `button_max_icon_size`, `button_centered` | those of `[launcher]` |
 
+A start button that runs a menu program can stay as it is, or open specbar's own
+[application menu](configuration.md#app_menu) with `menu = "apps"` in place of `command`.
+
 Executors (`execp`, `E`), which show what a command prints, have no counterpart. Check that the
 commands of your buttons [work on Wayland](#from-x11-to-wayland).
 

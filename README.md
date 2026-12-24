@@ -10,7 +10,7 @@ compositors with layer shell.
 |---|---|---|---|
 | <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons, with the tooltip of the first"> |
 
-<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left">
+<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left"> <img src="docs/images/app-menu.png" width="360" alt="the application menu beside its button: categories with an open submenu, and entries to lock and shut down">
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
@@ -40,6 +40,9 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - One bar on every monitor, on the left, right, top or bottom edge, 42 px thick unless set
   otherwise, sharp at fractional scales. Popups open away from the edge.
 - **Launcher** from `.desktop` files; the started application gets the focus.
+- **Application menu**, if a button asks for it (`menu = "apps"`): the installed applications by
+  category, search by typing, and lock, log out, suspend, restart and shut down as commands of
+  your own ([`[app_menu]`](docs/configuration.md#app_menu)).
 - **Buttons** of your own, an icon or glyph and a command, among the launcher icons or in boxes
   anywhere in the bar.
 - **Taskbar** with one icon per window. Click to focus or minimize, middle click to close, right
@@ -57,8 +60,10 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
 - **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
-- **Scripts** of your own, if you add them: their text, icon, tooltip and state on the bar, also
-  from JSON written for waybar; examples for processor, memory and temperature.
+- **Scripts** of your own, if you add them ([`[script.NAME]`](docs/configuration.md#scriptname)):
+  their text, icon, tooltip and state on the bar, also
+  from JSON written for waybar; [examples](examples/scripts) for processor, memory and
+  temperature.
 - **Clock** with up to four lines, in any time zone and language; one line by default in a
   horizontal bar.
 - **Calendar** on a click on the clock: week numbers, weekend colour, today marked, months by
@@ -86,6 +91,10 @@ try it beside your bar first ([switching](docs/switching.md)).
   The script module was tried with its examples and test scripts, not with other people's.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
   keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
+  The application menu was tried with made-up applications and stand-in commands, never with a
+  real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
+  keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, the
+  category names are in English, and the search does not ignore accents.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
@@ -110,7 +119,8 @@ try it beside your bar first ([switching](docs/switching.md)).
 - A Wayland compositor with `zwlr_layer_shell_v1`. The taskbar also needs
   `zwlr_foreign_toplevel_manager_v1`; without it, it stays empty.
 - To build: Rust 1.89 or newer (as `Cargo.toml` declares; only recent stable releases have been
-  used) and a C toolchain for linking.
+  used), a C toolchain for linking, and the development files of libxkbcommon (Debian and
+  Ubuntu: `libxkbcommon-dev`).
 - Fonts: any. The defaults ask for `monospace` and `sans-serif`. With a
   [Nerd Font](https://www.nerdfonts.com/) installed, battery and volume use its glyphs; without
   one specbar draws them itself. Glyphs on your own buttons need the font that has them.

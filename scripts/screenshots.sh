@@ -295,18 +295,68 @@ CONFIG
     sleep 1.5
     hover_shot indicator 29 14 160x56+0+0
 
+    # The application menu, resting on a category. Its bar sees only made-up applications, and
+    # the test windows go, as they would show through it.
+    echo quit >&3
+    # shellcheck disable=SC2086
+    kill "$bar" $tray_items
+    wait "$bar" "$windows" || true
+    cat >"$HOME/.config/specbar/config.toml" <<CONFIG
+[panel]
+items = ["launcher", "clock"]
+
+[launcher]
+apps = ["button:start"]
+
+[button.start]
+glyph = "\\uEB94"
+font = "$NERD 20"
+menu = "apps"
+
+# Commands that do nothing: the picture shows the entries.
+[app_menu]
+lock_command = "true"
+logout_command = "true"
+suspend_command = "true"
+restart_command = "true"
+shutdown_command = "true"
+
+[menu]
+font = "Liberation Sans 10"
+
+[tooltip]
+font = "Liberation Sans 10"
+
+[clock]
+lines = [{ format = "%H:%M", font = "Ubuntu Mono 10" }]
+CONFIG
+    XDG_DATA_HOME="$HOME/menu-data" XDG_DATA_DIRS="$HOME/menu-data" \
+        "$repo/target/debug/specbar" 2>>"$SHOTS/specbar.log" &
+    bar=$!
+    started="$started $bar"
+    tray_items=""
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 21 20 sleep 100 down sleep 100 up sleep 600 \
+        move 100 47 sleep 6000 &
+    pointer=$!
+    # Icons are loaded a few at a time, slowly in a debug build.
+    sleep 5.5
+    shot app-menu 470x330+0+0
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 400 down sleep 100 up
+    sleep 0.3
+
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
         echo "screenshots: the bar could not use the IPC" >&2
         exit 1
     fi
     cat "$SHOTS/specbar.log" >&2
-    echo quit >&3
     # shellcheck disable=SC2086
     kill "$bar" "$background" $tray_items
     echo quit >&4
     echo quit >&5
-    wait "$windows" "$bar" "$background" "$upower" "$pulse" || true
+    wait "$bar" "$background" "$upower" "$pulse" || true
 }
 
 # Everything the bar, the compositor and the test windows may read, in a directory of our own.
@@ -338,6 +388,19 @@ prepare() {
         printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' \
             "${entry#*:}" "$home/icons/$id.svg" \
             >"$home/.local/share/applications/org.example.$id.desktop"
+    done
+
+    # Applications of its own for the application menu, and the icons of its categories.
+    mkdir -p "$home/menu-data/applications" "$home/menu-data/icons"
+    ln -s /usr/share/icons/Adwaita "$home/menu-data/icons/Adwaita"
+    for entry in "Editor:Text Editor:Utility" "Notes:Notes:Utility" "Terminal:Terminal:System" \
+        "Web:Web Browser:Network" "Files:Files:System" "Editor:Code Editor:Development" \
+        "Files:Document Viewer:Office" "Notes:Spreadsheet:Office"; do
+        icon=${entry%%:*}
+        rest=${entry#*:}
+        printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nCategories=%s;\nExec=true\n' \
+            "${rest%:*}" "$home/icons/$icon.svg" "${rest#*:}" \
+            >"$home/menu-data/applications/$(echo "${rest%:*}" | tr ' ' '-').desktop"
     done
 
     cat >"$home/.config/specbar/config.toml" <<CONFIG
@@ -459,7 +522,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts power; do
+    theme-mocha scripts power app-menu; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

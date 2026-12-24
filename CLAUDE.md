@@ -76,8 +76,9 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - `target/debug/examples/tray_item TITLE [KEY=VALUE...]` is a tray item (see its header), also a
   misbehaving one (`menu=huge`, `deep`, `hang`; `menu=demo` for pictures). Only ever on the rig's private bus: never run specbar or items against the
   desktop's bus, which has real applications on it.
-- `target/debug/examples/vkeyboard esc | key CODE` types by evdev code (`wlrctl keyboard type`
-  cannot press Escape, and Xwayland misreads its letters).
+- `target/debug/examples/vkeyboard esc | key CODE | down CODE | up CODE | mods MASK | type WORD |
+  sleep MS` types by evdev code, in the layout of `VKEYBOARD_LAYOUT` and `VKEYBOARD_VARIANT`
+  (`wlrctl keyboard type` cannot press Escape, and Xwayland misreads its letters).
 - For a battery start a `dbus-daemon` of its own inside SCRIPT, export its address as
   `DBUS_SYSTEM_BUS_ADDRESS` and pipe commands into `target/debug/examples/fake_upower` (see
   `tests/common/upower.rs`). Give the bar stub commands, never the real `notify-send`.
@@ -155,6 +156,12 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   future (watcher and host roles, items, actions, reconnect), `props.rs` reads and bounds what an
   item says, `watcher.rs` the interface served, `themed.rs` the item's own icon directory.
   `src/wayland/app/tray.rs` picks each icon and handles clicks
+- The application menu: `src/appmenu.rs` reads the applications, sorts them into categories
+  and searches them; `src/keymap.rs` turns key codes into text (libxkbcommon). No Wayland in
+  either. `src/wayland/app/appmenu.rs` shows it in the popups of the tray menus, starts what is
+  chosen and watches the directories; icons are loaded a few per turn of the loop. A rig for it
+  needs a made-up `HOME` too, as `~/.nix-profile/share` is always searched, and an `rc.xml`
+  without a root menu that could start real programs
 - Tray menus: `src/tray/menu.rs` reads a dbusmenu layout into a bounded tree, `src/menu.rs` lays
   one level out (no Wayland), `src/wayland/app/menu.rs` opens the popups. Only the first popup
   grabs; destroy them deepest first, and before the bar's surface

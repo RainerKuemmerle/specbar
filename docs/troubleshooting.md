@@ -15,7 +15,8 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: TOML parse error` … with another reason | The line shown has a syntax error, a value of the wrong type or out of range, an invalid colour, font, time format or action |
 | `FILE: line N: KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |
 | `FILE: line N: panel.items: no [button.NAME]`, `… launcher.apps: no [button.NAME]` | A `"button:…"` names a button that has no table |
-| `FILE: line N: button.NAME: expected either icon or glyph`, `… expected a command` | A button needs one picture and a `command` |
+| `FILE: line N: button.NAME: expected either icon or glyph`, `… expected a command or a menu` | A button needs one picture, and a `command` or `menu = "apps"` |
+| `FILE: line N: button.NAME: command and menu exclude each other` | Remove one of the two |
 | `FILE: line N: button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
 | `FILE: line N: button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
 | `FILE: line N: panel.items: unknown item "X", …` | The message lists the items there are |
@@ -195,6 +196,24 @@ launcher that is missing entries usually has a wrong path there. A window with a
 desktop entry matches; adding `StartupWMClass=ID` to its entry helps. Desktop entries in
 `launcher.apps` are read again only when the configuration changes, so save it or restart
 specbar after changing them.
+
+## The application menu
+
+| Message | Meaning |
+|---|---|
+| `cannot read the keymap: typing does not work` | The keyboard's layout could not be read (larger than 1 MiB, or broken). The pointer still works, and Escape |
+| `cannot watch the applications: REASON; changes need a restart` | inotify failed, often `fs.inotify.max_user_watches` or `max_user_instances` is used up |
+| `cannot watch DIR: REASON` | Changes in that directory will not show until a restart |
+| `cannot run PROGRAM: REASON` | An entry, or a command of `[app_menu]`, could not be started |
+
+An application is missing: its `.desktop` file has `NoDisplay` or `Hidden`, is meant for another
+desktop (`OnlyShowIn`, `NotShowIn`), names a `TryExec` that is not installed, is broken, or is
+not below an `applications` directory of `XDG_DATA_HOME` or `XDG_DATA_DIRS` as specbar sees
+them. An entry of the same name in an earlier directory hides it. labwc's `autostart` may have
+other variables than your terminal.
+
+Typing does nothing: the compositor gives the keyboard to the menu only when it was opened by a
+click, and specbar has no input methods.
 
 ## Fonts look wrong
 

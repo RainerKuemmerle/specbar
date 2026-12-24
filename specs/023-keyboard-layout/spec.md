@@ -47,7 +47,7 @@ nonsense or goes away.
 - **FR-009** The tooltip has the full name.
 - **FR-010** Left click: next layout. Wheel down: next, wheel up: previous. A fast wheel never has
   more than one command waiting for an answer and one further step noted.
-- **FR-011** The item is absent with fewer than two layouts, without a physical keyboard at start,
+- **FR-011** The item is absent with fewer than two layouts, while no physical keyboard has been seen,
   without the IPC or `input` support, and while the connection is lost.
 - **FR-012** It is updated by events only; the bar never polls and has one IPC connection.
 - **FR-013** It works on all four edges, at fractional scales and on every output, with theme colours
@@ -65,6 +65,7 @@ nonsense or goes away.
 ## Assumptions
 
 - The layouts are those of the compositor's keyboard; all physical keyboards share them.
-- A keyboard unplugged after start leaves the last layout shown: the compositor has no event for it
+- A keyboard plugged in later is announced (`xkb_keymap`) and the item appears. A keyboard
+  unplugged after start leaves the last layout shown: the compositor has no event for it
   in this feature (sway's `added` and `removed` are not implemented).
 - The XKB rules names are English, as sway's `xkb_layout_names` are.

@@ -124,6 +124,7 @@ specbar reads the file when it starts.
 ## Documentation
 
 - [Configuration](docs/configuration.md): every key, with default and example
+- [Switching from another bar](docs/switching.md)
 - [Coming from tint2](docs/from-tint2.md)
 - [Troubleshooting](docs/troubleshooting.md)
 

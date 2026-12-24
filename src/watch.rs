@@ -1,9 +1,10 @@
 //! Tells when what some paths name may have changed: written, replaced, removed, created, or a
-//! symbolic link on the way swapped. Nothing is polled: inotify watches the directories that
-//! decide what a path means, and a change is told once it has settled.
+//! symbolic link on the way swapped; and, for whole directories, when anything in them may have.
+//! Nothing is polled: inotify watches the directories that decide what a path means, and a change
+//! is told once it has settled.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::future::Future;
 use std::io;
 use std::mem::MaybeUninit;
@@ -85,6 +86,8 @@ fn walk(path: &Path, mut seen: impl FnMut(&Path, &OsString)) {
 struct Watched {
     path: PathBuf,
     names: Vec<OsString>,
+    /// Every name counts.
+    all: bool,
 }
 
 struct Watches {
@@ -94,7 +97,12 @@ struct Watches {
 }
 
 impl Watches {
-    fn new(runtime: &Runtime<Shared>, paths: &[PathBuf], said: &mut bool) -> io::Result<Self> {
+    fn new(
+        runtime: &Runtime<Shared>,
+        paths: &[PathBuf],
+        whole: &[PathBuf],
+        said: &mut bool,
+    ) -> io::Result<Self> {
         let inotify =
             inotify::init(inotify::CreateFlags::NONBLOCK | inotify::CreateFlags::CLOEXEC)?;
         let flags = WatchFlags::CREATE
@@ -106,29 +114,40 @@ impl Watches {
             | WatchFlags::DELETE_SELF
             | WatchFlags::MOVE_SELF;
         let mut dirs: HashMap<i32, Watched> = HashMap::new();
-        for path in paths {
-            walk(path, |dir, name| {
-                let dir = if dir.as_os_str().is_empty() {
-                    Path::new(".")
-                } else {
-                    dir
-                };
-                match inotify::add_watch(&inotify, dir, flags) {
-                    Ok(watch) => {
-                        let watched = dirs.entry(watch).or_insert_with(|| Watched {
-                            path: dir.to_owned(),
-                            names: Vec::new(),
-                        });
-                        if !watched.names.contains(name) {
+        // The name that matters in `dir`, or with `None` every one.
+        let mut add = |dir: &Path, name: Option<&OsString>| {
+            let dir = if dir.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                dir
+            };
+            match inotify::add_watch(&inotify, dir, flags) {
+                Ok(watch) => {
+                    let watched = dirs.entry(watch).or_insert_with(|| Watched {
+                        path: dir.to_owned(),
+                        names: Vec::new(),
+                        all: false,
+                    });
+                    match name {
+                        Some(name) if !watched.names.contains(name) => {
                             watched.names.push(name.clone());
                         }
+                        Some(_) => {}
+                        None => watched.all = true,
                     }
-                    Err(e) if !std::mem::replace(said, true) => {
-                        eprintln!("specbar: cannot watch {}: {e}", dir.display());
-                    }
-                    Err(_) => {}
                 }
-            });
+                Err(e) if !std::mem::replace(said, true) => {
+                    eprintln!("specbar: cannot watch {}: {e}", dir.display());
+                }
+                Err(_) => {}
+            }
+        };
+        for path in paths.iter().chain(whole) {
+            walk(path, |dir, name| add(dir, Some(name)));
+        }
+        // A missing one is covered by the walk above, until it appears.
+        for dir in whole.iter().filter(|d| d.is_dir()) {
+            add(dir, None);
         }
         Ok(Self {
             inotify: AsyncIo::new(runtime, inotify)?,
@@ -166,9 +185,10 @@ impl Watches {
                 let Some(name) = event.file_name().map(|n| n.to_bytes()) else {
                     continue;
                 };
-                let Some(name) = dir.names.iter().find(|n| n.as_bytes() == name) else {
+                if !dir.all && !dir.names.iter().any(|n| n.as_bytes() == name) {
                     continue;
-                };
+                }
+                let name = OsStr::from_bytes(name);
                 wait = Some(
                     if kind.intersects(ReadFlags::DELETE | ReadFlags::MOVED_FROM) {
                         Wait::For(REPLACING)
@@ -198,6 +218,10 @@ enum Wait {
 pub struct Files {
     runtime: Runtime<Shared>,
     paths: Vec<PathBuf>,
+    /// Directories whose every entry matters.
+    whole: Vec<PathBuf>,
+    /// What is watched, for the message when it cannot be.
+    what: &'static str,
     /// `None` once watching has failed.
     watches: Option<Watches>,
     settling: Option<Pin<Box<dyn Future<Output = ()>>>>,
@@ -213,12 +237,40 @@ impl Files {
         let mut files = Self {
             runtime: runtime.clone(),
             paths: absolute(paths),
+            whole: Vec::new(),
+            what: "the configuration",
             watches: None,
             settling: None,
             said: false,
         };
         files.watch();
         files
+    }
+
+    /// Watches every entry of each of `dirs`, which need not exist yet.
+    ///
+    /// Must be polled inside `zruntime::block_on`.
+    pub fn directories(runtime: &Runtime<Shared>, dirs: Vec<PathBuf>, what: &'static str) -> Self {
+        let mut files = Self {
+            runtime: runtime.clone(),
+            paths: Vec::new(),
+            whole: absolute(dirs),
+            what,
+            watches: None,
+            settling: None,
+            said: false,
+        };
+        files.watch();
+        files
+    }
+
+    /// As [`Self::set`], for the directories.
+    pub fn set_directories(&mut self, dirs: Vec<PathBuf>) {
+        let dirs = absolute(dirs);
+        if dirs != self.whole {
+            self.whole = dirs;
+            self.watch();
+        }
     }
 
     /// Watches `paths` instead, if they are others.
@@ -232,8 +284,8 @@ impl Files {
 
     /// The set of watches as the paths are now.
     fn watch(&mut self) {
-        self.watches = Watches::new(&self.runtime, &self.paths, &mut self.said)
-            .map_err(failed)
+        self.watches = Watches::new(&self.runtime, &self.paths, &self.whole, &mut self.said)
+            .map_err(|e| failed(self.what, e))
             .ok();
     }
 
@@ -254,7 +306,7 @@ impl Files {
                     self.watch();
                 }
                 Poll::Ready(Err(e)) => {
-                    failed(e);
+                    failed(self.what, e);
                     self.watches = None;
                 }
                 Poll::Pending => break,
@@ -276,8 +328,8 @@ fn absolute(paths: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-fn failed(e: io::Error) {
-    eprintln!("specbar: cannot watch the configuration: {e}; changes need a restart");
+fn failed(what: &str, e: io::Error) {
+    eprintln!("specbar: cannot watch {what}: {e}; changes need a restart");
 }
 
 #[cfg(test)]
@@ -355,6 +407,31 @@ mod tests {
             fs::write(&config, "f").unwrap();
             assert!(reports(files, SOON).await);
         });
+    }
+
+    #[test]
+    fn a_whole_directory_tells_of_every_entry_and_of_appearing() {
+        let dir = std::env::temp_dir().join(format!("specbar-watch-dirs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("here")).unwrap();
+        zruntime::block_on(async {
+            let runtime = SharedRuntime::current().unwrap();
+            let whole = vec![dir.join("here"), dir.join("later/apps")];
+            let mut files = Files::directories(&runtime, whole, "test");
+            std::fs::write(dir.join("here/a.desktop"), "x").unwrap();
+            assert!(reports(&mut files, 2000).await, "written");
+            std::fs::remove_file(dir.join("here/a.desktop")).unwrap();
+            assert!(reports(&mut files, 3000).await, "removed");
+            std::fs::write(dir.join("other"), "x").unwrap();
+            assert!(!reports(&mut files, 300).await, "beside it");
+            std::fs::create_dir(dir.join("later")).unwrap();
+            assert!(reports(&mut files, 2000).await, "a parent appears");
+            std::fs::create_dir(dir.join("later/apps")).unwrap();
+            assert!(reports(&mut files, 2000).await, "it appears");
+            std::fs::write(dir.join("later/apps/b.desktop"), "x").unwrap();
+            assert!(reports(&mut files, 2000).await, "written into it");
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

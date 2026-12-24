@@ -293,7 +293,8 @@ fn signal(message: &Message, owner: Option<&str>) -> Signal {
 #[derive(Debug, Default, DeserializeDict, WireType)]
 #[zvariant(signature = "a{sv}", rename_all = "PascalCase")]
 struct Raw {
-    r#type: Option<u32>,
+    #[zvariant(rename = "Type")]
+    kind: Option<u32>,
     power_supply: Option<bool>,
     is_present: Option<bool>,
     percentage: Option<f64>,
@@ -309,7 +310,7 @@ impl Raw {
     /// The battery that this is, if it is one that powers the machine.
     fn battery(self) -> Option<Device> {
         const BATTERY: u32 = 2;
-        let ours = self.r#type == Some(BATTERY)
+        let ours = self.kind == Some(BATTERY)
             && self.power_supply == Some(true)
             && self.is_present == Some(true);
         if !ours {

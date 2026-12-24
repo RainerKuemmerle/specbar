@@ -14,7 +14,9 @@ cargo test
 ```
 
 Plain `cargo test` must not need a compositor, a network or a real D-Bus bus. `tests/tray.rs`
-starts a private `dbus-daemon` of its own, and says so if there is none.
+starts a private `dbus-daemon` of its own, as `tests/battery.rs` does, and says so if there is none.
+**Nothing in tests or the rig may use the real system bus**: the test harness and the rig script
+point `DBUS_SYSTEM_BUS_ADDRESS` at nothing.
 
 ## User documentation
 
@@ -64,6 +66,9 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
   desktop's bus, which has real applications on it.
 - `target/debug/examples/vkeyboard esc | key CODE` types by evdev code (`wlrctl keyboard type`
   cannot press Escape, and Xwayland misreads its letters).
+- For a battery start a `dbus-daemon` of its own inside SCRIPT, export its address as
+  `DBUS_SYSTEM_BUS_ADDRESS` and pipe commands into `target/debug/examples/fake_upower` (see
+  `tests/common/upower.rs`). Give the bar stub commands, never the real `notify-send`.
 - With two outputs, `grim` of the whole layout finds a tooltip; `-o` only one of them.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
@@ -149,8 +154,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   tooltips (the popup protocol), Escape on a menu (`escape.rs`), the taskbar (windows, pointer and wheel played by the fake
   compositor; its session is in
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
-  the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), and the user
-  documentation (`docs.rs`)
+  the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
+  battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), and the
+  user documentation (`docs.rs`)
 
 ## Adding a module
 

@@ -36,3 +36,10 @@ zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 # For the rig's virtual keyboard (examples/vkeyboard.rs).
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 zbus = { version = "6.8", features = ["p2p"] }
+
+# A bar runs for the whole session: size and memory matter more than build time. `panic` must
+# stay "unwind": a panic while decoding an icon is caught.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

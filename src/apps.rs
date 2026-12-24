@@ -9,13 +9,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use crate::desktop::{self, Identity};
+use crate::desktop::{self, Found, Identity, MAX_FILES};
 use crate::icons::theme;
 
-/// Further files are not read.
-const MAX_FILES: usize = 4096;
-/// Directories below `applications` that are looked into.
-const MAX_DEPTH: u32 = 2;
 /// How many answers are kept.
 const MAX_CACHED: usize = 256;
 
@@ -62,57 +58,46 @@ impl Index {
         let mut seen = HashSet::new();
         let mut files = 0;
         for dir in dirs {
-            index.scan(dir, 0, &mut seen, &mut files);
+            index.scan(dir, &mut seen, &mut files);
         }
         index
     }
 
-    fn scan(&mut self, dir: &Path, depth: u32, seen: &mut HashSet<String>, files: &mut usize) {
-        // Before reading, so that no change is missed. A missing one may appear later.
-        self.stamps.push((dir.to_owned(), modified(dir)));
-        let Ok(entries) = std::fs::read_dir(dir) else {
+    fn scan(&mut self, dir: &Path, seen: &mut HashSet<String>, files: &mut usize) {
+        desktop::walk(dir, &mut |found| match found {
+            // Before reading, so that no change is missed. A missing one may appear later.
+            Found::Dir(dir) => self.stamps.push((dir.to_owned(), modified(dir))),
+            Found::File { path, .. } => self.file(path, seen, files),
+        });
+    }
+
+    fn file(&mut self, path: &Path, seen: &mut HashSet<String>, files: &mut usize) {
+        let Some(name) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".desktop"))
+            .map(str::to_lowercase)
+        else {
             return;
         };
-        let mut paths: Vec<PathBuf> = entries
-            .take(MAX_FILES)
-            .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .collect();
-        paths.sort();
-        for path in paths {
-            if path.is_dir() {
-                if depth < MAX_DEPTH {
-                    self.scan(&path, depth + 1, seen, files);
-                }
-                continue;
-            }
-            let Some(name) = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .and_then(|n| n.strip_suffix(".desktop"))
-                .map(str::to_lowercase)
-            else {
-                continue;
-            };
-            if *files >= MAX_FILES || !seen.insert(name.clone()) {
-                continue;
-            }
-            *files += 1;
-            if let Some(Identity {
-                icon: Some(icon),
-                wm_class,
-                program,
+        if *files >= MAX_FILES || !seen.insert(name.clone()) {
+            return;
+        }
+        *files += 1;
+        if let Some(Identity {
+            icon: Some(icon),
+            wm_class,
+            program,
+            hidden_from_menus,
+        }) = desktop::identity(path)
+        {
+            self.apps.push(App {
+                name,
+                icon: icon.into(),
+                wm_class: wm_class.map(|c| c.to_lowercase()),
+                program: program.map(|p| p.to_lowercase()),
                 hidden_from_menus,
-            }) = desktop::identity(&path)
-            {
-                self.apps.push(App {
-                    name,
-                    icon: icon.into(),
-                    wm_class: wm_class.map(|c| c.to_lowercase()),
-                    program: program.map(|p| p.to_lowercase()),
-                    hidden_from_menus,
-                });
-            }
+            });
         }
     }
 

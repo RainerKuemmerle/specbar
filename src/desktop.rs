@@ -79,6 +79,177 @@ fn found(program: &str, path: Option<&std::ffi::OsStr>) -> bool {
     path.is_some_and(|path| std::env::split_paths(path).any(|dir| executable(&dir.join(program))))
 }
 
+/// Further files of one directory are not looked at.
+pub const MAX_FILES: usize = 4096;
+/// Directories below `applications` that are looked into.
+const MAX_DEPTH: u32 = 2;
+/// Characters of a name that a menu keeps, and of the keywords.
+const MAX_NAME: usize = 200;
+const MAX_KEYWORDS: usize = 1000;
+/// Bytes of a command line, an icon name or a directory beyond which a menu leaves the entry out.
+const MAX_COMMAND: usize = 8192;
+
+/// What the walk of an `applications` directory comes across.
+pub enum Found<'a> {
+    /// A directory, before it is read. It need not exist.
+    Dir(&'a Path),
+    /// A `.desktop` file and its id: the path below the directory with `-` for `/`.
+    File { path: &'a Path, id: &'a str },
+}
+
+/// Walks an `applications` directory in the order of the names.
+pub fn walk(dir: &Path, found: &mut impl FnMut(Found<'_>)) {
+    walk_below(dir, "", 0, found);
+}
+
+fn walk_below(dir: &Path, prefix: &str, depth: u32, found: &mut impl FnMut(Found<'_>)) {
+    found(Found::Dir(dir));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .take(MAX_FILES)
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .collect();
+    paths.sort();
+    for path in paths {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if path.is_dir() {
+            if depth < MAX_DEPTH {
+                walk_below(&path, &format!("{prefix}{name}-"), depth + 1, found);
+            }
+        } else if let Some(stem) = name.strip_suffix(".desktop") {
+            let id = format!("{prefix}{stem}");
+            found(Found::File {
+                path: &path,
+                id: &id,
+            });
+        }
+    }
+}
+
+/// An application as a menu lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub entry: Entry,
+    /// What it is, such as "Text Editor"; empty for none. In the user's language, as below.
+    pub generic: String,
+    /// Separated by `;`.
+    pub keywords: String,
+    /// The `Categories`, separated by `;`.
+    pub categories: String,
+}
+
+/// Whom a menu is for: the language, the desktops of `XDG_CURRENT_DESKTOP` and the `PATH`.
+#[derive(Default)]
+pub struct Reader {
+    pub locale: String,
+    pub desktops: Vec<String>,
+    pub path: Option<std::ffi::OsString>,
+}
+
+impl Reader {
+    pub fn from_env() -> Self {
+        let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        Self {
+            locale: locale(),
+            desktops: desktops
+                .split(':')
+                .filter(|d| !d.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            path: std::env::var_os("PATH"),
+        }
+    }
+
+    /// The entry of `file` if a menu is to show it.
+    pub fn listed(&self, file: &Path) -> Option<Listed> {
+        let data = crate::file::read(file, MAX_FILE).ok()?;
+        self.parse_listed(&String::from_utf8_lossy(&data), file)
+    }
+
+    fn parse_listed(&self, text: &str, file: &Path) -> Option<Listed> {
+        let (mut entry, try_exec) = parse(text, file, &self.locale).ok()?;
+        let keys = locale_keys(&self.locale);
+        let mut generic = Localized::default();
+        let mut keywords = Localized::default();
+        let mut categories = String::new();
+        let mine = |list: &str| {
+            list.split(';')
+                .any(|d| self.desktops.iter().any(|mine| mine == d))
+        };
+        for (key, value) in entry_lines(text) {
+            match key {
+                "NoDisplay" if value == "true" => return None,
+                "OnlyShowIn" if !mine(&value) => return None,
+                "NotShowIn" if mine(&value) => return None,
+                "Categories" => categories = value,
+                _ => {
+                    generic.offer(&keys, "GenericName", key, &value);
+                    keywords.offer(&keys, "Keywords", key, &value);
+                }
+            }
+        }
+        if try_exec.is_some_and(|program| !found(&program, self.path.as_deref())) {
+            return None;
+        }
+        let command: usize = entry.exec.iter().map(String::len).sum();
+        let path = entry.path.as_ref().map_or(0, |p| p.as_os_str().len());
+        let icon = entry.icon.as_ref().map_or(0, String::len);
+        if command.max(path).max(icon) > MAX_COMMAND {
+            return None;
+        }
+        entry.name = bounded(&entry.name, MAX_NAME);
+        Some(Listed {
+            entry,
+            generic: bounded(&generic.value(), MAX_NAME),
+            keywords: bounded(&keywords.value(), MAX_KEYWORDS),
+            categories: bounded(&categories, MAX_KEYWORDS),
+        })
+    }
+}
+
+/// The best of the translations of one key.
+#[derive(Default)]
+struct Localized(Option<(usize, String)>);
+
+impl Localized {
+    /// Takes `value` if `line_key` is `key` in a better language of `keys`, best first, than
+    /// what it has. The untranslated key ranks behind all.
+    fn offer(&mut self, keys: &[String], key: &str, line_key: &str, value: &str) {
+        let Some(rest) = line_key.strip_prefix(key) else {
+            return;
+        };
+        let rank = if rest.is_empty() {
+            Some(keys.len())
+        } else {
+            rest.strip_prefix('[')
+                .and_then(|k| k.strip_suffix(']'))
+                .and_then(|k| keys.iter().position(|key| key == k))
+        };
+        if let Some(rank) = rank
+            && self.0.as_ref().is_none_or(|(best, _)| rank < *best)
+        {
+            self.0 = Some((rank, value.to_owned()));
+        }
+    }
+
+    fn value(self) -> String {
+        self.0.map(|(_, value)| value).unwrap_or_default()
+    }
+}
+
+/// At most `max` characters of `text`, without control characters.
+fn bounded(text: &str, max: usize) -> String {
+    text.chars()
+        .take(max)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// What tells whose window is whose, read from the entry of `file`.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Identity {
@@ -152,8 +323,7 @@ fn entry_lines(text: &str) -> impl Iterator<Item = (&str, String)> {
 fn parse(text: &str, file: &Path, locale: &str) -> Result<(Entry, Option<String>), String> {
     let keys = locale_keys(locale);
     let seen_entry = text.lines().any(|l| l.trim_end() == "[Desktop Entry]");
-    // The rank is the position of the locale key; the unlocalized name ranks behind all.
-    let mut name: Option<(usize, String)> = None;
+    let mut name = Localized::default();
     let [mut exec, mut icon, mut path, mut try_exec, mut kind] = [const { None::<String> }; 5];
     let [mut terminal, mut hidden] = [false; 2];
     for (key, value) in entry_lines(text) {
@@ -165,20 +335,7 @@ fn parse(text: &str, file: &Path, locale: &str) -> Result<(Entry, Option<String>
             "Type" => kind = Some(value),
             "Terminal" => terminal = value == "true",
             "Hidden" => hidden = value == "true",
-            _ => {
-                let rank = if key == "Name" {
-                    Some(keys.len())
-                } else {
-                    key.strip_prefix("Name[")
-                        .and_then(|k| k.strip_suffix(']'))
-                        .and_then(|k| keys.iter().position(|key| key == k))
-                };
-                if let Some(rank) = rank
-                    && name.as_ref().is_none_or(|(best, _)| rank < *best)
-                {
-                    name = Some((rank, value));
-                }
-            }
+            _ => name.offer(&keys, "Name", key, &value),
         }
     }
     if !seen_entry {
@@ -190,7 +347,7 @@ fn parse(text: &str, file: &Path, locale: &str) -> Result<(Entry, Option<String>
     if kind.is_some_and(|k| k != "Application") {
         return Err("the entry is not an application".to_owned());
     }
-    let name = name.map(|(_, n)| n).unwrap_or_else(|| {
+    let name = name.0.map(|(_, n)| n).unwrap_or_else(|| {
         file.file_stem()
             .unwrap_or_default()
             .to_string_lossy()
@@ -450,5 +607,77 @@ mod tests {
         assert!(!found("no-such-program", Some(&path)));
         assert!(!found("/etc/hostname", Some(&path)));
         assert!(!found("sh", None));
+    }
+
+    #[test]
+    fn a_menu_lists_what_is_for_it() {
+        let reader = Reader {
+            locale: "de_DE.UTF-8".to_owned(),
+            desktops: vec!["labwc".to_owned(), "wlroots".to_owned()],
+            path: Some("/bin".into()),
+        };
+        let listed = |body: &str| {
+            let text = format!("[Desktop Entry]\nType=Application\nName=N\nExec=x\n{body}");
+            reader.parse_listed(&text, Path::new("/a.desktop"))
+        };
+        let full = listed(
+            "GenericName=Editor\nGenericName[de]=Bearbeiter\nKeywords[de]=a;b;\n\
+             Keywords=c;\nCategories=Utility;\n",
+        )
+        .unwrap();
+        assert_eq!(full.generic, "Bearbeiter");
+        assert_eq!(full.keywords, "a;b;");
+        assert_eq!(full.categories, "Utility;");
+        for shown in [
+            "",
+            "OnlyShowIn=GNOME;labwc;\n",
+            "NotShowIn=GNOME;KDE;\n",
+            "TryExec=sh\n",
+            "NoDisplay=false\n",
+        ] {
+            assert!(listed(shown).is_some(), "{shown:?}");
+        }
+        for hidden in [
+            "NoDisplay=true\n",
+            "Hidden=true\n",
+            "OnlyShowIn=GNOME;KDE;\n",
+            "OnlyShowIn=\n",
+            "NotShowIn=wlroots;\n",
+            "TryExec=no-such-program\n",
+        ] {
+            assert!(listed(hidden).is_none(), "{hidden:?}");
+        }
+        let long = "n".repeat(10_000);
+        assert_eq!(
+            listed(&format!("Name[de]={long}\n"))
+                .unwrap()
+                .entry
+                .name
+                .len(),
+            MAX_NAME
+        );
+        assert!(listed(&format!("Icon={long}\n")).is_none());
+        assert!(reader.listed(Path::new("/dev/zero")).is_none());
+    }
+
+    #[test]
+    fn the_walk_makes_ids_and_bounds_its_depth() {
+        let temp = crate::icons::theme::tests::Temp::new("walk");
+        for file in [
+            "a.desktop",
+            "k/b.desktop",
+            "k/l/c.desktop",
+            "k/l/m/d.desktop",
+            "no.txt",
+        ] {
+            temp.write(file, "");
+        }
+        let (mut ids, mut dirs) = (Vec::new(), 0);
+        walk(&temp.0, &mut |found| match found {
+            Found::File { id, .. } => ids.push(id.to_owned()),
+            Found::Dir(_) => dirs += 1,
+        });
+        assert_eq!(ids, ["a", "k-b", "k-l-c"]);
+        assert_eq!(dirs, 3);
     }
 }

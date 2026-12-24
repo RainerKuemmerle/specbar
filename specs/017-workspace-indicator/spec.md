@@ -47,7 +47,7 @@ With `mark_occupied` and the labwc IPC, cells of workspaces with windows carry a
 - **FR-001**: Panel item `workspaces`, not in the default items. Table `[workspaces]`.
 - **FR-002**: One cell per workspace that is not hidden, in the compositor's order, numbered from 1.
   All bars show the same.
-- **FR-003**: `rows` or `columns` (1 to 64) is the number of rows or columns; cells are filled left
+- **FR-003**: `rows` or `columns` (1 to 64; 0, the default, for none) is the number of rows or columns; cells are filled left
   to right, then top to bottom, with as many of the other as needed. Fewer workspaces use fewer.
   Without either, one row in a horizontal bar, one column in a vertical one.
 - **FR-004**: `cell_size` `[width, height]`, default `[24, 20]`. Across the bar cells shrink to

@@ -9,6 +9,7 @@ position = "left"            # "left", "right", "top" or "bottom"; top and botto
 size = 42                    # thickness: the width of a vertical bar, the height of a horizontal one
 items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom or left to right; "taskbar" fills the rest
 # with the volume: ["launcher", "taskbar", "tray", "battery", "volume", "clock"]
+# with the workspace indicator: ["launcher", "workspaces", "taskbar", "tray", "battery", "clock"]
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
@@ -76,6 +77,22 @@ percentage = false # the number under the icon
 percentage_font = "monospace 8"
 command = "pavucontrol" # left click; "" for none
 
+[workspaces] # one cell per workspace; only with "workspaces" in panel.items
+background = "box"
+cell_background = "cell"
+current_background = "active"
+padding = [3, 3]      # inside the border
+spacing = 1           # between cells
+cell_size = [24, 20]  # [width, height] of a cell
+rows = 0              # set one of these for a grid; with both 0 the cells follow the bar
+columns = 0
+label = "number"      # "number", "name" or "none"
+font = "monospace 9"
+color = "#e7e7e7 80"
+tooltip = true
+mark_occupied = false # mark workspaces with windows; needs the IPC of the labwc fork
+mark_color = "#e7e7e7 80"
+
 [menu] # menus of tray icons
 background = "tooltip"
 item_background = "item" # the entry under the pointer, in its hover colours
@@ -135,6 +152,12 @@ border = "#e7e7e7 50"
 [background.item] # 5
 fill = "#cfcfcf 0"
 border = "#e7e7e7 0"
+hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+
+[background.cell] # the other cells of the workspace indicator
+fill = "#cfcfcf 10"
+border = "#e7e7e7 20"
 hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 

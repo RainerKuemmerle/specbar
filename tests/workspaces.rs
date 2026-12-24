@@ -3,14 +3,13 @@
 
 mod common;
 
-use std::io::{Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::time::{Duration, Instant};
+use std::io::Write;
+use std::os::unix::net::UnixListener;
 
+use common::ipc::*;
 use common::session::*;
 use common::{Fake, event};
 
-const OK: &str = r#"{"success": true}"#;
 // Requests of the workspace manager and of a workspace handle.
 const COMMIT: u16 = 0;
 const SWITCH: u16 = 1;
@@ -24,111 +23,6 @@ fn free(n: usize) -> u32 {
 /// The middle of the task at `position` in box `n`.
 fn cell(n: usize, position: u32) -> u32 {
     BOXES[n] + 18 + 35 * position
-}
-
-struct Ipc {
-    listener: UnixListener,
-    peer: Option<UnixStream>,
-    /// The bar's process.
-    pid: u32,
-}
-
-/// A window of the tree: its handle, its workspace and whether it is sticky.
-type Listed = (u32, usize, bool);
-
-impl Ipc {
-    fn accept(&mut self) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let peer = loop {
-            if let Ok((peer, _)) = self.listener.accept() {
-                break peer;
-            }
-            assert!(Instant::now() < deadline, "no connection");
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        peer.set_nonblocking(false).unwrap();
-        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        self.peer = Some(peer);
-    }
-
-    fn peer(&mut self) -> &mut UnixStream {
-        self.peer.as_mut().unwrap()
-    }
-
-    fn send(&mut self, kind: u32, payload: &str) {
-        let mut message = b"labwc-ipc".to_vec();
-        message.extend((payload.len() as u32).to_ne_bytes());
-        message.extend(kind.to_ne_bytes());
-        message.extend(payload.as_bytes());
-        self.peer().write_all(&message).unwrap();
-    }
-
-    /// The type of the next request.
-    fn request(&mut self) -> u32 {
-        let mut header = [0; 17];
-        self.peer().read_exact(&mut header).unwrap();
-        let length = u32::from_ne_bytes(header[9..13].try_into().unwrap());
-        let mut payload = vec![0; length as usize];
-        self.peer().read_exact(&mut payload).unwrap();
-        u32::from_ne_bytes(header[13..].try_into().unwrap())
-    }
-
-    /// Reads the requests sent so far, and returns how many asked for the tree.
-    fn asked(&mut self) -> usize {
-        let mut trees = 0;
-        loop {
-            self.peer().set_nonblocking(true).unwrap();
-            let more = self.peer().peek_more();
-            self.peer().set_nonblocking(false).unwrap();
-            if !more {
-                return trees;
-            }
-            trees += usize::from(self.request() == 4);
-        }
-    }
-
-    fn tree(&self, names: &[&str], windows: &[Listed]) -> String {
-        let workspaces: Vec<String> = names
-            .iter()
-            .enumerate()
-            .map(|(n, name)| {
-                let windows: Vec<String> = windows
-                    .iter()
-                    .filter(|w| w.1 == n)
-                    .map(|&(handle, _, sticky)| {
-                        format!(
-                            r#"{{"sticky":{sticky},"handles":[{{"pid":{},"id":{handle}}}]}}"#,
-                            self.pid
-                        )
-                    })
-                    .collect();
-                format!(
-                    r#"{{"name":"{name}","floating_nodes":[{}]}}"#,
-                    windows.join(",")
-                )
-            })
-            .collect();
-        format!(r#"{{"nodes":[{{"nodes":[{}]}}]}}"#, workspaces.join(","))
-    }
-
-    fn reply(&mut self, names: &[&str], windows: &[Listed]) {
-        let tree = self.tree(names, windows);
-        self.send(4, &tree);
-    }
-}
-
-trait PeekMore {
-    fn peek_more(&self) -> bool;
-}
-
-impl PeekMore for UnixStream {
-    fn peek_more(&self) -> bool {
-        let mut byte = [0; 1];
-        matches!(
-            rustix::net::recv(self, &mut byte, rustix::net::RecvFlags::PEEK),
-            Ok((1.., _))
-        )
-    }
 }
 
 const NAMES: [&str; 3] = ["1", "2", "3"];

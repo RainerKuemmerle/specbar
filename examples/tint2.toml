@@ -6,6 +6,7 @@
 
 [panel]
 items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", "clock"]
+# tint2 has no workspace indicator; "workspaces" in items adds one, see docs/configuration.md
 
 [launcher]
 apps = [ # also paths of desktop files; `~` is the home directory

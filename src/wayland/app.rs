@@ -67,6 +67,7 @@ use crate::clock::{self, Zone};
 use crate::config::{self, Action, ButtonFace, ClockClick, Config, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
+use crate::indicator::{self, Asked};
 use crate::ipc::client::{Client, Timing, Update};
 use crate::launcher;
 use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part};
@@ -266,6 +267,11 @@ struct Cursor {
     surface: wl_surface::WlSurface,
 }
 
+/// Whether the workspace indicator is shown and marks the workspaces with windows.
+fn marks(config: &Config) -> bool {
+    config.workspaces.mark_occupied && config.panel.items.contains(&Item::Workspaces)
+}
+
 pub struct App {
     config: Config,
     zone: Zone,
@@ -309,6 +315,10 @@ pub struct App {
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
+    /// The cells of the workspace indicator, the switches it has asked for and its font.
+    indicator: Vec<indicator::Cell>,
+    asked: Asked,
+    indicator_metrics: Option<LineMetrics>,
     /// Which window is on which workspace.
     pub(super) ipc: Client,
     placement: Placement,
@@ -347,9 +357,16 @@ impl App {
                 .ok()
         });
         let time_zone = zone.load();
+        // The IPC says which window is on which workspace, for the taskbar or the marks.
+        let taskbar = config.panel.items.contains(&Item::Taskbar);
         let socket = std::env::var_os("LABWC_IPC_SOCK")
-            .filter(|path| !path.is_empty() && config.panel.items.contains(&Item::Taskbar))
+            .filter(|path| !path.is_empty() && (taskbar || marks(&config)))
             .map(PathBuf::from);
+        let loss = if taskbar {
+            "showing one list of windows"
+        } else {
+            "not marking workspaces"
+        };
         let tray = TrayState::new(&config);
         Ok(Self {
             tray,
@@ -360,7 +377,10 @@ impl App {
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
-            ipc: Client::new(runtime, socket, Timing::default()),
+            ipc: Client::with_loss(runtime, socket, Timing::default(), loss),
+            indicator: Vec::new(),
+            asked: Asked::default(),
+            indicator_metrics: None,
             placement: Placement::default(),
             icons: Icons::new(&config.panel.icon_theme),
             entries: None,
@@ -475,6 +495,14 @@ impl App {
             }),
             None => Default::default(),
         };
+        // Its font is read only once there is a cell.
+        let workspace_metrics = if self.indicator.is_empty() {
+            LineMetrics::default()
+        } else {
+            *self
+                .indicator_metrics
+                .get_or_insert_with(|| self.text.line_metrics(&self.config.workspaces.font))
+        };
         let entries = self
             .entries
             .get_or_insert_with(|| Entries::load(&self.config, &mut self.text));
@@ -516,7 +544,7 @@ impl App {
                     .map(|l| self.text.line_metrics(&l.font))
                     .collect()
             });
-            let advances = if horizontal {
+            let mut advances = if horizontal {
                 let text = &mut self.text;
                 let mut advance = |line: &str, font| text.advance(line, font, scale);
                 Advances {
@@ -544,10 +572,17 @@ impl App {
                         [glyph, number]
                     }),
                     digit: more_font.map_or(0, |line| advance("0", &line.font)),
+                    labels: Vec::new(),
                 }
             } else {
                 Advances::default()
             };
+            let font = &self.config.workspaces.font;
+            advances.labels = self
+                .indicator
+                .iter()
+                .map(|cell| self.text.advance(&cell.label, font, scale))
+                .collect();
             let content = Content {
                 edge: bar.edge,
                 advances,
@@ -555,6 +590,8 @@ impl App {
                 battery_metrics,
                 volume: volume.as_ref(),
                 volume_metrics,
+                workspaces: &self.indicator,
+                workspace_metrics,
                 launcher: &entries.faces,
                 buttons: &entries.boxes,
                 clock: &lines,
@@ -639,7 +676,9 @@ impl App {
 
     /// A window's properties are complete.
     pub(super) fn window_done(&mut self, id: u64) {
+        // Icons are only the taskbar's.
         if self.windows.done(id)
+            && self.config.panel.items.contains(&Item::Taskbar)
             && let Some(window) = self.windows.get(id)
         {
             let icons = &mut self.icons;
@@ -658,6 +697,16 @@ impl App {
         let placed = self.ipc.starting() || (self.ipc.up() && !self.placement.mismatch());
         let boxes = (placed && !self.workspaces.list().is_empty())
             .then(|| placement::boxes(&tasks, &self.workspaces));
+        let indicator = if self.config.panel.items.contains(&Item::Workspaces) {
+            let placed: &[Task] = if marks(&self.config) { &tasks } else { &[] };
+            indicator::cells(&self.workspaces, placed, self.config.workspaces.label)
+        } else {
+            Vec::new()
+        };
+        if indicator != self.indicator {
+            self.indicator = indicator;
+            self.dirty = true;
+        }
         if tasks != self.tasks || anchor != self.anchor || boxes != self.boxes {
             (self.tasks, self.anchor, self.boxes) = (tasks, anchor, boxes);
             self.dirty = true;
@@ -670,6 +719,8 @@ impl App {
         if !self.workspaces.done() {
             return;
         }
+        let ids = self.workspace_ids();
+        self.asked.told(self.workspaces.current(), &ids);
         // Names and order are what the tree is matched by. A mere switch needs no new one.
         if self.workspaces.epoch() != epoch {
             self.ipc.want_tree();
@@ -691,13 +742,22 @@ impl App {
                 );
                 if self.placement.mismatch() && !before {
                     eprintln!(
-                        "specbar: labwc IPC: it knows none of the windows; showing one list of them"
+                        "specbar: labwc IPC: it knows none of the windows; {}",
+                        if self.config.panel.items.contains(&Item::Taskbar) {
+                            "showing one list of them"
+                        } else {
+                            "not marking workspaces"
+                        }
                     );
                 }
             }
             Update::Lost => self.placement.reset(&mut self.windows),
         }
         self.tasks_changed();
+    }
+
+    fn workspace_ids(&self) -> Vec<u64> {
+        self.workspaces.list().iter().map(|w| w.id).collect()
     }
 
     /// What a button or the wheel does to the task of `window`. In the box of another workspace
@@ -743,8 +803,17 @@ impl App {
         let Some((_, item)) = over else {
             return;
         };
-        if let Some(Item::Volume) = self.config.panel.items.get(item.module) {
-            return self.volume_scroll(notches);
+        match self.config.panel.items.get(item.module) {
+            Some(Item::Volume) => return self.volume_scroll(notches),
+            Some(Item::Workspaces) => {
+                let ids = self.workspace_ids();
+                // Up is the previous one.
+                if let Some(id) = self.asked.step(&ids, notches) {
+                    self.ext.activate(id);
+                }
+                return;
+            }
+            _ => {}
         }
         if let Some(name) = self.button_at(item) {
             let name = name.to_owned();
@@ -804,6 +873,12 @@ impl App {
                     _ => return,
                 };
                 self.act(window, action, item, seat);
+            }
+            Some(Item::Workspaces) => {
+                if let (Part::Box, BTN_LEFT) = (item.part, button) {
+                    self.asked.ask(item.group);
+                    self.ext.activate(item.group);
+                }
             }
             Some(Item::Tray) => {
                 let Part::Tray(key) = item.part else {
@@ -958,6 +1033,13 @@ impl event_loop::App for App {
         if let Some(error) = self.fatal.take() {
             return Err(error);
         }
+        // Once the pointer has left, the wheel counts from the current workspace again.
+        let on_indicator = self.pointer.over().is_some_and(|(_, item)| {
+            self.config.panel.items.get(item.module) == Some(&Item::Workspaces)
+        });
+        if !on_indicator {
+            self.asked.forget();
+        }
         self.update_tray();
         self.update_battery();
         self.update_volume();
@@ -1060,12 +1142,16 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
                     "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
                     "zwlr_foreign_toplevel_manager_v1"
-                        if app.config.panel.items.contains(&Item::Taskbar) =>
+                        if app.config.panel.items.contains(&Item::Taskbar)
+                            || marks(&app.config) && app.ipc.enabled() =>
                     {
                         // Alive as long as the connection, or until it says `finished`.
                         let _: ZwlrForeignToplevelManagerV1 = bind!(toplevels::VERSION, ());
                     }
-                    "ext_workspace_manager_v1" if app.ipc.enabled() => {
+                    "ext_workspace_manager_v1"
+                        if app.ipc.enabled()
+                            || app.config.panel.items.contains(&Item::Workspaces) =>
+                    {
                         app.ext.manager = Some(bind!(workspaces::VERSION, ()));
                     }
                     "wl_data_device_manager" => app.calendar.manager = Some(bind!(3, ())),

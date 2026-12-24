@@ -205,6 +205,26 @@ BUS
     "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
     sleep 0.3
 
+    # The workspace indicator on a bar of its own, the pointer on the second workspace.
+    # shellcheck disable=SC2086
+    kill "$bar" $tray_items
+    wait "$bar" || true
+    cat >"$HOME/.config/specbar/config.toml" <<CONFIG
+[panel]
+items = ["workspaces"]
+
+[workspaces]
+columns = 2
+mark_occupied = true
+font = "Ubuntu Mono 10"
+
+[tooltip]
+font = "Liberation Sans 10"
+CONFIG
+    start_bar
+    sleep 1.5
+    hover_shot indicator 29 14 160x56+0+0
+
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
         cat "$SHOTS/specbar.log" >&2
         echo "screenshots: the bar could not use the IPC" >&2
@@ -367,7 +387,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
-    horizontal; do
+    horizontal indicator; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

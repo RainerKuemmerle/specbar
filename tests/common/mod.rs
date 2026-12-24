@@ -1,6 +1,7 @@
 //! A compositor that only owns a socket, so that the binary can be tested without one.
 #![allow(dead_code)] // each test file uses its own part
 
+pub mod ipc;
 pub mod session;
 
 use std::io::{Read, Write};

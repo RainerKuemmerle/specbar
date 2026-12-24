@@ -64,7 +64,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, and `"button:NAME"` for a box of [buttons](#buttonname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -328,10 +328,66 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
 | `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
 
+## `[workspaces]`
+
+One cell per workspace, the current one highlighted, without the windows. **It is not shown by
+default**, as the taskbar's boxes already show the workspaces: add `"workspaces"` to
+`panel.items`. It works with or without the taskbar, and on any compositor that offers
+`ext-workspace-v1`; only the marks need the labwc fork.
+
+```toml
+[panel]
+items = ["launcher", "workspaces", "taskbar", "tray", "battery", "clock"]
+
+[workspaces]
+columns = 2
+```
+
+<img src="images/indicator.png" width="160" alt="four workspace cells in two columns, three marked as having windows, with the tooltip of the second">
+
+| Mouse | Effect |
+|---|---|
+| Left click on a cell | Switch to that workspace |
+| Wheel over the module | Previous (up) or next (down) workspace, one per notch. It stops at the first and last: no wrapping |
+
+The cells are numbered in the order the compositor gives; every bar shows the same. Without
+`rows` and `columns` they follow the bar: one column in a vertical bar, one row in a horizontal
+one. With either, cells are filled from left to right, then top to bottom, on every edge.
+
+When the grid does not fit:
+
+- **Across the bar** cells shrink, down to 10 px; then fewer stand side by side, whatever `rows`
+  or `columns` says.
+- **Along the bar** the module takes at most half of the bar, and less if the other items need
+  the room. Cells shrink, down to 10 px; then only the rows (or, in a horizontal bar, columns)
+  that fit are shown, the page with the current workspace. The wheel reaches all of them.
+
+A name is shown as one line of at most 32 characters; control characters are dropped, and an
+empty name shows the number. With names, cells widen to the widest one, up to 120 px and as far
+as the bar allows; what still does not fit is cut off at the end. A vertical bar of 42 px has
+room for about four characters. A cell lower than the text shows no label.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the module |
+| `cell_background` | background name | `"cell"` | `"item"` | Of the other cells, also under the pointer |
+| `current_background` | background name | `"active"` | `"task-active"` | Of the current workspace's cell |
+| `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[5, 5]` | Space inside the border |
+| `spacing` | integer, 0 to 1000 | `1` | `2` | Space between cells |
+| `cell_size` | `[width, height]`, 1 to 1000 | `[24, 20]` | `[16, 16]` | Size of a cell on the screen, if there is room |
+| `rows` | integer, 0 to 64 | `0` | `2` | Number of rows; `0` for none. Set this or `columns`, not both |
+| `columns` | integer, 0 to 64 | `0` | `2` | Number of columns; `0` for none |
+| `label` | `"number"`, `"name"` or `"none"` | `"number"` | `"name"` | What a cell says |
+| `font` | [font](#values) | `"monospace 9"` | `"Ubuntu Mono 10"` | Font of the label |
+| `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Of the label |
+| `tooltip` | boolean | `true` | `false` | The workspace's name, or "Workspace N" without one |
+| `mark_occupied` | boolean | `false` | `true` | A small mark on workspaces that have windows. **Needs the [labwc fork](../README.md#requirements)**; without its IPC there is no mark. Windows shown on all workspaces do not count |
+| `mark_color` | [colour](#values) | `"#e7e7e7 80"` | `"#008000"` | Of the mark |
+
 ## `[tooltip]`
 
 Shown beside the bar for tasks (the window's title), launcher icons (the application's name),
-your buttons (their `tooltip`), tray icons (the title and description the application gives, without markup), the clock (see
+your buttons (their `tooltip`), workspace cells (the name), tray icons (the title and description the application gives, without markup), the clock (see
 `clock.tooltip`) and `+N` (the titles of the windows not shown). Needs
 `xdg_wm_base` from the compositor.
 
@@ -477,7 +533,7 @@ unknown.
 A background is a fill and a border, in three pointer states: normal, **hover** (the pointer is
 over the item) and **pressed** (a button is down on it). `hover` takes what it does not set from
 the normal state, and `pressed` takes it from `hover`. Only things that can be clicked change:
-launcher icons, tasks, `+N`, workspace boxes and the clock.
+launcher icons, tasks, `+N`, workspace boxes and cells, and the clock.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
@@ -513,6 +569,12 @@ border = "#e7e7e7 50"
 [background.item] # launcher icons and other tasks: visible only under the pointer
 fill = "#cfcfcf 0"
 border = "#e7e7e7 0"
+hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+
+[background.cell] # the other cells of the workspace indicator
+fill = "#cfcfcf 10"
+border = "#e7e7e7 20"
 hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 

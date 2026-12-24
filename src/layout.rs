@@ -8,10 +8,11 @@
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{Config, Edge, Font, Item};
+use crate::config::{Config, Edge, Font, Item, Label};
+use crate::indicator::{Cell, Grid as CellGrid, Room};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
-use crate::style::{Background, Color, State};
+use crate::style::{Background, Color, Paint, State};
 use crate::symbols::Symbol;
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
@@ -101,6 +102,8 @@ pub struct Advances {
     pub volume: [i32; 2],
     /// One digit in the font of the count of tasks not shown.
     pub digit: i32,
+    /// The labels of the workspace indicator, in its order, on every edge.
+    pub labels: Vec<i32>,
 }
 
 /// Room at the ends of a text item in a horizontal bar, besides its padding, which alone is too
@@ -160,6 +163,10 @@ pub struct Content<'a> {
     pub volume: Option<&'a VolumeFace>,
     /// Of the volume's two fonts.
     pub volume_metrics: [LineMetrics; 2],
+    /// The cells of the workspace indicator; empty without the item or workspaces.
+    pub workspaces: &'a [Cell],
+    /// Of the indicator's font.
+    pub workspace_metrics: LineMetrics,
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -195,7 +202,9 @@ pub fn layout(
     let launcher = Grid::launcher(config, axis, content.launcher.len(), area.width);
     let tray = Grid::tray(config, axis, content.tray.map(<[_]>::len), area.width);
     // `None` fills what the others leave.
-    let lengths: Vec<Option<i32>> = panel
+    // At most half of the bar, however many workspaces there are.
+    let mut indicator = Indicator::new(config, axis, content, area.width, area.height / 2);
+    let mut lengths: Vec<Option<i32>> = panel
         .items
         .iter()
         .map(|item| match item {
@@ -205,6 +214,7 @@ pub fn layout(
             Item::Tray => Some(tray.length),
             Item::Battery => Some(battery_length(config, axis, content)),
             Item::Volume => Some(volume_length(config, axis, content)),
+            Item::Workspaces => Some(indicator.length),
             Item::Buttons(n) => {
                 Some(Grid::launcher(config, axis, faces(content, *n).len(), area.width).length)
             }
@@ -213,7 +223,20 @@ pub fn layout(
     // An item that shows nothing takes no spacing either.
     let shown = lengths.iter().filter(|l| **l != Some(0)).count() as i32;
     let gaps = panel.spacing as i32 * (shown - 1).max(0);
-    let fixed: i32 = lengths.iter().flatten().sum();
+    let mut fixed: i32 = lengths.iter().flatten().sum();
+    // The indicator gives way where the others leave too little.
+    let excess = fixed.saturating_add(gaps).saturating_sub(area.height);
+    if excess > 0 && indicator.length > 0 {
+        let room = (indicator.length - excess).max(1);
+        let smaller = Indicator::new(config, axis, content, area.width, room);
+        for (item, length) in panel.items.iter().zip(&mut lengths) {
+            if *item == Item::Workspaces {
+                fixed -= indicator.length - smaller.length;
+                *length = Some(smaller.length);
+            }
+        }
+        indicator = smaller;
+    }
     let fillers = lengths.iter().filter(|l| l.is_none()).count() as i32;
     let mut free = (area.height - fixed - gaps).max(0);
     let mut fillers_left = fillers;
@@ -358,6 +381,19 @@ pub fn layout(
                     targets.push(Target { id, rect });
                 }
             }
+            Item::Workspaces => {
+                if length == 0 {
+                    continue;
+                }
+                let from = (config, content);
+                indicator.draw(
+                    &mut scene,
+                    &mut targets,
+                    from,
+                    (module, rect, bounds),
+                    &state,
+                );
+            }
             Item::Clock => {
                 let id = id(Part::Entry(0));
                 let rect = axis.turn(rect);
@@ -495,6 +531,159 @@ impl Grid {
             width: self.size,
             height: self.size,
         }
+    }
+}
+
+/// The grid of the workspace indicator, in the bar's frame.
+struct Indicator {
+    axis: Axis,
+    grid: Option<CellGrid>,
+    /// Border and padding, across and along.
+    inset: (i32, i32),
+    /// Of the whole item; zero without cells.
+    length: i32,
+}
+
+/// The widest that a name makes a cell.
+const MAX_NAME_CELL: i32 = 120;
+
+impl Indicator {
+    /// With cells for `room` along the bar, border and padding included.
+    fn new(config: &Config, axis: Axis, content: &Content<'_>, width: i32, room: i32) -> Self {
+        let table = &config.workspaces;
+        let border = border_of(table.background);
+        let [x, y] = axis.across_along(table.padding).map(|p| border + p as i32);
+        let [mut cell_width, cell_height] = table.cell_size.map(|s| s as i32);
+        if table.label == Label::Name {
+            let widest = content.advances.labels.iter().copied().max().unwrap_or(0);
+            cell_width = widest.saturating_add(4).min(MAX_NAME_CELL).max(cell_width);
+        }
+        let [cell_across, cell_along] = if axis.horizontal {
+            [cell_height, cell_width]
+        } else {
+            [cell_width, cell_height]
+        };
+        let shown = config.panel.items.contains(&Item::Workspaces);
+        let grid = shown.then(|| {
+            CellGrid::new(Room {
+                horizontal: axis.horizontal,
+                count: content.workspaces.len(),
+                current: content
+                    .workspaces
+                    .iter()
+                    .position(|c| c.current)
+                    .unwrap_or(0),
+                rows: table.rows,
+                columns: table.columns,
+                across: width - 2 * x,
+                along: (room - 2 * y).max(1),
+                cell_across,
+                cell_along,
+                spacing: table.spacing as i32,
+            })
+        });
+        let grid = grid.flatten();
+        Self {
+            axis,
+            grid,
+            inset: (x, y),
+            length: grid.map_or(0, |g| g.size().1.saturating_add(2 * y)),
+        }
+    }
+
+    /// Into `rect` of a bar of `bounds`. A target per cell, then one for the whole item, so
+    /// that the wheel works between them.
+    fn draw(
+        &self,
+        scene: &mut Scene,
+        targets: &mut Vec<Target>,
+        (config, content): (&Config, &Content<'_>),
+        (module, rect, bounds): (usize, Rect, Rect),
+        state: &impl Fn(ItemId) -> State,
+    ) {
+        let Some(grid) = &self.grid else {
+            return;
+        };
+        let table = &config.workspaces;
+        let axis = self.axis;
+        push_box(scene, table.background, axis.turn(rect), State::Normal);
+        let left = rect.x + self.inset.0 + (rect.width - 2 * self.inset.0 - grid.size().0) / 2;
+        let wide = |hit: Rect| Rect {
+            x: bounds.x,
+            width: bounds.width,
+            ..hit
+        };
+        for (index, cell) in content.workspaces.iter().enumerate() {
+            let Some((across, along)) = grid.cell(index) else {
+                continue;
+            };
+            let place = Rect {
+                x: left + across,
+                y: rect.y + self.inset.1 + along,
+                width: grid.cell_across,
+                height: grid.cell_along,
+            };
+            let id = ItemId {
+                module,
+                group: cell.workspace,
+                part: Part::Box,
+            };
+            let background = if cell.current {
+                table.current_background
+            } else {
+                table.cell_background
+            };
+            let drawn = axis.turn(place);
+            push_box(scene, background, drawn, state(id));
+            let metrics = content.workspace_metrics;
+            // A cell lower than the text would only show parts of it.
+            if !cell.label.is_empty() && drawn.height >= metrics.ascent {
+                let advance = content.advances.labels.get(index).copied().unwrap_or(0);
+                // A label too wide shows its start.
+                let (rect, align) = if advance > drawn.width {
+                    (drawn.inset(border_of(background), 0), Align::Left)
+                } else {
+                    (drawn, Align::Center)
+                };
+                scene.push(Op::Text {
+                    rect,
+                    text: cell.label.clone(),
+                    font: table.font.clone(),
+                    color: table.color,
+                    align,
+                    baseline: (rect.height - metrics.height) / 2 + metrics.ascent,
+                });
+            }
+            if cell.occupied && table.mark_occupied {
+                let width = (drawn.width / 2).clamp(1, 8);
+                scene.push(Op::Box {
+                    rect: Rect {
+                        x: drawn.x + (drawn.width - width) / 2,
+                        y: drawn.y + (drawn.height - 3).max(0),
+                        width,
+                        height: 2.min(drawn.height),
+                    },
+                    paint: Paint {
+                        fill: table.mark_color,
+                        border: table.mark_color,
+                    },
+                    border_width: 0,
+                });
+            }
+            let hit = if grid.across == 1 { wide(place) } else { place };
+            targets.push(Target {
+                id,
+                rect: axis.turn(hit),
+            });
+        }
+        targets.push(Target {
+            id: ItemId {
+                module,
+                group: 0,
+                part: Part::Entry(0),
+            },
+            rect: axis.turn(wide(rect)),
+        });
     }
 }
 
@@ -1024,6 +1213,8 @@ mod tests {
             battery_metrics: METRICS[1],
             volume: None,
             volume_metrics: Default::default(),
+            workspaces: &[],
+            workspace_metrics: METRICS[0],
             anchor: None,
             more_metrics: METRICS[0],
         }
@@ -1551,6 +1742,186 @@ mod tests {
         }
     }
 
+    fn cells(count: usize, current: usize) -> Vec<Cell> {
+        (0..count)
+            .map(|n| Cell {
+                workspace: n as u64 + 1,
+                label: (n + 1).to_string(),
+                current: n == current,
+                occupied: n == 1,
+            })
+            .collect()
+    }
+
+    /// The indicator above the clock on `edge`, `size` thick and `along` long.
+    fn build_indicator(
+        config: &mut Config,
+        edge: Edge,
+        (size, along): (i32, i32),
+        cells: &[Cell],
+        labels: Vec<i32>,
+    ) -> (Scene, Vec<Target>) {
+        config.panel.size = size as u32;
+        config.panel.items = vec![Item::Workspaces, Item::Clock];
+        let content = Content {
+            edge,
+            workspaces: cells,
+            advances: Advances {
+                labels,
+                ..Advances::default()
+            },
+            ..empty()
+        };
+        let bounds = if edge.horizontal() {
+            (along, size)
+        } else {
+            (size, along)
+        };
+        layout(config, &content, bounds, |_| State::Normal)
+    }
+
+    /// The targets of the cells, and that of the whole indicator.
+    fn cell_targets(targets: &[Target]) -> (Vec<Rect>, Rect) {
+        let cells = targets
+            .iter()
+            .filter(|t| t.id.module == 0 && t.id.part == Part::Box)
+            .map(|t| t.rect)
+            .collect();
+        let all = targets
+            .iter()
+            .find(|t| t.id.module == 0 && t.id.part == Part::Entry(0))
+            .unwrap();
+        (cells, all.rect)
+    }
+
+    #[test]
+    fn the_indicator_has_a_cell_per_workspace_on_every_edge() {
+        let mut config = Config::default();
+        config.workspaces.mark_occupied = true;
+        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+            let (scene, targets) =
+                build_indicator(&mut config, edge, (42, 800), &cells(3, 0), vec![6; 3]);
+            let turn = |r| {
+                Axis {
+                    horizontal: edge.horizontal(),
+                }
+                .turn(r)
+            };
+            let (hits, all) = cell_targets(&targets);
+            // 4 px of border and padding, then the cells 1 apart, over the whole thickness
+            let (first, step) = if edge.horizontal() {
+                (24, 25)
+            } else {
+                (20, 21)
+            };
+            let want: Vec<_> = (0..3).map(|n| turn(rect(4 + n * step, first))).collect();
+            assert_eq!(hits, want, "{edge:?}");
+            assert_eq!(all, turn(rect(0, 8 + 3 * step - 1)));
+            // the module, three cells and the mark of the second
+            let boxes: Vec<Rect> = scene
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Box { rect, .. } => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            let drawn = boxes[1];
+            assert_eq!((drawn.width, drawn.height), (24, 20), "{edge:?}");
+            // in the middle of the thickness
+            let (start, length) = if edge.horizontal() {
+                (drawn.y, drawn.height)
+            } else {
+                (drawn.x, drawn.width)
+            };
+            assert_eq!(start * 2 + length, 42, "{edge:?}");
+            let mark = boxes[3];
+            assert_eq!((mark.width, mark.height), (8, 2));
+            assert_eq!(mark.y, boxes[2].y + boxes[2].height - 3);
+        }
+    }
+
+    #[test]
+    fn the_indicator_stands_in_columns_and_rows() {
+        let mut config = Config::default();
+        config.workspaces.columns = 2;
+        let (_, targets) =
+            build_indicator(&mut config, Edge::Left, (42, 800), &cells(4, 0), vec![6; 4]);
+        let (hits, _) = cell_targets(&targets);
+        // 34 px for two of 16 and 1 between
+        let at = |x, y| Rect {
+            x,
+            y,
+            width: 16,
+            height: 20,
+        };
+        assert_eq!(hits, [at(4, 4), at(21, 4), at(4, 25), at(21, 25)]);
+        (config.workspaces.columns, config.workspaces.rows) = (0, 2);
+        let (_, targets) =
+            build_indicator(&mut config, Edge::Top, (42, 800), &cells(4, 0), vec![6; 4]);
+        let (hits, _) = cell_targets(&targets);
+        let at: Vec<_> = hits.iter().map(|r| (r.x, r.y, r.height)).collect();
+        // two rows of 16 px in the 34 of the thickness
+        assert_eq!(at, [(4, 4, 16), (29, 4, 16), (4, 21, 16), (29, 21, 16)]);
+    }
+
+    #[test]
+    fn many_workspaces_leave_room_for_the_others() {
+        let mut config = Config::default();
+        for edge in [Edge::Left, Edge::Top] {
+            let along = |r: Rect| if edge.horizontal() { r.x } else { r.y };
+            let many = cells(64, 40);
+            let (_, targets) = build_indicator(&mut config, edge, (42, 800), &many, vec![12; 64]);
+            let (hits, all) = cell_targets(&targets);
+            let length = if edge.horizontal() {
+                all.width
+            } else {
+                all.height
+            };
+            assert!(length <= 400, "{length}");
+            // the page with the current one
+            assert!(targets.iter().any(|t| t.id.group == 41));
+            assert!(hits.len() < 64);
+            assert!(hits.iter().all(|r| along(*r) < 400));
+        }
+        // a bar with hardly room beside the clock
+        let (_, targets) = build_indicator(&mut config, Edge::Left, (42, 50), &cells(9, 8), vec![]);
+        assert!(targets.iter().any(|t| t.id.group == 9));
+        // no workspaces take no room, and a tiny bar does not fail
+        let (scene, targets) = build_indicator(&mut config, Edge::Left, (42, 800), &[], vec![]);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].rect.y, 0);
+        assert_eq!(scene.len(), 1);
+        for size in 1..12 {
+            build_indicator(&mut config, Edge::Left, (size, 9), &cells(5, 0), vec![6; 5]);
+        }
+    }
+
+    #[test]
+    fn a_label_is_centred_cut_off_or_left_out() {
+        let mut config = Config::default();
+        let texts = |scene: &Scene| -> Vec<(i32, Align)> {
+            scene
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text { rect, align, .. } => Some((rect.width, *align)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // Names widen the cells to the widest, as far as the bar allows.
+        config.workspaces.label = Label::Name;
+        let two = cells(2, 0);
+        let (scene, _) = build_indicator(&mut config, Edge::Top, (42, 800), &two, vec![50, 300]);
+        assert_eq!(texts(&scene), [(120, Align::Center), (118, Align::Left)]);
+        let (scene, _) = build_indicator(&mut config, Edge::Left, (42, 800), &two, vec![10, 60]);
+        assert_eq!(texts(&scene), [(34, Align::Center), (32, Align::Left)]);
+        // cells lower than the text
+        config.workspaces.label = Label::Number;
+        config.workspaces.cell_size = [24, 8];
+        let (scene, _) = build_indicator(&mut config, Edge::Left, (42, 800), &two, vec![6, 6]);
+        assert!(texts(&scene).is_empty());
+    }
+
     #[test]
     fn the_battery_takes_room_only_when_there_is_one() {
         let mut config = Config::default();
@@ -1700,6 +2071,7 @@ mod tests {
                 battery: 9,
                 volume: [12, 28],
                 digit: 6,
+                ..Advances::default()
             },
             clock: &lines,
             clock_metrics: &METRICS[..1],

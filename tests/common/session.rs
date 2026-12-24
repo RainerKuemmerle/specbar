@@ -143,7 +143,13 @@ impl Session {
         let mut ids = vec![0; globals.len()];
         // The sync that START answers.
         request(&mut peer);
-        let bound_count = globals.len() - usize::from(workspaces && ipc.is_none());
+        // The window list is for a taskbar or the marks, the workspaces for the IPC or the
+        // indicator.
+        let shows = |item: &str| popups.config.contains(&format!("\"{item}\""));
+        let marks = popups.config.contains("mark_occupied = true") && ipc.is_some();
+        let idle_manager = manager && !shows("taskbar") && !marks;
+        let idle_workspaces = workspaces && ipc.is_none() && !shows("workspaces");
+        let bound_count = globals.len() - usize::from(idle_manager) - usize::from(idle_workspaces);
         for _ in 0..bound_count {
             let (object, opcode, words) = request(&mut peer);
             assert_eq!((object, opcode), (REGISTRY, 0), "not a bind");

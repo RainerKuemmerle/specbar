@@ -21,6 +21,7 @@ use crate::windows::Task;
 type Key = (u32, ItemId);
 
 /// Of `+N`: more titles than a tooltip has lines, to be marked as cut.
+const MAX_NAME_CHARS: usize = 256;
 const MAX_TITLES: usize = 17;
 /// And of each, about one line.
 const MAX_TITLE_CHARS: usize = 60;
@@ -76,6 +77,15 @@ impl App {
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
             (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
+            (Item::Workspaces, Part::Box) if self.config.workspaces.tooltip => {
+                let list = self.workspaces.list();
+                let at = list.iter().position(|w| w.id == item.group)?;
+                let name = tooltip::one_line(&list[at].name, MAX_NAME_CHARS);
+                match tooltip::prepare(&name) {
+                    Some(_) => name,
+                    None => format!("Workspace {}", at + 1),
+                }
+            }
             (Item::Taskbar, Part::Window(window)) => self.windows.get(window)?.title.clone(),
             (Item::Taskbar, Part::More(_)) => self.hidden_titles(bar, item)?,
             _ => return None,

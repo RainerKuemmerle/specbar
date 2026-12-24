@@ -42,18 +42,21 @@ pub enum Item {
     Battery,
     /// The volume of the default output; nothing without a sound server.
     Volume,
+    /// The workspaces and which one is current; nothing without the workspace protocol.
+    Workspaces,
     Clock,
     /// A box of custom buttons: an index into [`Config::button_boxes`].
     Buttons(usize),
 }
 
 /// The names of the items in the file.
-const ITEMS: [(&str, Item); 6] = [
+const ITEMS: [(&str, Item); 7] = [
     ("launcher", Item::Launcher),
     ("taskbar", Item::Taskbar),
     ("tray", Item::Tray),
     ("battery", Item::Battery),
     ("volume", Item::Volume),
+    ("workspaces", Item::Workspaces),
     ("clock", Item::Clock),
 ];
 
@@ -95,10 +98,44 @@ pub struct Config {
     pub menu: Menu,
     pub battery: Battery,
     pub volume: Volume,
+    pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
     /// The buttons of each box of `panel.items`.
     pub button_boxes: Vec<Vec<String>>,
+}
+
+/// What the cells of the workspace indicator say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Label {
+    Number,
+    Name,
+    None,
+}
+
+/// The workspace indicator, `[workspaces]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Indicator {
+    pub background: Option<Background>,
+    pub cell_background: Option<Background>,
+    pub current_background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between cells.
+    pub spacing: u32,
+    /// `[width, height]` of a cell on the screen.
+    pub cell_size: [u32; 2],
+    /// At most one of the two is not 0; with both 0 the cells follow the bar.
+    pub rows: u32,
+    pub columns: u32,
+    pub label: Label,
+    pub font: Font,
+    pub color: Color,
+    pub tooltip: bool,
+    /// Needs the labwc IPC.
+    pub mark_occupied: bool,
+    pub mark_color: Color,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -437,6 +474,10 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
         fill: Color::rgb(0xcfcfcf, opacity),
         border: Color::rgb(0xe7e7e7, opacity),
     };
+    let cell = |fill, border| Paint {
+        fill: Color::rgb(0xcfcfcf, fill),
+        border: Color::rgb(0xe7e7e7, border),
+    };
     [
         ("box", box_),
         (
@@ -454,6 +495,15 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
                 normal: item(0),
                 hover: item(30),
                 pressed: item(70),
+            },
+        ),
+        (
+            "cell",
+            Background {
+                border_width: 1,
+                normal: cell(10, 20),
+                hover: cell(30, 30),
+                pressed: cell(70, 70),
             },
         ),
         (
@@ -650,6 +700,25 @@ impl Default for Config {
                 },
                 command: Some("pavucontrol".to_owned()),
             },
+            workspaces: Indicator {
+                background: box_,
+                cell_background: backgrounds.remove("cell"),
+                current_background: backgrounds.get("active").copied(),
+                padding: [3, 3],
+                spacing: 1,
+                cell_size: [24, 20],
+                rows: 0,
+                columns: 0,
+                label: Label::Number,
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 9.0,
+                },
+                color: Color::rgb(0xe7e7e7, 80),
+                tooltip: true,
+                mark_occupied: false,
+                mark_color: Color::rgb(0xe7e7e7, 80),
+            },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
@@ -680,6 +749,7 @@ struct File {
     menu: FileMenu,
     battery: FileBattery,
     volume: FileVolume,
+    workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     background: BTreeMap<String, FileBackground>,
 }
@@ -782,6 +852,25 @@ struct FileMenu {
     color: Option<Color>,
     disabled_color: Option<Color>,
     submenu_delay: Option<Bounded<0, 5000>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileIndicator {
+    background: Option<Spanned<String>>,
+    cell_background: Option<Spanned<String>>,
+    current_background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    spacing: Option<Bounded<0, 1000>>,
+    cell_size: Option<[Bounded<1, 1000>; 2]>,
+    rows: Option<Bounded<0, 64>>,
+    columns: Option<Spanned<Bounded<0, 64>>>,
+    label: Option<Label>,
+    font: Option<Font>,
+    color: Option<Color>,
+    tooltip: Option<bool>,
+    mark_occupied: Option<bool>,
+    mark_color: Option<Color>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1370,6 +1459,50 @@ impl Config {
             config.menu.submenu_delay = delay.0;
         }
 
+        let table = file.workspaces;
+        let target = &mut config.workspaces;
+        for (key, name, background) in [
+            ("background", table.background, &mut target.background),
+            (
+                "cell_background",
+                table.cell_background,
+                &mut target.cell_background,
+            ),
+            (
+                "current_background",
+                table.current_background,
+                &mut target.current_background,
+            ),
+        ] {
+            if let Some(name) = name {
+                *background = lookup(&format!("workspaces.{key}"), name)?;
+            }
+        }
+        if let Some(padding) = table.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        target.spacing = table.spacing.map_or(target.spacing, |v| v.0);
+        if let Some(size) = table.cell_size {
+            target.cell_size = size.map(|s| s.0);
+        }
+        target.rows = table.rows.map_or(target.rows, |v| v.0);
+        if let Some(columns) = table.columns {
+            let at = columns.span().start;
+            target.columns = columns.into_inner().0;
+            if target.rows > 0 && target.columns > 0 {
+                let what = "workspaces.columns: set rows or columns, not both".to_owned();
+                return Err(invalid_at(text, at, what));
+            }
+        }
+        target.label = table.label.unwrap_or(target.label);
+        if let Some(font) = table.font {
+            target.font = font;
+        }
+        target.color = table.color.unwrap_or(target.color);
+        target.tooltip = table.tooltip.unwrap_or(target.tooltip);
+        target.mark_occupied = table.mark_occupied.unwrap_or(target.mark_occupied);
+        target.mark_color = table.mark_color.unwrap_or(target.mark_color);
+
         let tray = file.tray;
         if let Some(name) = tray.background {
             config.tray.background = lookup("tray.background", name)?;
@@ -1776,6 +1909,35 @@ mod tests {
         assert_eq!(command("[clock]\ncommand = \"\""), ClockClick::Nothing);
         let run = ClockClick::Run("gsimplecal".to_owned());
         assert_eq!(command("[clock]\ncommand = \"gsimplecal\""), run);
+    }
+
+    #[test]
+    fn the_indicator_takes_rows_or_columns() {
+        let config = Config::parse(
+            "[panel]\nitems = [\"workspaces\"]\n[workspaces]\nrows = 2\nlabel = \"name\"\n\
+             cell_size = [30, 12]\nmark_occupied = true\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.items, [Item::Workspaces]);
+        let table = config.workspaces;
+        assert_eq!((table.rows, table.columns), (2, 0));
+        assert_eq!((table.label, table.cell_size), (Label::Name, [30, 12]));
+        assert!(table.mark_occupied);
+        assert!(!Config::default().panel.items.contains(&Item::Workspaces));
+        for (text, key) in [
+            ("rows = 2\ncolumns = 2", "workspaces.columns"),
+            ("rows = -1", "rows = -1"),
+            ("columns = 65", "columns = 65"),
+            ("cell_size = [0, 5]", "cell_size"),
+            ("label = \"roman\"", "label"),
+            (
+                "current_background = \"no\"",
+                "workspaces.current_background",
+            ),
+        ] {
+            let error = Config::parse(&format!("[workspaces]\n{text}\n")).unwrap_err();
+            assert!(error.to_string().contains(key), "{text}: {error}");
+        }
     }
 
     #[test]

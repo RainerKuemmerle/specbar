@@ -77,6 +77,9 @@ tint2 has no calendar; specbar has [one](configuration.md#calendar) on the clock
 tint2 has no volume module (people use an executor or a mixer in the tray). specbar has
 [`"volume"`](configuration.md#volume), off until it is in `panel.items`.
 
+tint2 has no workspace switcher of its own in this setup. specbar has
+[`"workspaces"`](configuration.md#workspaces), off until it is in `panel.items`.
+
 ## Settings
 
 "Fixed" means specbar always behaves as if the tint2 value given were set, and has no key.

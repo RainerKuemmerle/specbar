@@ -151,6 +151,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
 - `src/workspaces.rs`: the workspaces; `src/wayland/workspaces.rs` feeds it and switches
+- `src/indicator.rs`: the workspace indicator's cells, grid and the switches not yet answered;
+  no Wayland or drawing. `layout.rs` draws it
 - `src/ipc/`: the labwc IPC (`LABWC_IPC_SOCK`): `protocol.rs` frames and tree, `client.rs` the
   socket on the loop, with timeout and backoff
 - `src/placement.rs`: which window is in which workspace's box. Read

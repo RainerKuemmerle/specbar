@@ -54,6 +54,16 @@ Reasons you may see: `Connection refused` or `No such file or directory` (a stal
 
 If you prefer one list, start the bar with `LABWC_IPC_SOCK= specbar`.
 
+Without a taskbar, the IPC is only used for the marks of the [workspace
+indicator](configuration.md#workspaces) (`mark_occupied`), and the two messages end in
+`; not marking workspaces`.
+
+## No workspace indicator, or no marks
+
+The indicator needs `"workspaces"` in `panel.items` and a compositor with `ext-workspace-v1`;
+without it the module takes no room and specbar prints nothing. The marks also need
+`mark_occupied = true` and the IPC, as the boxes above do.
+
 ## The taskbar is empty
 
 The compositor does not offer `zwlr_foreign_toplevel_manager_v1`. specbar prints nothing then.

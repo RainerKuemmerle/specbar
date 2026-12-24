@@ -68,6 +68,7 @@ enum State {
 }
 
 pub struct Client {
+    loss: &'static str,
     runtime: Runtime<Shared>,
     path: Option<PathBuf>,
     timing: Timing,
@@ -96,7 +97,18 @@ pub(crate) fn connect(path: &Path) -> io::Result<UnixStream> {
 impl Client {
     /// Connects to `path`; without one the client does nothing, ever.
     pub fn new(runtime: &Runtime<Shared>, path: Option<PathBuf>, timing: Timing) -> Self {
+        Self::with_loss(runtime, path, timing, "showing one list of windows")
+    }
+
+    /// The same, `loss` saying what a lost connection means for the bar.
+    pub fn with_loss(
+        runtime: &Runtime<Shared>,
+        path: Option<PathBuf>,
+        timing: Timing,
+        loss: &'static str,
+    ) -> Self {
         let mut client = Self {
+            loss,
             runtime: runtime.clone(),
             starting: path.is_some(),
             path,
@@ -160,7 +172,7 @@ impl Client {
             _ => (false, false),
         };
         if told || self.starting {
-            eprintln!("specbar: labwc IPC: {why}; showing one list of windows");
+            eprintln!("specbar: labwc IPC: {why}; {}", self.loss);
         }
         if told && settled {
             self.delay = self.timing.first;

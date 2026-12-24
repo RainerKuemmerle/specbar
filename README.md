@@ -35,6 +35,8 @@ the fonts of the tint2 look; the defaults use your generic fonts.
   click to maximize, wheel to show or minimize. Too many windows are paged behind `+N`.
 - **One box per workspace** with its windows, and a click to switch (needs a
   [labwc fork](#requirements)).
+- **Workspace indicator**, if you add it: a cell per workspace in a row, a column or a grid,
+  with number or name, click and wheel to switch.
 - **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
   menus, submenus and check marks; <kbd>Esc</kbd> closes a menu. Icons that a theme has only as
   `-symbolic` are drawn in the bar's text colour.
@@ -91,7 +93,8 @@ try it beside your bar first ([switching](docs/switching.md)).
 comes from an IPC that exists only in the
 [`rainer/ipc` branch of a labwc fork](https://github.com/RainerKuemmerle/labwc/tree/rainer/ipc)
 (commit `a9bbdff8` or later). Upstream labwc does not have it. There, and on other compositors,
-specbar shows one list of all windows.
+specbar shows one list of all windows. The workspace indicator works without it, except for its
+marks on workspaces with windows.
 
 ## Build and install
 

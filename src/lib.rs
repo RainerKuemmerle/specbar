@@ -15,6 +15,7 @@ pub mod error;
 pub mod event_loop;
 pub mod file;
 pub mod icons;
+pub mod indicator;
 pub mod ipc;
 pub mod launcher;
 pub mod layout;

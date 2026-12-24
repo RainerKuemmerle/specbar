@@ -16,7 +16,7 @@ use wayland_client::protocol::{wl_seat, wl_surface};
 use super::{App, FALLBACK_HEIGHT, output_size};
 use crate::config::Edge;
 use crate::layout::Part;
-use crate::menu::{self, Hit, View};
+use crate::menu::{self, Hit, Params, View};
 use crate::pointer::Scroll;
 use crate::scene::Rect;
 use crate::tray::menu::Entry;
@@ -350,16 +350,12 @@ impl App {
             return false;
         };
         let config = &self.config.menu;
-        let view = menu::view(
-            config,
-            &node.children,
-            open.height,
-            0,
-            None,
-            open.scale,
-            None,
-            &mut self.text,
-        );
+        let params = Params {
+            max_height: open.height,
+            scale: open.scale,
+            ..Params::default()
+        };
+        let view = menu::view(config, &node.children, params, &mut self.text);
         let Some(anchor) = anchor(config, open, open.levels.len(), node.id, view.size.1) else {
             return false;
         };
@@ -430,16 +426,15 @@ impl App {
         let Some(level) = open.levels.get(index) else {
             return;
         };
-        let view = menu::view(
-            config,
-            &level.node.children,
-            open.height,
-            level.first,
-            level.highlight,
-            open.scale,
-            (!level.stale_width).then_some(level.view.size.0),
-            &mut self.text,
-        );
+        let params = Params {
+            max_height: open.height,
+            first: level.first,
+            highlight: level.highlight,
+            scale: open.scale,
+            width: (!level.stale_width).then_some(level.view.size.0),
+            ..Params::default()
+        };
+        let view = menu::view(config, &level.node.children, params, &mut self.text);
         let Some(anchor) = anchor(config, open, index, level.node.id, view.size.1) else {
             return self.close_levels(index);
         };
@@ -557,14 +552,18 @@ impl App {
             return;
         }
         level.highlight = over;
+        let params = Params {
+            max_height: open.height,
+            first: level.first,
+            highlight: over,
+            scale: open.scale,
+            width: Some(level.view.size.0),
+            ..Params::default()
+        };
         level.view = menu::view(
             &self.config.menu,
             &level.node.children,
-            open.height,
-            level.first,
-            over,
-            open.scale,
-            Some(level.view.size.0),
+            params,
             &mut self.text,
         );
         self.menus.stop_resting();
@@ -587,14 +586,18 @@ impl App {
             return;
         };
         level.highlight = level.node.children.iter().position(|e| Some(e.id) == below);
+        let params = Params {
+            max_height: open.height,
+            first: level.first,
+            highlight: level.highlight,
+            scale: open.scale,
+            width: Some(level.view.size.0),
+            ..Params::default()
+        };
         level.view = menu::view(
             &self.config.menu,
             &level.node.children,
-            open.height,
-            level.first,
-            level.highlight,
-            open.scale,
-            Some(level.view.size.0),
+            params,
             &mut self.text,
         );
     }

@@ -40,6 +40,8 @@ pub struct View {
     pub hits: Vec<(Rect, Hit)>,
     /// The first entry shown, at most as far as there is something to scroll.
     pub first: usize,
+    /// How many entries are shown from there on.
+    pub count: usize,
 }
 
 impl View {
@@ -75,20 +77,40 @@ struct Columns {
     arrow: i32,
 }
 
-/// Lays one level out, at most `max_height` high, with `highlight` marked. `width` is that of an
-/// earlier view of the same entries: measuring hundreds of labels is too slow to do on each move
-/// of the pointer.
-#[allow(clippy::too_many_arguments)]
+/// How one level is to be laid out.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Params<'a> {
+    pub max_height: i32,
+    /// The first entry to show.
+    pub first: usize,
+    /// The entry that is marked.
+    pub highlight: Option<usize>,
+    pub scale: u32,
+    /// That of an earlier view of the same entries: measuring hundreds of labels is too slow to
+    /// do on each move of the pointer. Or a given one.
+    pub width: Option<i32>,
+    /// A line above the entries, such as what was typed; and whether it is only a hint.
+    pub header: Option<(&'a str, bool)>,
+    /// The height whatever the number of entries, at most `max_height`.
+    pub height: Option<i32>,
+}
+
+/// Lays one level out.
 pub fn view(
     config: &config::Menu,
     entries: &[Entry],
-    max_height: i32,
-    first: usize,
-    highlight: Option<usize>,
-    scale: u32,
-    width: Option<i32>,
+    params: Params<'_>,
     fonts: &mut Text,
 ) -> View {
+    let Params {
+        max_height,
+        first,
+        highlight,
+        scale,
+        width,
+        header,
+        height: fixed,
+    } = params;
     let metrics = fonts.line_metrics(&config.font);
     let size = pixels(config.font.size) * scale as f32 / UNSCALED as f32;
     let border = config.background.map_or(0, |b| b.border_width as i32);
@@ -118,16 +140,19 @@ pub fn view(
         (fixed + label).clamp(MIN_WIDTH, MAX_WIDTH)
     });
 
-    let inside = 2 * (border + y);
+    // The header and the line below it.
+    let above = header.map_or(0, |_| row + SEPARATOR);
+    let inside = 2 * (border + y) + above;
     let total: i32 = heights.iter().sum();
-    let scrolls = total + inside > max_height;
+    let limit = fixed.map_or(max_height, |height| height.min(max_height));
+    let scrolls = total + inside > limit;
     let (first, count, height) = if scrolls {
         // Two rows of the height go to the marks.
-        let room = (max_height - inside - 2 * row).max(row);
+        let room = (limit - inside - 2 * row).max(row);
         let (first, count) = visible(&heights, room, first);
-        (first, count, max_height.max(inside + 3 * row))
+        (first, count, limit.max(inside + 3 * row))
     } else {
-        (0, entries.len(), total + inside)
+        (0, entries.len(), fixed.map_or(total + inside, |_| limit))
     };
 
     let mut scene = Scene::new();
@@ -151,6 +176,29 @@ pub fn view(
         height: row,
     };
     let mut top = border + y;
+    if let Some((text, hint)) = header {
+        let color = if hint {
+            config.disabled_color
+        } else {
+            config.color
+        };
+        let rect = line(top);
+        let inset = Rect {
+            x: rect.x + 4,
+            width: rect.width - 4,
+            ..rect
+        };
+        scene.push(glyph(config, metrics, inset, text, color, Align::Left));
+        scene.push(separator(
+            config,
+            Rect {
+                y: top + row,
+                height: SEPARATOR,
+                ..rect
+            },
+        ));
+        top += above;
+    }
     let mut mark = |scene: &mut Scene, top: i32, text: &str, active: bool, hit: Hit| {
         let rect = line(top);
         let color = if active {
@@ -183,18 +231,7 @@ pub fn view(
         };
         top += rect.height;
         if entry.separator {
-            scene.push(Op::Box {
-                rect: Rect {
-                    y: rect.y + rect.height / 2,
-                    height: 1,
-                    ..rect
-                },
-                paint: Paint {
-                    fill: config.disabled_color,
-                    border: config.disabled_color,
-                },
-                border_width: 0,
-            });
+            scene.push(separator(config, rect));
             continue;
         }
         if entry.enabled {
@@ -301,6 +338,23 @@ pub fn view(
         size: (width, height),
         hits,
         first,
+        count,
+    }
+}
+
+/// A thin line across the middle of `rect`.
+fn separator(config: &config::Menu, rect: Rect) -> Op {
+    Op::Box {
+        rect: Rect {
+            y: rect.y + rect.height / 2,
+            height: 1,
+            ..rect
+        },
+        paint: Paint {
+            fill: config.disabled_color,
+            border: config.disabled_color,
+        },
+        border_width: 0,
     }
 }
 
@@ -359,7 +413,14 @@ mod tests {
         ];
         let mut fonts = Text::default();
         for scale in [120, 180] {
-            let view = view(&config, &entries, 800, 7, Some(0), scale, None, &mut fonts);
+            let params = Params {
+                max_height: 800,
+                first: 7,
+                highlight: Some(0),
+                scale,
+                ..Params::default()
+            };
+            let view = view(&config, &entries, params, &mut fonts);
             let hit: Vec<_> = view.hits.iter().map(|(_, h)| *h).collect();
             assert_eq!(hit, [Hit::Entry(0), Hit::Entry(3)]);
             assert_eq!(view.first, 0);
@@ -368,7 +429,12 @@ mod tests {
             assert_eq!(view.hit(10.0, f64::from(rect.y + 1)).unwrap().1, hit[1]);
             assert!(rect.y + rect.height <= view.size.1);
             let width = Some(view.size.0);
-            let again = super::view(&config, &entries, 800, 0, Some(0), scale, width, &mut fonts);
+            let params = Params {
+                first: 0,
+                width,
+                ..params
+            };
+            let again = super::view(&config, &entries, params, &mut fonts);
             assert_eq!(again, view);
         }
     }
@@ -378,8 +444,13 @@ mod tests {
         let config = Config::default().menu;
         let entries: Vec<Entry> = (0..100).map(|i| entry(i, "x")).collect();
         let mut fonts = Text::default();
+        let params = Params {
+            max_height: 300,
+            scale: 120,
+            ..Params::default()
+        };
         let at =
-            |first, fonts: &mut Text| view(&config, &entries, 300, first, None, 120, None, fonts);
+            |first, fonts: &mut Text| view(&config, &entries, Params { first, ..params }, fonts);
         let top = at(0, &mut fonts);
         assert_eq!(top.size.1, 300);
         assert!(top.hits.iter().all(|(r, _)| r.y + r.height <= 300));
@@ -390,8 +461,46 @@ mod tests {
         assert!(has(&end, Hit::Entry(99)));
         assert!(end.first > 80 && end.first < 100);
         // Even on a screen with no room to speak of.
-        let tiny = view(&config, &entries, 10, 3, None, 120, None, &mut fonts);
+        let tiny = Params {
+            max_height: 10,
+            first: 3,
+            ..params
+        };
+        let tiny = view(&config, &entries, tiny, &mut fonts);
         assert!(tiny.size.1 > 0 && has(&tiny, Hit::Entry(3)));
+    }
+
+    #[test]
+    fn a_header_stands_above_and_a_given_height_is_kept() {
+        let config = Config::default().menu;
+        let entries: Vec<Entry> = (0..100).map(|i| entry(i, "x")).collect();
+        let mut fonts = Text::default();
+        let params = Params {
+            max_height: 800,
+            scale: 120,
+            width: Some(200),
+            header: Some(("typed", false)),
+            height: Some(300),
+            ..Params::default()
+        };
+        let few = view(&config, &entries[..2], params, &mut fonts);
+        let many = view(&config, &entries, params, &mut fonts);
+        assert_eq!((few.size, many.size), ((200, 300), (200, 300)));
+        let text = |view: &View| {
+            view.scene.iter().find_map(|op| match op {
+                Op::Text { rect, text, .. } if text == "typed" => Some(rect.y),
+                _ => None,
+            })
+        };
+        let top = text(&few).unwrap();
+        assert!(few.hits.iter().all(|(r, _)| r.y > top));
+        assert!(
+            many.hits
+                .iter()
+                .all(|(r, _)| r.y > top && r.y + r.height <= 300)
+        );
+        assert!(many.count > 0 && many.count < 100);
+        assert_eq!(few.count, 2);
     }
 
     #[test]

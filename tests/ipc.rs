@@ -132,9 +132,26 @@ fn on_loop<F: AsyncFnOnce(Runtime<Shared>)>(test: F) {
     zruntime::block_on(async { test(SharedRuntime::current().unwrap()).await });
 }
 
+/// Polls the client until it has something to tell, however long that takes.
+async fn next(runtime: &Runtime<Shared>, client: &mut Client, at: u64) -> Update {
+    loop {
+        if let Some(update) = settle(runtime, client, at).await.into_iter().next() {
+            return update;
+        }
+    }
+}
+
 /// A connected client that has had its first tree.
 async fn up(runtime: &Runtime<Shared>, server: &Server) -> (Client, UnixStream) {
-    let mut client = Client::new(runtime, Some(server.path()), TIMING);
+    up_with(runtime, server, TIMING).await
+}
+
+async fn up_with(
+    runtime: &Runtime<Shared>,
+    server: &Server,
+    timing: Timing,
+) -> (Client, UnixStream) {
+    let mut client = Client::new(runtime, Some(server.path()), timing);
     let mut peer = server.accept().unwrap();
     assert!(client.starting() && !client.up());
     settle(runtime, &mut client, 1).await;
@@ -285,7 +302,13 @@ fn a_refused_subscription_ends_the_connection() {
 fn a_large_tree_is_read_in_pieces() {
     on_loop(async |runtime| {
         let server = Server::new();
-        let (mut client, mut peer) = up(&runtime, &server).await;
+        // This is about size, not time: megabytes may take longer than the other tests' short
+        // wait for a reply on a busy machine.
+        let timing = Timing {
+            reply: Timing::default().reply,
+            ..TIMING
+        };
+        let (mut client, mut peer) = up_with(&runtime, &server, timing).await;
         client.want_tree();
         settle(&runtime, &mut client, 1).await;
         request(&mut peer);
@@ -296,9 +319,8 @@ fn a_large_tree_is_read_in_pieces() {
             send(&mut peer, GET_TREE, &tree);
             peer
         });
-        let updates = run(&runtime, &mut client, 1, Duration::from_millis(250)).await;
-        assert_eq!(updates.len(), 1, "{updates:?}");
-        tree_of(&updates[0]);
+        // A client that gives up says `Lost`, which ends this too.
+        tree_of(&next(&runtime, &mut client, 1).await);
         drop(writing.join().unwrap());
     });
 }

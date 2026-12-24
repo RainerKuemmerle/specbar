@@ -45,19 +45,19 @@ in addition to whatever your bar does at a low battery.
 
 ## 3. Find what starts your bar
 
-Set `BAR` to the name of your bar's program, then look in the usual places:
+Set `BAR` to the name of your bar's program and look for it, with the bar running:
 
 ```sh
 BAR=waybar
-grep -n "$BAR" ~/.config/labwc/autostart /etc/xdg/labwc/autostart 2>/dev/null
+grep -Rn "$BAR" ~/.config/labwc /etc/xdg/labwc ~/.config/systemd/user 2>/dev/null
 systemctl --user list-units --all "*$BAR*"
-cat /proc/$(pidof -s $BAR)/cgroup; ps -o args= -p $(ps -o ppid= -p $(pidof -s $BAR))
 ```
 
 - **A line in labwc's `autostart`:** the usual case. labwc reads `~/.config/labwc/autostart`, or
   `/etc/xdg/labwc/autostart` if you have none.
-- **A systemd user service:** `list-units` shows it, and the `cgroup` line ends in its name.
-- **A script** of your session: the last command names what started the bar. Edit the line there.
+- **A systemd user service:** `list-units` shows it. `grep` may find nothing then.
+- **Neither:** a script of your session starts it, or one that `autostart` runs. Edit the line
+  there.
 
 ## 4. Make specbar start with the session
 

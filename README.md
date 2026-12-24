@@ -69,8 +69,9 @@ Young. Use it to try it out, not yet to rely on it.
   `zwlr_foreign_toplevel_manager_v1`; without it, it stays empty.
 - To build: Rust 1.89 or newer (as `Cargo.toml` declares; only recent stable releases have been
   used) and a C toolchain for linking.
-- Fonts: the defaults ask for *UbuntuMono Nerd Font Mono* (clock) and *Liberation Sans*
-  (tooltips). Without them a monospace font is used, which has no battery glyph.
+- Fonts: any. The defaults ask for `monospace` and `sans-serif`. With a
+  [Nerd Font](https://www.nerdfonts.com/) installed, battery and volume use its glyphs; without
+  one specbar draws them itself. Glyphs on your own buttons need the font that has them.
 - For the battery: UPower; for its messages `notify-send` and a notification daemon.
 - For the volume: a PulseAudio-compatible sound server; `pavucontrol` for the click.
 
@@ -97,29 +98,30 @@ Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with
 Add to `~/.config/labwc/autostart`:
 
 ```sh
-~/.cargo/bin/specbar &
+"$HOME/.cargo/bin/specbar" >"$HOME/.cache/specbar.log" 2>&1 &
 ```
 
-It takes effect at the next login. A bar you already run there stays unless you remove its line.
+It takes effect at the next login. A bar you already run there stays unless you remove its line;
+[switching](docs/switching.md) has the steps, the checks and the way back.
 
 ## Configure it
 
-Without a configuration file you get the defaults, which include the author's launcher entries.
-A minimal `~/.config/specbar/config.toml` that names your own, and a common font:
+Without a configuration file you get the defaults: a tint2 look with generic fonts, no launcher
+entries, the taskbar, the tray, the battery and the clock with its calendar. Name your
+applications in `~/.config/specbar/config.toml`:
 
 ```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "battery", "volume", "clock"] # volume is opt-in
+
 [launcher]
 apps = ["/usr/share/applications/firefox.desktop"] # your .desktop files
-
-[clock]
-command = "calendar" # on click: the calendar (the default), a command, or "" for none
-lines = [
-    { format = "%d %b", font = "DejaVu Sans Mono 8" },
-    { format = "%H:%M", font = "DejaVu Sans Mono 10" },
-]
 ```
 
-specbar reads the file when it starts.
+[examples/config.toml](examples/config.toml) has every default.
+[examples/tint2.toml](examples/tint2.toml) is a fuller setup after one user's tint2 and waybar:
+launcher, start and screenshot buttons, volume, a German calendar. specbar reads the file when it
+starts. [Switching](docs/switching.md) says how to try it beside your bar.
 
 ## Documentation
 

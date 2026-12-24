@@ -235,16 +235,32 @@ items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume"
 # Commands that do nothing: the pictures show the buttons.
 [button.start]
 glyph = "\\uEB94"
+font = "$NERD 20"
 command = "true"
 tooltip = "Start menu"
 
 [button.screenshot]
 glyph = "\\U000F027C"
+font = "$NERD 20"
 command = "true"
 tooltip = "Screenshot"
 
+# The fonts of the tint2 look, rather than the generic defaults.
 [volume]
 command = ""
+font = "$NERD 20"
+percentage_font = "$NERD 8"
+
+[tooltip]
+font = "Liberation Sans 10"
+
+[menu]
+font = "Liberation Sans 10"
+
+[calendar]
+font = "$NERD 10"
+header_font = "$NERD 10"
+weekday_font = "$NERD 10"
 
 [launcher]
 apps = [
@@ -266,6 +282,7 @@ lines = [
 ]
 
 [battery]
+font = "$NERD 15"
 low_command = ""
 ac_connected_command = ""
 ac_disconnected_command = ""

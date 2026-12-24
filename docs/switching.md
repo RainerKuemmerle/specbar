@@ -8,10 +8,10 @@ has not yet been used as a daily bar (see "Status" in the [README](../README.md#
 ```sh
 cargo install --locked --path .      # in the clone; installs ~/.cargo/bin/specbar
 mkdir -p ~/.config/specbar
-cp -n examples/config.toml ~/.config/specbar/config.toml
+test -e ~/.config/specbar/config.toml || cp examples/config.toml ~/.config/specbar/config.toml
 ```
 
-Edit the copy: at least `launcher.apps`, which is empty. `cp -n` leaves a file that you already
+Edit the copy: at least `launcher.apps`, which is empty. The `test` leaves a file that you already
 have. [examples/tint2.toml](../examples/tint2.toml) is a fuller setup to copy instead. Every key
 is in the [configuration guide](configuration.md).
 

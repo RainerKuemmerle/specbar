@@ -91,8 +91,8 @@ battery counts if it is of type battery, has `power supply: yes` and is present.
 | `system bus: REASON; running without a battery` | The connection to the system bus failed or broke. specbar tries again, waiting longer each time, up to 30 seconds |
 | `UPower is not running; no battery until it is` | UPower is not installed or cannot be started. The battery appears when UPower does |
 
-The icon is a box or missing: install a Nerd Font, or set `icons`, `charging_icon`,
-`plugged_icon` and `font` in [`[battery]`](configuration.md#battery). No notification: the
+The icon is a box or missing: you set a `font` or glyphs that are not installed; see
+[`[battery]`](configuration.md#battery). No notification: the
 commands need `notify-send` and a notification daemon.
 
 ## The volume
@@ -108,9 +108,7 @@ Reasons you may see: `No such file or directory` or `Connection refused` (no ser
 socket), `closed`, `no reply` (no answer within 5 seconds), `the server refused the connection`
 (authentication), `protocol version N is too old` and `invalid message: …`.
 
-Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP. The icon is a box:
-install a Nerd Font, or set `icons`, `muted_icon`, `bluetooth_icon` and `font` in
-[`[volume]`](configuration.md#volume).
+Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP.
 
 ## Icons are missing or generic
 
@@ -120,8 +118,8 @@ install a Nerd Font, or set `icons`, `muted_icon`, `bluetooth_icon` and `font` i
 | `icon "NAME": FILE: REASON` | The file is broken or not supported (only PNG and SVG; no `.svgz`; SVG text and embedded images are not drawn) |
 | `FILE.desktop: REASON` | A launcher entry was left out. Check the path in `launcher.apps` and the entry |
 
-A launcher that is missing entries usually has a wrong path in `launcher.apps`; the default list
-names other applications. A window with a generic icon has an application id that no
+There is no launcher until `launcher.apps` names desktop files; the default list is empty. A
+launcher that is missing entries usually has a wrong path there. A window with a generic icon has an application id that no
 desktop entry matches; adding `StartupWMClass=ID` to its entry helps. Desktop entries in
 `launcher.apps` are read once, so restart specbar after changing them.
 
@@ -129,17 +127,16 @@ desktop entry matches; adding `StartupWMClass=ID` to its entry helps. Desktop en
 
 | Message | What to do |
 |---|---|
-| `no font of family "NAME", using a monospace font` | Install the font, or name an installed one in `clock.lines` or `tooltip.font`. `fc-list : family` lists the families |
+| `no font of family "NAME", using a monospace font` | Install the font, or name an installed one in the key that names it. `fc-list : family` lists the families |
 
-The default clock font is *UbuntuMono Nerd Font Mono*, which most systems do not have:
+The defaults ask for `monospace` and `sans-serif`, which resolve to installed fonts.
+[examples/tint2.toml](../examples/tint2.toml) asks for *UbuntuMono Nerd Font Mono* and
+*Liberation Sans*: without them, change its `font` keys. Fonts are read from the system's
+directories and from `~/.local/share/fonts` and `~/.nix-profile/share/fonts`.
 
-```toml
-[clock]
-lines = [
-    { format = "%d %b", font = "DejaVu Sans Mono 8" },
-    { format = "%H:%M", font = "DejaVu Sans Mono 10" },
-]
-```
+A battery or speaker drawn as a plain shape instead of an icon font's glyph is not a fault: no
+installed font has the glyph. A button's `glyph` has no such substitute; install a
+[Nerd Font](https://www.nerdfonts.com/) or use `icon`.
 
 ## Clicks do nothing
 

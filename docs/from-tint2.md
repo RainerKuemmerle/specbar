@@ -2,9 +2,9 @@
 
 specbar imitates one tint2 setup: a vertical bar on the left with launcher, one taskbar per
 desktop, system tray, battery and clock. It does **not** read `tint2rc`; you write a
-[specbar configuration](configuration.md). The defaults already correspond to that setup, so
-start from an empty file and change what differs in yours.
-[examples/tint2.toml](../examples/tint2.toml) is one user's complete setup.
+[specbar configuration](configuration.md). The defaults already have that setup's modules,
+colours and sizes, so start from an empty file, add your `launcher.apps` and fonts, and change
+what differs. [examples/tint2.toml](../examples/tint2.toml) is one user's complete setup.
 
 ## Side by side
 

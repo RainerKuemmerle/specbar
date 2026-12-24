@@ -94,6 +94,22 @@ Reasons you may see: `Connection refused` or `No such file or directory` (a stal
 
 If you prefer one list, start the bar with `LABWC_IPC_SOCK= specbar`.
 
+## Keyboard layout
+
+The `keyboard-layout` item is hidden with one layout, without a physical keyboard, and unless
+labwc's IPC has keyboard layouts ([configuration](configuration.md#keyboard_layout)). Check
+`echo $LABWC_IPC_SOCK` as above.
+
+| Message | Meaning |
+|---|---|
+| `labwc IPC: no keyboard layouts from this labwc` | The IPC is there, but of a labwc without them. The workspace boxes are not affected |
+| `labwc IPC: the layout was not switched` | labwc refused the command |
+| `labwc IPC: REASON; not showing the keyboard layout` | The connection failed or broke, and nothing else uses it. It is tried again, as below |
+
+With a taskbar or the workspace marks, a lost connection is reported by their message.
+
+## Workspace marks
+
 Without a taskbar, the IPC is only used for the marks of the [workspace
 indicator](configuration.md#workspaces) (`mark_occupied`), and the two messages end in
 `; not marking workspaces`.

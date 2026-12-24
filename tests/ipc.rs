@@ -9,8 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use specbar::ipc::client::{Client, Timing, Update};
-use specbar::ipc::protocol::{self, EVENT_WINDOW, GET_TREE, HEADER, SUBSCRIBE, frame};
+use specbar::ipc::client::{Client, Step, Timing, Update, Wants};
+use specbar::ipc::protocol::{
+    self, EVENT_INPUT, EVENT_WINDOW, GET_INPUTS, GET_TREE, HEADER, RUN_COMMAND, SUBSCRIBE, frame,
+};
 use specbar::placement::Stamp;
 use zruntime::{Runtime, Shared, SharedRuntime};
 
@@ -356,5 +358,193 @@ fn a_peer_that_keeps_dropping_is_tried_less_and_less() {
         }
         // 20, 40, then every 80 ms
         assert!((4..=10).contains(&connections), "{connections}");
+    });
+}
+
+const REFUSED: &[u8] = br#"{"success": false}"#;
+const DONE: &[u8] = br#"[ { "success": true } ]"#;
+const UNKNOWN: &[u8] = br#"[ { "success": false, "error": "Unknown command" } ]"#;
+const PROBE: &[u8] = b"input type:keyboard xkb_switch_layout 999";
+const NEXT: &[u8] = b"input type:keyboard xkb_switch_layout next";
+const PREVIOUS: &[u8] = b"input type:keyboard xkb_switch_layout prev";
+
+fn keyboard(active: usize) -> String {
+    format!(
+        r#"{{"type":"keyboard","xkb_layout_names":["German","French"],"xkb_active_layout_index":{active}}}"#
+    )
+}
+
+fn event(active: usize) -> Vec<u8> {
+    format!(r#"{{"change":"xkb_layout","input":{}}}"#, keyboard(active)).into_bytes()
+}
+
+fn wanting(runtime: &Runtime<Shared>, server: &Server, windows: bool) -> (Client, UnixStream) {
+    let wants = Wants {
+        windows,
+        layouts: true,
+    };
+    let client = Client::wanting(runtime, Some(server.path()), TIMING, "", wants);
+    (client, server.accept().unwrap())
+}
+
+fn active(client: &Client) -> Option<usize> {
+    client.layouts().map(|l| l.active)
+}
+
+/// A client for the layouts alone that knows them.
+async fn knowing(runtime: &Runtime<Shared>, server: &Server) -> (Client, UnixStream) {
+    let (mut client, mut peer) = wanting(runtime, server, false);
+    settle(runtime, &mut client, 1).await;
+    assert_eq!(request(&mut peer), (SUBSCRIBE, br#"["input"]"#.to_vec()));
+    send(&mut peer, SUBSCRIBE, OK);
+    settle(runtime, &mut client, 1).await;
+    assert_eq!(request(&mut peer), (RUN_COMMAND, PROBE.to_vec()));
+    send(&mut peer, RUN_COMMAND, DONE);
+    settle(runtime, &mut client, 0).await;
+    assert_eq!(request(&mut peer), (GET_INPUTS, vec![]));
+    send(
+        &mut peer,
+        GET_INPUTS,
+        format!("[{}]", keyboard(0)).as_bytes(),
+    );
+    let updates = settle(runtime, &mut client, 1).await;
+    assert_eq!(updates, [Update::Layouts]);
+    assert_eq!(active(&client), Some(0));
+    assert!(!client.starting() && !client.windows() && quiet(&mut peer));
+    (client, peer)
+}
+
+#[test]
+fn the_layouts_follow_the_events_and_no_tree_is_read() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, mut peer) = knowing(&runtime, &server).await;
+        client.want_tree();
+        send(&mut peer, EVENT_INPUT, &event(1));
+        assert_eq!(settle(&runtime, &mut client, 1).await, [Update::Layouts]);
+        assert_eq!(active(&client), Some(1));
+        // the same again, nonsense, and other changes
+        send(&mut peer, EVENT_INPUT, &event(1));
+        send(&mut peer, EVENT_INPUT, b"nonsense");
+        send(
+            &mut peer,
+            EVENT_INPUT,
+            br#"{"change":"removed","input":{}}"#,
+        );
+        assert_eq!(settle(&runtime, &mut client, 1).await, []);
+        assert_eq!(active(&client), Some(1));
+        // and no timer is left to end the connection
+        assert_eq!(run(&runtime, &mut client, 1, TIMING.reply * 2).await, []);
+        assert!(quiet(&mut peer));
+    });
+}
+
+#[test]
+fn one_command_is_in_flight_and_one_step_waits() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, mut peer) = knowing(&runtime, &server).await;
+        client.switch(Step::Next);
+        settle(&runtime, &mut client, 1).await;
+        assert_eq!(request(&mut peer), (RUN_COMMAND, NEXT.to_vec()));
+        for _ in 0..100 {
+            client.switch(Step::Next);
+            client.switch(Step::Previous);
+        }
+        settle(&runtime, &mut client, 1).await;
+        assert!(quiet(&mut peer));
+        send(&mut peer, RUN_COMMAND, DONE);
+        settle(&runtime, &mut client, 1).await;
+        assert_eq!(request(&mut peer), (RUN_COMMAND, PREVIOUS.to_vec()));
+        send(&mut peer, RUN_COMMAND, DONE);
+        settle(&runtime, &mut client, 1).await;
+        assert!(quiet(&mut peer));
+    });
+}
+
+#[test]
+fn an_unanswered_command_ends_the_connection() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, _peer) = knowing(&runtime, &server).await;
+        client.switch(Step::Next);
+        assert_eq!(next(&runtime, &mut client, 1).await, Update::Lost);
+        assert_eq!(client.layouts(), None);
+        // and a step of then is not asked of the next connection
+        client.switch(Step::Next);
+        loop {
+            settle(&runtime, &mut client, 1).await;
+            if let Some(mut peer) = server.accept() {
+                settle(&runtime, &mut client, 1).await;
+                assert_eq!(request(&mut peer).0, SUBSCRIBE);
+                assert!(quiet(&mut peer));
+                break;
+            }
+        }
+    });
+}
+
+#[test]
+fn a_compositor_without_input_events_still_says_where_windows_are() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, mut peer) = wanting(&runtime, &server, true);
+        settle(&runtime, &mut client, 1).await;
+        assert_eq!(request(&mut peer), (SUBSCRIBE, br#"["window"]"#.to_vec()));
+        assert_eq!(request(&mut peer), (SUBSCRIBE, br#"["input"]"#.to_vec()));
+        assert_eq!(request(&mut peer), (GET_TREE, vec![]));
+        send(&mut peer, SUBSCRIBE, OK);
+        send(&mut peer, SUBSCRIBE, REFUSED);
+        send(&mut peer, GET_TREE, EMPTY);
+        let updates = settle(&runtime, &mut client, 2).await;
+        assert_eq!(tree_of(&updates[0]), stamp(1));
+        assert!(client.up() && !client.starting());
+        client.switch(Step::Next);
+        send(&mut peer, EVENT_INPUT, &event(1));
+        send(&mut peer, EVENT_WINDOW, b"{}");
+        settle(&runtime, &mut client, 3).await;
+        assert_eq!(request(&mut peer), (GET_TREE, vec![]));
+        assert!(quiet(&mut peer));
+        assert_eq!(client.layouts(), None);
+    });
+}
+
+#[test]
+fn a_malformed_reply_about_the_keyboard_ends_the_connection() {
+    for reply in [&b"{}"[..], b"[[[[", b""] {
+        on_loop(async |runtime| {
+            let server = Server::new();
+            let (mut client, mut peer) = wanting(&runtime, &server, false);
+            settle(&runtime, &mut client, 1).await;
+            send(&mut peer, SUBSCRIBE, OK);
+            settle(&runtime, &mut client, 1).await;
+            send(&mut peer, RUN_COMMAND, DONE);
+            settle(&runtime, &mut client, 1).await;
+            send(&mut peer, GET_INPUTS, reply);
+            assert_eq!(next(&runtime, &mut client, 1).await, Update::Lost);
+        });
+    }
+}
+
+/// An earlier IPC of the fork takes the subscription and tells the layouts, but has no events: a
+/// name read once would go stale, so it is not asked for.
+#[test]
+fn a_compositor_that_cannot_switch_is_not_asked_for_layouts() {
+    on_loop(async |runtime| {
+        let server = Server::new();
+        let (mut client, mut peer) = wanting(&runtime, &server, false);
+        settle(&runtime, &mut client, 1).await;
+        assert_eq!(request(&mut peer), (SUBSCRIBE, br#"["input"]"#.to_vec()));
+        send(&mut peer, SUBSCRIBE, OK);
+        settle(&runtime, &mut client, 1).await;
+        assert_eq!(request(&mut peer), (RUN_COMMAND, PROBE.to_vec()));
+        send(&mut peer, RUN_COMMAND, UNKNOWN);
+        settle(&runtime, &mut client, 1).await;
+        assert!(!client.starting());
+        client.switch(Step::Next);
+        // nothing more is asked, and no reply is awaited
+        assert_eq!(run(&runtime, &mut client, 1, TIMING.reply * 2).await, []);
+        assert!(quiet(&mut peer));
+        assert_eq!(client.layouts(), None);
     });
 }

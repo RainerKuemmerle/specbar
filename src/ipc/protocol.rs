@@ -12,9 +12,16 @@ pub const HEADER: usize = MAGIC.len() + 8;
 /// labwc queues no more than this for a client, so no larger message can arrive.
 pub const MAX_PAYLOAD: usize = 4 << 20;
 
+pub const RUN_COMMAND: u32 = 0;
 pub const SUBSCRIBE: u32 = 2;
 pub const GET_TREE: u32 = 4;
+pub const GET_INPUTS: u32 = 100;
 pub const EVENT_WINDOW: u32 = 0x8000_0003;
+pub const EVENT_INPUT: u32 = 0x8000_0015;
+
+/// XKB has four at most.
+const MAX_LAYOUTS: usize = 32;
+const MAX_LAYOUT_NAME: usize = 256;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -105,6 +112,93 @@ pub fn subscribed(payload: &[u8]) -> Result<(), Error> {
         Reply { success: true } => Ok(()),
         Reply { success: false } => Err(Error::Refused),
     }
+}
+
+/// The layouts of the keyboard, by their full names, and the active one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layouts {
+    pub names: Vec<String>,
+    pub active: usize,
+}
+
+impl Layouts {
+    /// The active one's name, if there is another to switch to.
+    pub fn switchable(&self) -> Option<&str> {
+        (self.names.len() > 1)
+            .then(|| self.names.get(self.active))
+            .flatten()
+            .map(String::as_str)
+    }
+}
+
+/// A device of `GET_INPUTS` and of an `input` event.
+#[derive(Deserialize)]
+struct Input {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    xkb_layout_names: Vec<Option<String>>,
+    #[serde(default)]
+    xkb_active_layout_index: Option<u64>,
+}
+
+impl Input {
+    /// What it says of the layouts, if it is a keyboard that has any.
+    fn layouts(self) -> Option<Layouts> {
+        if self.kind != "keyboard" || self.xkb_layout_names.is_empty() {
+            return None;
+        }
+        let active = usize::try_from(self.xkb_active_layout_index?).ok()?;
+        let names = self
+            .xkb_layout_names
+            .into_iter()
+            .take(MAX_LAYOUTS)
+            .map(|name| {
+                let mut name = name.unwrap_or_default();
+                let mut end = name.len().min(MAX_LAYOUT_NAME);
+                while !name.is_char_boundary(end) {
+                    end -= 1;
+                }
+                name.truncate(end);
+                name
+            })
+            .collect();
+        Some(Layouts { names, active })
+    }
+}
+
+/// Device names need not be UTF-8, and the compositor passes them on as they are.
+fn lossy<T: for<'a> Deserialize<'a>>(payload: &[u8]) -> Result<T, Error> {
+    json(String::from_utf8_lossy(payload).as_bytes())
+}
+
+/// The reply to `GET_INPUTS`: the layouts of the first keyboard that has some.
+pub fn inputs(payload: &[u8]) -> Result<Option<Layouts>, Error> {
+    let inputs: Vec<Input> = lossy(payload)?;
+    Ok(inputs.into_iter().find_map(Input::layouts))
+}
+
+/// The layouts that an `input` event tells of; `None` for one of another kind, or nonsense.
+pub fn input_event(payload: &[u8]) -> Option<Layouts> {
+    #[derive(Deserialize)]
+    struct Event {
+        change: String,
+        input: Input,
+    }
+    let event: Event = lossy(payload).ok()?;
+    matches!(event.change.as_str(), "xkb_layout" | "xkb_keymap")
+        .then(|| event.input.layouts())
+        .flatten()
+}
+
+/// Whether the reply to `RUN_COMMAND` says that the command was carried out.
+pub fn command_done(payload: &[u8]) -> Result<bool, Error> {
+    #[derive(Deserialize)]
+    struct Outcome {
+        success: bool,
+    }
+    let results: Vec<Outcome> = lossy(payload)?;
+    Ok(!results.is_empty() && results.iter().all(|r| r.success))
 }
 
 /// Where a window of this process is.
@@ -328,5 +422,67 @@ pub(crate) mod tests {
         ] {
             assert!(tree(bad.as_bytes(), 1).is_err(), "{bad:.60}");
         }
+    }
+
+    fn keyboard(names: &str, active: &str) -> String {
+        format!(
+            r#"{{"type":"keyboard","new":1,"xkb_layout_names":{names},"xkb_active_layout_index":{active}}}"#
+        )
+    }
+
+    #[test]
+    fn the_layouts_are_those_of_the_first_keyboard_that_has_some() {
+        let reply = format!(
+            r#"[{{"type":"pointer"}},{{"type":"keyboard","xkb_layout_names":[]}},{},{}]"#,
+            keyboard(r#"["German",null]"#, "1"),
+            keyboard(r#"["French"]"#, "0"),
+        );
+        let layouts = inputs(reply.as_bytes()).unwrap().unwrap();
+        assert_eq!(layouts.names, ["German", ""]);
+        assert_eq!(layouts.active, 1);
+        assert_eq!(layouts.switchable(), Some(""));
+        assert_eq!(inputs(b"[]").unwrap(), None);
+        for bad in [&b"{}"[..], b"[1]", b"", br#"{"success": false}"#] {
+            assert!(inputs(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn long_and_many_names_are_cut_and_bytes_need_not_be_utf8() {
+        let names = format!(r#"["{}"{}]"#, "ü".repeat(200), r#","a""#.repeat(100));
+        let reply = format!("[{}]", keyboard(&names, "99"));
+        let layouts = inputs(reply.as_bytes()).unwrap().unwrap();
+        assert_eq!(layouts.names.len(), MAX_LAYOUTS);
+        assert!(layouts.names[0].len() <= MAX_LAYOUT_NAME);
+        assert_eq!(layouts.switchable(), None);
+        let mut bytes = format!("[{}]", keyboard(r#"["A?","B"]"#, "0")).into_bytes();
+        let at = bytes.iter().position(|b| *b == b'?').unwrap();
+        bytes[at] = 0xff;
+        assert!(inputs(&bytes).unwrap().is_some());
+    }
+
+    #[test]
+    fn events_of_other_kinds_and_nonsense_say_nothing() {
+        let event = |change: &str, input: &str| {
+            input_event(format!(r#"{{"change":"{change}","input":{input}}}"#).as_bytes())
+        };
+        let two = keyboard(r#"["German","French"]"#, "0");
+        for change in ["xkb_layout", "xkb_keymap"] {
+            assert!(event(change, &two).is_some(), "{change}");
+        }
+        for change in ["added", "removed", "libinput_config"] {
+            assert_eq!(event(change, &two), None, "{change}");
+        }
+        assert_eq!(event("xkb_layout", r#"{"type":"keyboard"}"#), None);
+        assert_eq!(event("xkb_layout", "7"), None);
+        assert_eq!(input_event(b"not JSON"), None);
+    }
+
+    #[test]
+    fn a_command_is_done_if_every_result_says_so() {
+        assert!(command_done(br#"[ { "success": true } ]"#).unwrap());
+        assert!(!command_done(br#"[{"success":false,"error":"x"}]"#).unwrap());
+        assert!(!command_done(b"[]").unwrap());
+        assert!(command_done(br#"{"success": false}"#).is_err());
     }
 }

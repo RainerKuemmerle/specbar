@@ -128,6 +128,8 @@ pub struct Advances {
     /// The same for the brightness and for keep-awake, which has no number.
     pub brightness: [i32; 2],
     pub keep_awake: [i32; 2],
+    /// The keyboard layout's short name.
+    pub keyboard_layout: i32,
     /// One digit in the font of the count of tasks not shown.
     pub digit: i32,
     /// The labels of the workspace indicator, in its order, on every edge.
@@ -196,6 +198,10 @@ pub struct Content<'a> {
     /// The button, and whether it is on.
     pub keep_awake: Option<(&'a VolumeFace, bool)>,
     pub keep_awake_metrics: [LineMetrics; 2],
+    /// The short name of the active keyboard layout; `None` for no item.
+    pub keyboard_layout: Option<&'a str>,
+    /// Of the keyboard layout's font.
+    pub keyboard_layout_metrics: LineMetrics,
     /// The cells of the workspace indicator; empty without the item or workspaces.
     pub workspaces: &'a [Cell],
     /// Of the indicator's font.
@@ -252,6 +258,7 @@ pub fn layout(
                 Some(level(config, content, *item).map_or(0, |level| level.length(axis)))
             }
             Item::Workspaces => Some(indicator.length),
+            Item::KeyboardLayout => Some(keyboard_layout_length(config, axis, content)),
             Item::Script(n) => Some(script_length(config, axis, content, *n)),
             Item::Buttons(n) => {
                 Some(Grid::launcher(config, axis, faces(content, *n).len(), area.width).length)
@@ -433,6 +440,14 @@ pub fn layout(
                     (module, rect, bounds),
                     &state,
                 );
+            }
+            Item::KeyboardLayout => {
+                if length > 0 {
+                    let id = id(Part::Entry(0));
+                    let rect = axis.turn(rect);
+                    draw_keyboard_layout(&mut scene, config, axis, content, rect, state(id));
+                    targets.push(Target { id, rect });
+                }
             }
             Item::Script(n) => {
                 if length > 0 {
@@ -1065,6 +1080,54 @@ fn battery_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
     content.battery_metrics.height + 2 * (battery.padding[1] as i32 + border_of(battery.background))
 }
 
+/// One line of text in a box.
+fn keyboard_layout_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
+    let table = &config.keyboard_layout;
+    if content.keyboard_layout.is_none() {
+        return 0;
+    }
+    if axis.horizontal {
+        let width = content.advances.keyboard_layout;
+        return across_text(width, table.padding, table.background);
+    }
+    content.keyboard_layout_metrics.height
+        + 2 * (table.padding[1] as i32 + border_of(table.background))
+}
+
+fn draw_keyboard_layout(
+    scene: &mut Scene,
+    config: &Config,
+    axis: Axis,
+    content: &Content<'_>,
+    rect: Rect,
+    state: State,
+) {
+    let table = &config.keyboard_layout;
+    let Some(text) = content.keyboard_layout else {
+        return;
+    };
+    let metrics = content.keyboard_layout_metrics;
+    push_box(scene, table.background, rect, state);
+    let inner = if axis.horizontal {
+        middle(
+            text_inner(rect, table.padding, table.background),
+            metrics.height,
+        )
+    } else {
+        let border = border_of(table.background);
+        let [x, y] = table.padding.map(|p| p as i32);
+        rect.inset(border + x, border + y)
+    };
+    scene.push(Op::Text {
+        rect: inner,
+        text: text.to_owned(),
+        font: table.font.clone(),
+        color: table.color,
+        align: Align::Center,
+        baseline: metrics.ascent,
+    });
+}
+
 fn draw_battery(
     scene: &mut Scene,
     config: &Config,
@@ -1431,6 +1494,8 @@ mod tests {
             brightness_metrics: Default::default(),
             keep_awake: None,
             keep_awake_metrics: Default::default(),
+            keyboard_layout: None,
+            keyboard_layout_metrics: Default::default(),
             workspaces: &[],
             workspace_metrics: METRICS[0],
             scripts: &[],
@@ -2309,6 +2374,61 @@ mod tests {
             ..empty()
         };
         layout(&config, &content, (300, 42), |_| State::Normal)
+    }
+
+    #[test]
+    fn the_keyboard_layout_is_one_line_on_every_edge() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::KeyboardLayout, Item::Clock];
+        let lines = ["12:00".to_owned()];
+        for (edge, size) in [
+            (Edge::Left, (42, 300)),
+            (Edge::Right, (42, 300)),
+            (Edge::Top, (300, 42)),
+            (Edge::Bottom, (300, 42)),
+        ] {
+            let mut content = Content {
+                edge,
+                advances: Advances {
+                    keyboard_layout: 14,
+                    clock: 30,
+                    ..Advances::default()
+                },
+                clock: &lines,
+                clock_metrics: &METRICS[..1],
+                keyboard_layout: Some("EU"),
+                keyboard_layout_metrics: METRICS[0],
+                ..empty()
+            };
+            let (scene, targets) = layout(&config, &content, size, |_| State::Normal);
+            assert_eq!(targets.len(), 2, "{edge:?}");
+            let item = targets[0].rect;
+            let along = if edge.horizontal() {
+                // the text, with border, padding and margin at each end
+                14 + 2 * (1 + 1 + TEXT_MARGIN)
+            } else {
+                // a line, with border and padding
+                METRICS[0].height + 2 * (1 + 3)
+            };
+            let got = if edge.horizontal() {
+                item.width
+            } else {
+                item.height
+            };
+            assert_eq!(got, along, "{edge:?}");
+            let text = scene.iter().any(|op| match op {
+                Op::Text { text, rect, .. } => {
+                    text == "EU" && rect.width >= 14 && rect.height == METRICS[0].height
+                }
+                _ => false,
+            });
+            assert!(text, "{edge:?}");
+            // Without a name there is no item, and the clock takes its place.
+            content.keyboard_layout = None;
+            let (_, without) = layout(&config, &content, size, |_| State::Normal);
+            assert_eq!(without.len(), 1, "{edge:?}");
+            assert_eq!((without[0].rect.x, without[0].rect.y), (item.x, item.y));
+        }
     }
 
     #[test]

@@ -51,6 +51,8 @@ pub enum Item {
     Brightness,
     /// A button that keeps the session from going idle.
     KeepAwake,
+    /// The keyboard's layout; nothing with one layout, or without the compositor's IPC for it.
+    KeyboardLayout,
     /// The workspaces and which one is current; nothing without the workspace protocol.
     Workspaces,
     Clock,
@@ -61,7 +63,7 @@ pub enum Item {
 }
 
 /// The names of the items in the file.
-const ITEMS: [(&str, Item); 9] = [
+const ITEMS: [(&str, Item); 10] = [
     ("launcher", Item::Launcher),
     ("taskbar", Item::Taskbar),
     ("tray", Item::Tray),
@@ -69,6 +71,7 @@ const ITEMS: [(&str, Item); 9] = [
     ("volume", Item::Volume),
     ("brightness", Item::Brightness),
     ("keep-awake", Item::KeepAwake),
+    ("keyboard-layout", Item::KeyboardLayout),
     ("workspaces", Item::Workspaces),
     ("clock", Item::Clock),
 ];
@@ -170,6 +173,7 @@ pub struct Config {
     pub volume: Volume,
     pub brightness: Brightness,
     pub keep_awake: KeepAwake,
+    pub keyboard_layout: KeyboardLayout,
     pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
@@ -298,6 +302,19 @@ pub struct KeepAwake {
     pub color: Color,
     pub active_color: Color,
     pub tooltip: bool,
+}
+
+/// The active keyboard layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyboardLayout {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub color: Color,
+    pub tooltip: bool,
+    /// What to show in place of a layout's short name, by its full or XKB name.
+    pub names: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -877,6 +894,17 @@ impl Config {
                 device: String::new(),
                 command: None,
             },
+            keyboard_layout: KeyboardLayout {
+                background: box_,
+                padding: [1, 3],
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 9.0,
+                },
+                color: role("text"),
+                tooltip: true,
+                names: BTreeMap::new(),
+            },
             keep_awake: KeepAwake {
                 background: box_,
                 active_background: backgrounds.get("active").copied(),
@@ -946,6 +974,7 @@ struct File {
     volume: FileVolume,
     brightness: FileBrightness,
     keep_awake: FileKeepAwake,
+    keyboard_layout: FileKeyboardLayout,
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     script: BTreeMap<String, Spanned<FileScript>>,
@@ -1126,6 +1155,17 @@ struct FileKeepAwake {
     color: Option<Spanned<ColorRef>>,
     active_color: Option<Spanned<ColorRef>>,
     tooltip: Option<bool>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileKeyboardLayout {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    color: Option<Spanned<ColorRef>>,
+    tooltip: Option<bool>,
+    names: BTreeMap<String, Glyph>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1561,6 +1601,7 @@ impl Config {
         config.volume.background = backgrounds.get("box").copied();
         config.brightness.background = backgrounds.get("box").copied();
         config.keep_awake.background = backgrounds.get("box").copied();
+        config.keyboard_layout.background = backgrounds.get("box").copied();
         config.keep_awake.active_background = backgrounds.get("active").copied();
         config.calendar.background = backgrounds.get("tooltip").copied();
         config.calendar.header_background = backgrounds.get("active").copied();
@@ -1954,6 +1995,25 @@ impl Config {
             &mut target.active_color,
         )?;
         target.tooltip = awake.tooltip.unwrap_or(target.tooltip);
+
+        let layouts = file.keyboard_layout;
+        let target = &mut config.keyboard_layout;
+        if let Some(name) = layouts.background {
+            target.background = lookup("keyboard_layout.background", name)?;
+        }
+        if let Some(padding) = layouts.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = layouts.font {
+            target.font = font;
+        }
+        colour("keyboard_layout.color", layouts.color, &mut target.color)?;
+        target.tooltip = layouts.tooltip.unwrap_or(target.tooltip);
+        target.names = layouts
+            .names
+            .into_iter()
+            .map(|(name, short)| (name, short.0))
+            .collect();
 
         let menu = file.menu;
         if let Some(name) = menu.background {

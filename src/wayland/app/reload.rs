@@ -105,6 +105,8 @@ impl App {
         self.brightness_metrics = None;
         self.keep_awake_metrics = None;
         self.indicator_metrics = None;
+        // The rules are read again with the next name.
+        self.keyboard = Default::default();
         self.steps = steps(&self.config);
         self.tooltip_step = clock::step_of(&self.config.clock.tooltip);
         self.calendar.forget_names();
@@ -132,6 +134,7 @@ impl App {
             self.ipc = ipc_client(&self.runtime, &self.config);
             self.placement.reset(&mut self.windows);
         }
+        self.layouts_changed();
         self.bind_toplevels(queue);
         self.bind_workspaces(queue);
 
@@ -155,7 +158,7 @@ impl App {
 
     /// The list of windows is for the taskbar, and for the marks of the indicator.
     pub(super) fn bind_toplevels(&mut self, queue: &QueueHandle<Self>) {
-        let wanted = self.config.shows(Item::Taskbar) || marks(&self.config) && self.ipc.enabled();
+        let wanted = self.config.shows(Item::Taskbar) || marks(&self.config) && self.ipc.windows();
         if !wanted {
             if self.toplevels.manager.is_some() {
                 self.toplevels.stop();
@@ -175,7 +178,7 @@ impl App {
 
     /// The workspaces are for the indicator, and for the IPC's boxes.
     pub(super) fn bind_workspaces(&mut self, queue: &QueueHandle<Self>) {
-        if !(self.ipc.enabled() || self.config.shows(Item::Workspaces)) {
+        if !(self.ipc.windows() || self.config.shows(Item::Workspaces)) {
             if self.ext.manager.is_some() {
                 self.ext.stop();
                 self.workspaces.clear();

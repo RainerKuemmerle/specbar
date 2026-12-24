@@ -49,6 +49,7 @@ mod battery;
 mod buttons;
 mod calendar;
 mod keyboard;
+mod layouts;
 mod menu;
 mod power;
 mod reload;
@@ -61,6 +62,7 @@ use self::appmenu::AppMenuState;
 use self::battery::BatteryState;
 use self::calendar::CalendarState;
 use self::keyboard::Repeat;
+use self::layouts::LayoutState;
 use self::menu::Menus;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
@@ -78,7 +80,7 @@ use crate::config::{self, Action, ButtonFace, ClockClick, Config, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::indicator::{self, Asked};
-use crate::ipc::client::{Client, Timing, Update};
+use crate::ipc::client::{Client, Step, Timing, Update, Wants};
 use crate::launcher;
 use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part};
 use crate::paint::UNSCALED;
@@ -293,22 +295,34 @@ fn marks(config: &Config) -> bool {
     config.workspaces.mark_occupied && config.shows(Item::Workspaces)
 }
 
-/// What the IPC is for, as what its loss means; `None` if it is not wanted. It says which window
-/// is on which workspace, for the taskbar or the marks.
-fn ipc_use(config: &Config) -> Option<&'static str> {
-    if config.shows(Item::Taskbar) {
+/// What the IPC is for, and what its loss means; `None` if it is not wanted. It says which window
+/// is on which workspace, for the taskbar or the marks, and the keyboard's layout.
+fn ipc_use(config: &Config) -> Option<(Wants, &'static str)> {
+    let layouts = config.shows(Item::KeyboardLayout);
+    let loss = if config.shows(Item::Taskbar) {
         Some("showing one list of windows")
     } else {
         marks(config).then_some("not marking workspaces")
-    }
+    };
+    let wants = Wants {
+        windows: loss.is_some(),
+        layouts,
+    };
+    loss.or(layouts.then_some("not showing the keyboard layout"))
+        .map(|loss| (wants, loss))
 }
 
 fn ipc_client(runtime: &Runtime<Shared>, config: &Config) -> Client {
-    let loss = ipc_use(config);
+    let used = ipc_use(config);
     let socket = std::env::var_os("LABWC_IPC_SOCK")
-        .filter(|path| !path.is_empty() && loss.is_some())
+        .filter(|path| !path.is_empty() && used.is_some())
         .map(PathBuf::from);
-    Client::with_loss(runtime, socket, Timing::default(), loss.unwrap_or_default())
+    let none = Wants {
+        windows: false,
+        layouts: false,
+    };
+    let (wants, loss) = used.unwrap_or((none, ""));
+    Client::wanting(runtime, socket, Timing::default(), loss, wants)
 }
 
 /// The clock's step in vertical and in horizontal bars.
@@ -372,6 +386,8 @@ pub struct App {
     brightness_metrics: Option<[LineMetrics; 2]>,
     keep_awake: KeepAwakeState,
     keep_awake_metrics: Option<[LineMetrics; 2]>,
+    /// The keyboard layout's item.
+    keyboard: LayoutState,
     /// The commands of the `script:` items.
     scripts: Scripts,
 
@@ -436,6 +452,7 @@ impl App {
             brightness_metrics: None,
             keep_awake: KeepAwakeState::default(),
             keep_awake_metrics: None,
+            keyboard: LayoutState::default(),
             scripts: Scripts::new(runtime, Rc::clone(&children)),
             boxes: None,
             workspaces: Workspaces::default(),
@@ -634,6 +651,13 @@ impl App {
                 .get_or_insert_with(|| [self.text.line_metrics(&self.config.keep_awake.font); 2]),
             None => Default::default(),
         };
+        let keyboard_layout = self.keyboard.text(&self.config.keyboard_layout);
+        let keyboard_layout_metrics = match &keyboard_layout {
+            Some(_) => self
+                .keyboard
+                .metrics(&mut self.text, &self.config.keyboard_layout),
+            None => LineMetrics::default(),
+        };
         // Its font is read only once there is a battery.
         let battery_metrics = match &battery {
             Some(_) => *self
@@ -742,6 +766,9 @@ impl App {
                         }
                         _ => [0; 2],
                     },
+                    keyboard_layout: keyboard_layout
+                        .as_ref()
+                        .map_or(0, |name| advance(name, &self.config.keyboard_layout.font)),
                     digit: more_font.map_or(0, |line| advance("0", &line.font)),
                     labels: Vec::new(),
                 }
@@ -791,6 +818,8 @@ impl App {
                 brightness_metrics,
                 keep_awake: keep_awake.as_ref().map(|face| (face, on)),
                 keep_awake_metrics,
+                keyboard_layout: keyboard_layout.as_deref(),
+                keyboard_layout_metrics,
                 workspaces: &self.indicator,
                 workspace_metrics,
                 launcher: &entries.faces,
@@ -942,8 +971,9 @@ impl App {
     }
 
     fn ipc_update(&mut self, update: Update) {
+        self.layouts_changed();
         match update {
-            Update::Nothing => return,
+            Update::Nothing | Update::Layouts => return,
             Update::Tree(tree, stamp) => {
                 let before = self.placement.mismatch();
                 self.placement.apply(
@@ -1019,6 +1049,7 @@ impl App {
         match self.item_of(bar, item) {
             Some(Item::Volume) => return self.volume_scroll(notches),
             Some(Item::Brightness) => return self.brightness_scroll(notches),
+            Some(Item::KeyboardLayout) => return self.keyboard_layout_scroll(notches),
             Some(Item::Script(_)) => return self.script_scroll(bar, item, notches, queue),
             Some(Item::Workspaces) => {
                 let ids = self.workspace_ids();
@@ -1051,12 +1082,13 @@ impl App {
         }
     }
 
-    /// The wheel ends a tooltip, except the volume's and the brightness', which show what the
-    /// wheel does.
+    /// The wheel ends a tooltip, except those of the volume, the brightness and the keyboard
+    /// layout, which show what the wheel does.
     fn dismiss_by_wheel(&mut self) {
         let volume = self.pointer.over().is_some_and(|(bar, item)| {
             let item = self.item_of(bar, item);
-            matches!(item, Some(Item::Volume | Item::Brightness))
+            let kept = Some(Item::KeyboardLayout);
+            matches!(item, Some(Item::Volume | Item::Brightness)) || item == kept
         });
         self.tooltips.dismissed |= !volume;
     }
@@ -1111,6 +1143,7 @@ impl App {
             Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
             Some(Item::Brightness) => self.brightness_click(button, (serial, seat), queue),
             Some(Item::KeepAwake) => self.keep_awake_click(button),
+            Some(Item::KeyboardLayout) if button == BTN_LEFT => self.ipc.switch(Step::Next),
             Some(Item::Script(_)) => {
                 self.script_click(bar, item, button, (serial, seat), queue);
             }

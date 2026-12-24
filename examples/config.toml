@@ -118,6 +118,14 @@ color = "muted"
 active_color = "warning"
 tooltip = true
 
+[keyboard_layout] # the active layout; only with "keyboard-layout" in panel.items
+background = "box"
+padding = [1, 3] # inside the border
+font = "monospace 9"
+color = "text"
+tooltip = true
+names = {} # in place of DE, US, ...: { de = "Ger", "English (US)" = "EN" }
+
 [workspaces] # one cell per workspace; only with "workspaces" in panel.items
 background = "box"
 cell_background = "cell"

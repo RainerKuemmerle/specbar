@@ -202,7 +202,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -695,6 +695,41 @@ It uses the compositor's idle-inhibit protocol; no program runs. What that reach
 | `color` | [colour](#values) | `"muted"` | `"text"` | Of the icon while off |
 | `active_color` | [colour](#values) | `"warning"` | `"accent"` | While on |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+
+## `[keyboard_layout]`
+
+The active keyboard layout, such as `DE`. **It is not shown by default:** add `"keyboard-layout"`
+to `panel.items`:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "keyboard-layout", "clock"]
+```
+
+Left click selects the next layout; the wheel selects the next (down) or the previous one (up).
+The tooltip has the full name. The layouts themselves are set in labwc, for example
+`XKB_DEFAULT_LAYOUT=eu,de` and `XKB_DEFAULT_OPTIONS=grp:shift_caps_toggle` in
+`~/.config/labwc/environment`.
+
+**It needs a labwc with keyboard layouts in its IPC**, which is not yet published (see
+[README](../README.md#requirements)). Nothing is shown, not even a gap, with one layout, without
+a physical keyboard, with an earlier labwc IPC, or with any other compositor.
+
+The short name is the XKB name of the layout in capitals (`EU`, `DE`, `US`; a variant has its
+layout's name). labwc tells the full name ("German"), and specbar looks it up in the XKB rules,
+`/usr/share/X11/xkb/rules/evdev.xml` and `evdev.extras.xml`, or those of `XKB_CONFIG_ROOT` and
+`~/.config/xkb`. A name it does not find is cut to two letters. `names` replaces the short name,
+for example to tell two variants of one layout apart. It is wider than a vertical bar beyond four
+or five characters.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the name |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 3]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"monospace 9"` | `"sans-serif bold 10"` | Font of the name |
+| `color` | [colour](#values) | `"text"` | `"accent"` | Of the name |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+| `names` | table of layout to up to 8 characters | `{}` | `{ de = "Ger", "English (US)" = "EN" }` | Short names of your own, by XKB name or full name; the full name counts first |
 
 ## `[workspaces]`
 

@@ -45,12 +45,34 @@ impl Ipc {
 
     /// The type of the next request.
     pub fn request(&mut self) -> u32 {
+        self.message().0
+    }
+
+    /// The type and payload of the next request.
+    pub fn message(&mut self) -> (u32, String) {
         let mut header = [0; 17];
         self.peer().read_exact(&mut header).unwrap();
         let length = u32::from_ne_bytes(header[9..13].try_into().unwrap());
         let mut payload = vec![0; length as usize];
         self.peer().read_exact(&mut payload).unwrap();
-        u32::from_ne_bytes(header[13..].try_into().unwrap())
+        (
+            u32::from_ne_bytes(header[13..].try_into().unwrap()),
+            String::from_utf8(payload).unwrap(),
+        )
+    }
+
+    /// The requests that are there to be read.
+    pub fn sent(&mut self) -> Vec<(u32, String)> {
+        let mut sent = Vec::new();
+        loop {
+            self.peer().set_nonblocking(true).unwrap();
+            let more = self.peer().peek_more();
+            self.peer().set_nonblocking(false).unwrap();
+            if !more {
+                return sent;
+            }
+            sent.push(self.message());
+        }
     }
 
     /// Reads the requests sent so far, and returns how many asked for the tree.

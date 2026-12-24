@@ -112,6 +112,14 @@ tint2 sees only X11 windows, and segfaults when one appears unless the root wind
 the windows). Its panel may then be missing from `grim`; read the window's own pixels with
 python-xlib `get_image`.
 
+### Keyboard layouts
+
+A headless labwc has no keyboard, so no layouts to tell. Run a second one nested in it
+(`WLR_BACKENDS=wayland`), with a `vkeyboard sleep 600000` held on the outer display: the inner
+one gets the outer seat's keyboard (`scripts/screenshots.sh` does this). Layouts come from
+`XKB_DEFAULT_LAYOUT` in the inner configuration's `environment`, and `kill -HUP` rereads them.
+Keys that reach a nested labwc carry no XKB state change, so `grp:` options do not act there.
+
 ### Workspaces and the IPC
 
 The IPC is that of the maintainer's labwc fork: build it from `../labwc` (read only, build
@@ -177,6 +185,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   `src/wayland/app/power.rs` draws it, and keeps an idle inhibitor on every bar for keep-awake.
   `SPECBAR_BACKLIGHT_DIR` stands in for `/sys/class/backlight`: tests and rig set it, and never
   touch the real one or the real logind
+- `src/xkb.rs`: short names of keyboard layouts from the descriptive names labwc tells, by the
+  XKB rules files. `src/wayland/app/layouts.rs` holds the layouts the IPC reports and handles
+  click and wheel
 - `src/script/`: the commands of `[script.NAME]`: `output.rs` reads what they print, `mod.rs`
   runs them on the loop, each in a process group under a guard shell. No Wayland.
   `src/wayland/app/scripts.rs` decides which run and what their items show
@@ -187,7 +198,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/indicator.rs`: the workspace indicator's cells, grid and the switches not yet answered;
   no Wayland or drawing. `layout.rs` draws it
 - `src/ipc/`: the labwc IPC (`LABWC_IPC_SOCK`): `protocol.rs` frames and tree, `client.rs` the
-  socket on the loop, with timeout and backoff
+  socket on the loop, with timeout and backoff. `Wants` says whether the window list, the
+  keyboard layouts or both are used, over one connection; `input` is subscribed by its own request,
+  as a labwc without it answers with failure
 - `src/placement.rs`: which window is in which workspace's box. Read
   `specs/005-workspace-taskbars/research.md` (races) before changing it
 - `src/apps.rs`: which icon the windows of an application id get, from `.desktop` files
@@ -209,6 +222,7 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), the
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
   backlight against a made-up logind (`brightness.rs`), keep-awake (`keep_awake.rs`), the
+  keyboard layout item against a made-up IPC (`keyboard_layout.rs`), the
   script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
   volume against a made-up sound server (`volume.rs`, `common/pulse.rs`), and the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections

@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 /// A temporary directory holding the socket, removed on drop.
 pub struct Fake {
     dir: PathBuf,
+    /// More of the bar's environment.
+    env: Vec<(String, String)>,
 }
 
 impl Fake {
@@ -24,7 +26,10 @@ impl Fake {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&dir).unwrap();
-        Self { dir }
+        Self {
+            dir,
+            env: Vec::new(),
+        }
     }
 
     pub fn socket(&self) -> PathBuf {
@@ -34,6 +39,10 @@ impl Fake {
     /// A path next to the socket.
     pub fn file(&self, name: &str) -> PathBuf {
         self.dir.join(name)
+    }
+
+    pub fn set_env(&mut self, name: &str, value: &str) {
+        self.env.push((name.to_owned(), value.to_owned()));
     }
 
     /// Starts the binary with an environment that names only this socket.
@@ -46,6 +55,12 @@ impl Fake {
             .args(args)
             .env_clear()
             .env("WAYLAND_DISPLAY", self.socket())
+            // Never the system's own bus, which has the machine's battery.
+            .env(
+                "DBUS_SYSTEM_BUS_ADDRESS",
+                format!("unix:path={}", self.file("no-system-bus").display()),
+            )
+            .envs(self.env.iter().map(|(name, value)| (name, value)))
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

@@ -12,12 +12,12 @@
 
 ## Phase 2: US2, Escape (independent)
 
-- [ ] T004 [US2] `wl_keyboard` in `src/wayland/app/keyboard.rs`; close one level in
+- [x] T004 [US2] `wl_keyboard` in `src/wayland/app/keyboard.rs`; close one level in
   `src/wayland/app/menu.rs` (FR-004, FR-005)
-- [ ] T005 [US2] Test against the fake compositor in `tests/`
-- [ ] T006 [US2] `examples/vkeyboard.rs`
+- [x] T005 [US2] Test against the fake compositor in `tests/`
+- [x] T006 [US2] `examples/vkeyboard.rs`
 
 ## Phase 3: Polish
 
-- [ ] T007 Rig checks (icons; Escape and typing) recorded in `quickstart.md`
-- [ ] T008 README, `docs/configuration.md`, example config, `CLAUDE.md`
+- [x] T007 Rig checks (icons; Escape and typing) recorded in `quickstart.md`
+- [x] T008 README, `docs/configuration.md`, example config, `CLAUDE.md`

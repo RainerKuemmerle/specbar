@@ -43,6 +43,8 @@ pub struct Session {
     pub surface: u32,
     pub pointer: u32,
     pub seat: u32,
+    /// Once the bar has asked for it.
+    pub keyboard: u32,
     pub manager: u32,
     pub workspace_manager: u32,
     /// Buffers attached to the bar, to be released.
@@ -152,6 +154,7 @@ impl Session {
             surface: 0,
             pointer: 0,
             seat: ids[3],
+            keyboard: 0,
             manager: if manager { ids[5] } else { 0 },
             workspace_manager: if workspaces { ids[workspaces_at] } else { 0 },
             buffers: Vec::new(),
@@ -188,6 +191,9 @@ impl Session {
         let shows = next.0 == self.surface || self.popup_surfaces.contains(&next.0);
         if shows && next.1 == 1 && next.2[0] != 0 {
             self.buffers.push(next.2[0]);
+        }
+        if (next.0, next.1) == (self.seat, 1) {
+            self.keyboard = next.2[0];
         }
         next
     }

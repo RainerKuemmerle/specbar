@@ -25,7 +25,8 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
 - **One box per workspace** with its windows, and a click to switch (needs a
   [labwc fork](#requirements)).
 - **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
-  menus, submenus and check marks.
+  menus, submenus and check marks; <kbd>Esc</kbd> closes a menu. Icons that a theme has only as
+  `-symbolic` are drawn in the bar's text colour.
 - **Clock** with up to four lines; a click runs a command of your choice.
 - **Tooltips** for windows, launcher icons, tray icons and the clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.

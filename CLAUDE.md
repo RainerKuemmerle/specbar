@@ -62,6 +62,8 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - `target/debug/examples/tray_item TITLE [KEY=VALUE...]` is a tray item (see its header), also a
   misbehaving one (`menu=huge`, `deep`, `hang`; `menu=demo` for pictures). Only ever on the rig's private bus: never run specbar or items against the
   desktop's bus, which has real applications on it.
+- `target/debug/examples/vkeyboard esc | key CODE` types by evdev code (`wlrctl keyboard type`
+  cannot press Escape, and Xwayland misreads its letters).
 - With two outputs, `grim` of the whole layout finds a tooltip; `-o` only one of them.
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
@@ -120,6 +122,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - Tray menus: `src/tray/menu.rs` reads a dbusmenu layout into a bounded tree, `src/menu.rs` lays
   one level out (no Wayland), `src/wayland/app/menu.rs` opens the popups. Only the first popup
   grabs; destroy them deepest first, and before the bar's surface
+- `src/wayland/app/keyboard.rs`: the keyboard, which the bar has only through a popup's grab; a
+  popup that Escape closes gets an arm in `App::escape`. Surfaces keep interactivity `none`
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
@@ -131,14 +135,15 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/apps.rs`: which icon the windows of an application id get, from `.desktop` files
 - `src/desktop.rs`, `src/launcher.rs`: desktop entries, and the commands that start them
 - `src/icons/`: theme lookup, bounded PNG/SVG decoding and the cache. All modules get icons from
-  `Icons::get(name_or_path, device_pixels, adjust)`, drawn with `Op::Icon`
+  `Icons::get(name_or_path, device_pixels, adjust, color)`, drawn with `Op::Icon`; the colour is
+  for symbolic icons
 - `src/asb.rs`: tint2's alpha/saturation/brightness (`*_asb`)
 - `src/file.rs`: bounded reading of files
 - `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers,
   starting with an activation token (`activation.rs`)
 - `tests/common/mod.rs`: fake compositor for running the binary
 - `tests/`: exit statuses, configuration errors, idleness, surfaces, launching, D-Bus on the loop,
-  tooltips (the popup protocol), the taskbar (windows, pointer and wheel played by the fake
+  tooltips (the popup protocol), Escape on a menu (`escape.rs`), the taskbar (windows, pointer and wheel played by the fake
   compositor; its session is in
   `tests/common/session.rs`), the IPC client against a fake socket, both together,
   the tray host against a private bus (`tray.rs`, with the items of `common/item.rs`), and the user

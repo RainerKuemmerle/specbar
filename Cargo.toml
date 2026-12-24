@@ -31,4 +31,6 @@ zbus = { version = "6.8", default-features = false, features = ["default-rt", "s
 zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 
 [dev-dependencies]
+# For the rig's virtual keyboard (examples/vkeyboard.rs).
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
 zbus = { version = "6.8", features = ["p2p"] }

@@ -2,7 +2,7 @@
 //!
 //! The menu is asked for on the click and opened once it is there, so that a silent application
 //! never holds a grab. Each level is a popup; only the first grabs, which keeps the pointer on the
-//! bar's own surfaces and ends everything on a click elsewhere.
+//! bar's own surfaces, gives the bar the keyboard and ends everything on a click elsewhere.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -161,6 +161,18 @@ impl App {
         let closed = self.end_menu();
         for command in closed {
             self.tray.tray.send(command);
+        }
+    }
+
+    /// Escape: the deepest submenu closes, or else the menu.
+    pub(super) fn menu_escape(&mut self) {
+        let levels = self.menus.open.as_ref().map_or(0, |o| o.levels.len());
+        if levels > 1 {
+            // The entry under a resting pointer must not open it again.
+            self.menus.stop_resting();
+            self.close_levels(levels - 1);
+        } else {
+            self.close_menu();
         }
     }
 

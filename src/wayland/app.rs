@@ -11,8 +11,8 @@ use std::task::{Context, Poll};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_region, wl_registry, wl_seat,
-    wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
+    wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_cursor::CursorTheme;
@@ -41,6 +41,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Runtime, Shared};
 
+mod keyboard;
 mod menu;
 mod tooltips;
 mod tray;
@@ -132,9 +133,18 @@ struct Seat {
     name: u32,
     proxy: wl_seat::WlSeat,
     pointer: Option<(wl_pointer::WlPointer, Option<WpCursorShapeDeviceV1>)>,
+    keyboard: Option<wl_keyboard::WlKeyboard>,
 }
 
 impl Seat {
+    fn drop_keyboard(&mut self) {
+        if let Some(keyboard) = self.keyboard.take()
+            && keyboard.version() >= 3
+        {
+            keyboard.release();
+        }
+    }
+
     fn drop_pointer(&mut self) {
         if let Some((pointer, device)) = self.pointer.take() {
             if let Some(device) = device {
@@ -825,6 +835,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                         name,
                         proxy: bind!(8, name),
                         pointer: None,
+                        keyboard: None,
                     }),
                     _ => {}
                 }
@@ -844,6 +855,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                         return true;
                     }
                     seat.drop_pointer();
+                    seat.drop_keyboard();
                     if seat.proxy.version() >= 5 {
                         seat.proxy.release();
                     }
@@ -1036,6 +1048,11 @@ impl Dispatch<wl_seat::WlSeat, u32> for App {
         let Some(seat) = app.seats.iter_mut().find(|s| s.name == *name) else {
             return;
         };
+        if !capabilities.contains(wl_seat::Capability::Keyboard) {
+            seat.drop_keyboard();
+        } else if seat.keyboard.is_none() {
+            seat.keyboard = Some(proxy.get_keyboard(queue, ()));
+        }
         if !capabilities.contains(wl_seat::Capability::Pointer) {
             seat.drop_pointer();
             app.pointer_bar = None;

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run a script inside a throwaway headless labwc with its own runtime directory
 # and session bus, isolated from the live desktop session, from the system bus and
-# from the sound server. XDG_CONFIG_HOME is an empty directory of its own.
+# from the sound server. XDG_CONFIG_HOME is an empty directory of its own, or RIG_CONFIG_HOME.
 #
 # Usage: scripts/headless-labwc.sh SCRIPT [ARG...]
 #
@@ -54,7 +54,7 @@ unset WAYLAND_DISPLAY DISPLAY LABWC_PID LABWC_IPC_SOCK
 export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$work/run/no-system-bus"
 export XDG_RUNTIME_DIR="$work/run" HEADLESS_WORK="$work"
 # Not the configuration of whoever runs this: specbar would read it. A script writes its own.
-export XDG_CONFIG_HOME="$work/config-home"
+export XDG_CONFIG_HOME="${RIG_CONFIG_HOME:-$work/config-home}"
 # No sound server either: a script that needs one starts its own, with null sinks only. These
 # also keep the clients of one away from the desktop's.
 unset PULSE_SINK PULSE_SOURCE

@@ -51,6 +51,11 @@ specbar is two processes: `$!` is the one that waits, the bar is its child
 `notify-send` on a low battery: put a stub of it first in `PATH`, or D-Bus activation starts a
 notification daemon on the rig's bus.
 
+The rig's `XDG_CONFIG_HOME` is empty, so that no configuration of the desktop's user is read;
+`RIG_CONFIG_HOME` names another. Never run the rig's labwc in a new PID namespace (`bwrap
+--unshare-pid` around the whole rig): it takes the desktop's X server for gone and removes its
+lock file in `/tmp`.
+
 Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compositor.
 
 - `cargo build --examples` gives `target/debug/examples/vpointer`, which can hold a button down

@@ -64,8 +64,8 @@ A configuration written before this feature loads and looks the same, with or wi
 - **FR-007**: In a horizontal bar the volume's number stands beside its icon.
 - **FR-008**: `clock.horizontal_lines` (1 to 4 lines, as `clock.lines`) is what horizontal bars
   show; default one line with date and time.
-- **FR-009**: Popups open on the side away from the edge; submenus to the right except where the
-  bar or the screen leaves no room; all stay on screen.
+- **FR-009**: Popups open on the side away from the edge; submenus to the right, or to the left on a right bar or where the
+  screen leaves no room; a bottom bar's submenus stay above it; all stay on screen.
 - **FR-010**: With `position = "left"` the bar, its tooltips, menus and calendar are unchanged
   pixel for pixel.
 - **FR-011**: Edge and thickness belong to each bar, so that a later per-monitor setting or a

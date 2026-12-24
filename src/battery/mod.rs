@@ -123,6 +123,9 @@ impl Snapshot {
             Status::Full
         } else if self.on_battery {
             Status::Discharging
+        } else if percent == 100 {
+            // As waybar: a full battery need not say that it is.
+            Status::Full
         } else {
             Status::Plugged
         };
@@ -340,7 +343,7 @@ mod tests {
         );
         assert_eq!(device(-3.0, 2).checked().unwrap().percentage, 0.0);
         let odd = snapshot(false, &[checked]).reading().unwrap();
-        assert_eq!((odd.status, odd.minutes), (Status::Plugged, None));
+        assert_eq!((odd.status, odd.minutes), (Status::Full, None));
     }
 
     #[test]
@@ -355,6 +358,9 @@ mod tests {
         assert_eq!(status(true, DISCHARGING), Status::Discharging);
         assert_eq!(status(true, EMPTY), Status::Discharging);
         assert_eq!(status(false, FULL), Status::Full);
+        // At 100 % on mains there is nothing left to charge.
+        let topped = snapshot(false, &[device(99.6, 5)]).reading().unwrap();
+        assert_eq!(topped.status, Status::Full);
         for state in [0, 5, 6, 77] {
             assert_eq!(status(false, state), Status::Plugged, "{state}");
             assert_eq!(status(true, state), Status::Discharging, "{state}");

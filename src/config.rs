@@ -400,7 +400,7 @@ impl Default for Config {
                 .to_vec(),
                 charging_icon: "\u{f0084}".to_owned(),
                 plugged_icon: "\u{f1e6}".to_owned(),
-                color: Color::rgb(0x00ff00, 100),
+                color: Color::rgb(0x008000, 100),
                 warning_color: Color::rgb(0xffa500, 100),
                 critical_color: Color::rgb(0xff0000, 100),
                 warning: 10,

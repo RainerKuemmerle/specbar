@@ -13,7 +13,8 @@ One icon between tray and clock shows level and charging state, updated as they 
 1. **Given** a discharging battery, **then** the icon is one of ten level glyphs, green, orange at
    10 % and below, red at 5 % and below.
 2. **Given** it charges, **then** the charging glyph; **given** it is on mains, neither charging nor
-   full, the plugged glyph. Both green. A full battery shows the full level glyph.
+   full, the plugged glyph. Both green. A battery that is full, or at 100 % on mains, shows the full level
+   glyph.
 3. **Given** the pointer on it, **then** a tooltip gives percentage, state and time remaining or
    time until full, and follows changes while open.
 4. **Given** no laptop battery (only a mouse's, say), **then** nothing is shown, not even spacing.

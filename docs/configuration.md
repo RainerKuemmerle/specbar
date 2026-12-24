@@ -204,7 +204,7 @@ and below, `critical_color` at `critical`. The default glyphs need a
 | `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
 | `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
-| `color` | [colour](#values) | `"#00ff00"` | `"#e7e7e7 80"` | Of the icon |
+| `color` | [colour](#values) | `"#008000"` | `"#e7e7e7 80"` | Of the icon |
 | `warning_color` | [colour](#values) | `"#ffa500"` | `"#ffff00"` | Discharging at or below `warning` |
 | `critical_color` | [colour](#values) | `"#ff0000"` | `"#ff00ff"` | Discharging at or below `critical` |
 | `warning` | percent, 0 to 100 | `10` | `20` | See `warning_color` |

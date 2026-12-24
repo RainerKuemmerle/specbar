@@ -70,7 +70,14 @@ fn a_closed_surface_is_recreated_a_few_times() {
     let mut rest = [0; 64];
     assert!(peer.read(&mut rest).is_err(), "another request");
     bar.signal("TERM");
-    // The environment names no bus: said once, and no tray.
+    // The environment names no session bus: said once, and no tray. Nor is there a system bus,
+    // which may or may not have been tried by now.
     let said = "specbar: no session bus; running without a tray\n";
-    assert_eq!(bar.exit(), (Some(0), said.to_owned()));
+    let (status, output) = bar.exit();
+    assert_eq!(status, Some(0), "{output}");
+    let rest = output.strip_prefix(said).expect(&output);
+    assert!(
+        rest.is_empty() || rest.starts_with("specbar: system bus: ") && rest.lines().count() == 1,
+        "{output}"
+    );
 }

@@ -16,8 +16,8 @@ charging if any charges, else full if all are; time from the one battery, or by 
 ## The look
 
 waybar (`~/.config/waybar/config`): ten glyphs, index `percentage * 10 / 100`; `format-charging`
-󰂄 (U+F0084), `format-plugged` U+F1E6; `green`, `orange`, `red` are Pango's (#00ff00, #ffa500,
-#ff0000); size 15000 (14.65 pt); warning at 10, critical at 5. waybar's `format-charging` and
+󰂄 (U+F0084), `format-plugged` U+F1E6; `green`, `orange`, `red` are Pango's (green is #008000 there, as a render of waybar
+in the rig showed; orange #ffa500, red #ff0000); size 15000 (14.65 pt); warning at 10, critical at 5. waybar's `format-charging` and
 `format-plugged` win over the warning colours, and a full battery uses the level icon.
 Alternative, theme icons (`battery-level-*-symbolic`): finer colours are lost and it differs from
 what waybar shows.

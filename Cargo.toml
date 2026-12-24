@@ -31,6 +31,9 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # The system tray speaks D-Bus, on the bar's own loop.
 zbus = { version = "6.8", default-features = false, features = ["default-rt", "service"] }
 zruntime = { version = "0.2.5", features = ["helper", "signal"] }
+# What the keys typed into the application menu mean: the user's XKB keymap and compose table.
+# The system's libxkbcommon; without its features, which would map the keymap's file.
+xkbcommon = { version = "0.9", default-features = false }
 
 [dev-dependencies]
 # For the rig's virtual keyboard (examples/vkeyboard.rs).

@@ -6,6 +6,7 @@ Build-Depends:
  debhelper-compat (= 13),
  cargo (>= 1.89),
  rustc (>= 1.89),
+ libxkbcommon-dev,
  python3,
  dbus <!nocheck>,
  tzdata <!nocheck>,

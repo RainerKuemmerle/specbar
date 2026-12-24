@@ -101,22 +101,28 @@ pub fn paint(
                     fill(&mut pixmap, side, paint.border);
                 }
             }
-            Op::Icon { rect, name, adjust } => {
+            Op::Icon {
+                rect,
+                name,
+                adjust,
+                color,
+            } => {
                 draw_icon(&mut pixmap, scale_rect(*rect, scale), |side| {
-                    icons.get(name, side, *adjust)
+                    icons.get(name, side, *adjust, *color)
                 });
             }
             Op::Image {
                 rect,
                 picture,
                 adjust,
+                color,
             } => {
                 draw_icon(
                     &mut pixmap,
                     scale_rect(*rect, scale),
                     |side| match picture {
                         Picture::Named { name, revision } => {
-                            icons.get_revision(name, *revision, side, *adjust)
+                            icons.get_revision(name, *revision, side, *adjust, *color)
                         }
                         Picture::Pixels(image) => icons.pixels(image, side, *adjust),
                         Picture::Png(data) => icons.png(data, side, *adjust),
@@ -281,6 +287,7 @@ mod tests {
             },
             picture: Picture::Pixels(image),
             adjust: Default::default(),
+            color: Default::default(),
         }];
         for scale in [120, 180] {
             let mut icons = no_icons();
@@ -306,6 +313,7 @@ mod tests {
             },
             name: "".into(),
             adjust: Default::default(),
+            color: Default::default(),
         }];
         for scale in [120, 150, 240] {
             let mut icons = no_icons();

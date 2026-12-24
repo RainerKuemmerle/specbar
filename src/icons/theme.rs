@@ -113,6 +113,24 @@ pub struct Themes {
     chain: Vec<Theme>,
 }
 
+/// The end of the name of an icon that takes the colour of the text around it.
+const SYMBOLIC: &str = "-symbolic";
+
+/// Whether the file is such an icon.
+pub fn is_symbolic(file: &Path) -> bool {
+    file.file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.ends_with(SYMBOLIC) || s.ends_with(".symbolic"))
+}
+
+/// Some entries name a file where an icon name belongs.
+fn stem(name: &str) -> &str {
+    [".png", ".svg", ".xpm"]
+        .iter()
+        .find_map(|e| name.strip_suffix(e))
+        .unwrap_or(name)
+}
+
 /// A name that is safe as one component of a path.
 fn plain(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\0']) && name != "." && name != ".."
@@ -138,17 +156,23 @@ impl Themes {
         Self { dirs, chain }
     }
 
-    /// The file for an icon name or absolute path, best suited to `px` device pixels.
+    /// The file for an icon name or absolute path, best suited to `px` device pixels. A name that
+    /// the whole chain does not have may be there as `NAME-symbolic`.
     pub fn find(&self, name: &str, px: u32) -> Option<PathBuf> {
+        self.exact(name, px).or_else(|| {
+            let named = !name.ends_with(SYMBOLIC) && !Path::new(name).is_absolute();
+            named
+                .then(|| self.exact(&format!("{}{SYMBOLIC}", stem(name)), px))
+                .flatten()
+        })
+    }
+
+    fn exact(&self, name: &str, px: u32) -> Option<PathBuf> {
         let path = Path::new(name);
         if path.is_absolute() {
             return path.is_file().then(|| path.to_owned());
         }
-        // Some entries name a file where an icon name belongs.
-        let name = [".png", ".svg", ".xpm"]
-            .iter()
-            .find_map(|e| name.strip_suffix(e))
-            .unwrap_or(name);
+        let name = stem(name);
         if !plain(name) {
             return None;
         }
@@ -381,6 +405,40 @@ pub(crate) mod tests {
         assert_eq!(get("last").unwrap(), "icons/hicolor/24x24/last.svg");
         assert_eq!(get("loose.png").unwrap(), "icons/loose.png");
         assert_eq!(get("pix").unwrap(), "pixmaps/pix.png");
+    }
+
+    #[test]
+    fn a_symbolic_icon_stands_in_after_the_whole_chain() {
+        let temp = Temp::new("symbolic");
+        temp.write(
+            "icons/top/index.theme",
+            "[Icon Theme]\nDirectories=d\n[d]\nSize=24\n",
+        );
+        temp.write("icons/hicolor/index.theme", HICOLOR);
+        for file in [
+            "top/d/both-symbolic.svg",
+            "top/d/only-symbolic.svg",
+            "hicolor/24x24/both.png",
+            "hicolor/24x24/asked-symbolic.svg",
+        ] {
+            temp.write(&format!("icons/{file}"), "");
+        }
+        temp.write("pixmaps/loose.png", "");
+        temp.write("icons/top/d/loose-symbolic.svg", "");
+        let themes = Themes::load(temp.dirs(), "top");
+        let get = |name| find(&themes, &temp, name, 24);
+        assert_eq!(get("both").unwrap(), "icons/hicolor/24x24/both.png");
+        assert_eq!(get("only").unwrap(), "icons/top/d/only-symbolic.svg");
+        assert_eq!(get("only.png").unwrap(), "icons/top/d/only-symbolic.svg");
+        assert_eq!(get("loose").unwrap(), "pixmaps/loose.png");
+        assert_eq!(
+            get("asked-symbolic").unwrap(),
+            "icons/hicolor/24x24/asked-symbolic.svg"
+        );
+        assert_eq!(get("missing"), None);
+        assert!(is_symbolic(Path::new("/a/only-symbolic.svg")));
+        assert!(is_symbolic(Path::new("/a/only.symbolic.png")));
+        assert!(!is_symbolic(Path::new("/a/symbolic.svg")));
     }
 
     #[test]

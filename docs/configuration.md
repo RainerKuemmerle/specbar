@@ -60,6 +60,7 @@ The bar: on the left edge of every monitor, over its full height, with its space
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
 | `icon_theme` | string | `"Adwaita"` | `"Papirus"` | Icon theme for the whole bar. Its parent themes and `hicolor` are searched too |
+| `symbolic_icon_color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Of [symbolic icons](#icons) on the bar |
 | `hover_icon_asb` | adjustment | `[100, 0, 10]` | `[100, 0, 0]` | Added to an icon under the pointer |
 | `pressed_icon_asb` | adjustment | `[100, 0, 25]` | `[100, -50, 0]` | Added to an icon while a button is down on it |
 
@@ -164,7 +165,13 @@ the pixels it sends. An item that asks for attention shows its attention icon.
 The menus of tray icons, with their submenus, separators, check and radio marks and icons. A
 submenu opens when the pointer rests on its entry, or on a click. A click elsewhere closes the
 menu; a press on the bar only closes it. A menu higher than the screen scrolls with the wheel or
-its arrows. The keyboard does not operate menus, not even <kbd>Esc</kbd>.
+its arrows.
+
+<kbd>Esc</kbd> closes the innermost submenu, then the menu. While a menu is open it has the
+keyboard, so that other keys do nothing; afterwards the keyboard goes back to the topmost window.
+Without a menu the bar never takes the keyboard. <kbd>Esc</kbd> is the key in its usual place: a
+keyboard layout that puts it elsewhere, such as on Caps Lock, is not followed. Nothing else in a
+menu works by keyboard.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
@@ -285,3 +292,9 @@ absolute path.
 A window gets the icon of the desktop entry that matches its application id (by file name,
 `StartupWMClass`, the last part of a reverse-DNS name, or the program started). Failing that, a
 theme icon named like the id, and failing that a generic one.
+
+**Symbolic icons.** Some themes have an icon only as `NAME-symbolic`: a grey shape meant to take
+the colour of the text around it. It is used when `NAME` is nowhere in the theme chain, and drawn
+in `panel.symbolic_icon_color`, or in `menu.color` in a menu; its warning, error and success parts
+keep colours of their own. The same goes for a name that ends in `-symbolic`. Pixels that an
+application sends are shown as they are.

@@ -379,6 +379,7 @@ fn draw_launcher(
             rect: cell,
             name: Rc::clone(name),
             adjust: [config.launcher.icon_asb, effect(config, state)],
+            color: config.panel.symbolic_icon_color,
         });
     }
 }
@@ -393,6 +394,7 @@ fn draw_tray_icon(scene: &mut Scene, config: &Config, icon: &TrayIcon, cell: Rec
         rect: cell,
         picture: icon.picture.clone(),
         adjust,
+        color: config.panel.symbolic_icon_color,
     });
     if let Some(overlay) = &icon.overlay {
         let (width, height) = (cell.width / 2, cell.height / 2);
@@ -405,6 +407,7 @@ fn draw_tray_icon(scene: &mut Scene, config: &Config, icon: &TrayIcon, cell: Rec
             },
             picture: overlay.clone(),
             adjust,
+            color: config.panel.symbolic_icon_color,
         });
     }
 }
@@ -531,6 +534,7 @@ fn draw_tasks(
                 },
                 name: Rc::clone(&task.icon),
                 adjust: [asb, effect(config, state)],
+                color: config.panel.symbolic_icon_color,
             });
         }
         hits.push((part, cell));

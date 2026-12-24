@@ -70,12 +70,16 @@ pub enum Op {
         rect: Rect,
         name: Rc<str>,
         adjust: [Asb; 2],
+        /// Of a symbolic icon.
+        color: Color,
     },
     /// An icon that an application gives, filling `rect`.
     Image {
         rect: Rect,
         picture: Picture,
         adjust: [Asb; 2],
+        /// Of a symbolic icon.
+        color: Color,
     },
     /// One line of text in `rect`, clipped to it.
     Text {

@@ -269,6 +269,8 @@ pub fn view(
                 rect: cell(left),
                 picture,
                 adjust: [Asb::new(alpha, 0, 0), Asb::IDENTITY],
+                // Dimmed by `adjust` for a disabled entry, as other icons are.
+                color: config.color,
             });
         }
         left += columns.icon;

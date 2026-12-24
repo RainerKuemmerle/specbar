@@ -10,6 +10,7 @@ use std::rc::Rc;
 use tiny_skia::Pixmap;
 
 use crate::asb::Asb;
+use crate::style::Color;
 use crate::tray::Image;
 use theme::{Dirs, Themes};
 
@@ -25,6 +26,8 @@ struct Key {
     name: String,
     px: u32,
     adjust: [Asb; 2],
+    /// Only a symbolic icon is drawn in it, but which names those are is known after the lookup.
+    color: Color,
     revision: u64,
 }
 
@@ -59,10 +62,16 @@ impl Icons {
     }
 
     /// The icon `name`, a theme name or an absolute path, as a square of `px` device pixels,
-    /// adjusted by one adjustment after the other. A missing or broken one gives the fallback
-    /// image. `None` only for a size of zero or an absurd one.
-    pub fn get(&mut self, name: &str, px: u32, adjust: [Asb; 2]) -> Option<Rc<Pixmap>> {
-        self.get_revision(name, 0, px, adjust)
+    /// adjusted by one adjustment after the other. A symbolic icon is drawn in `color`. A missing
+    /// or broken one gives the fallback image. `None` only for a size of zero or an absurd one.
+    pub fn get(
+        &mut self,
+        name: &str,
+        px: u32,
+        adjust: [Asb; 2],
+        color: Color,
+    ) -> Option<Rc<Pixmap>> {
+        self.get_revision(name, 0, px, adjust, color)
     }
 
     /// As [`Self::get`], for a file that may be written again: another `revision` reads it anew.
@@ -72,6 +81,7 @@ impl Icons {
         revision: u64,
         px: u32,
         adjust: [Asb; 2],
+        color: Color,
     ) -> Option<Rc<Pixmap>> {
         if px == 0 || px > MAX_PIXELS {
             return None;
@@ -80,6 +90,7 @@ impl Icons {
             name: name.to_owned(),
             px,
             adjust,
+            color,
             revision,
         };
         if let Some(found) = self.cache.iter().position(|(k, _)| *k == key) {
@@ -87,7 +98,7 @@ impl Icons {
             self.cache.push(used);
             return self.cache.last().map(|(_, image)| Rc::clone(image));
         }
-        let mut rgba = self.load(name, px);
+        let mut rgba = self.load(name, px, color);
         for asb in adjust {
             asb.apply(&mut rgba);
         }
@@ -141,7 +152,7 @@ impl Icons {
     }
 
     /// Straight RGBA.
-    fn load(&mut self, name: &str, px: u32) -> Vec<u8> {
+    fn load(&mut self, name: &str, px: u32, color: Color) -> Vec<u8> {
         self.themes();
         let Some(themes) = &self.themes else {
             return placeholder(px);
@@ -150,7 +161,8 @@ impl Icons {
             let file = themes
                 .find(name, px)
                 .ok_or_else(|| "no such icon".to_owned())?;
-            decode::load(&file, px).map_err(|e| format!("{}: {e}", file.display()))
+            let tint = theme::is_symbolic(&file).then_some(color);
+            decode::load(&file, px, tint).map_err(|e| format!("{}: {e}", file.display()))
         };
         // An empty name asks for the fallback.
         let found = (!name.is_empty()).then(|| load(name));
@@ -204,6 +216,7 @@ mod tests {
     use super::*;
 
     const NONE: [Asb; 2] = [Asb::IDENTITY; 2];
+    const INK: Color = Color::rgb(0xe7e7e7, 100);
 
     fn first(image: &Pixmap) -> [u8; 4] {
         image.data()[..4].try_into().unwrap()
@@ -221,13 +234,13 @@ mod tests {
         let temp = Temp::new("icons");
         png(&temp, "pixmaps/a.png", [100, 0, 0, 128]);
         let mut icons = Icons::with_dirs("none", temp.dirs());
-        let plain = icons.get("a", 4, NONE).unwrap();
+        let plain = icons.get("a", 4, NONE, INK).unwrap();
         assert_eq!(first(&plain), [50, 0, 0, 128]);
-        assert!(Rc::ptr_eq(&plain, &icons.get("a", 4, NONE).unwrap()));
+        assert!(Rc::ptr_eq(&plain, &icons.get("a", 4, NONE, INK).unwrap()));
         let bright = [Asb::new(50, 0, 0), Asb::new(100, 0, 10)];
-        let adjusted = icons.get("a", 4, bright).unwrap();
+        let adjusted = icons.get("a", 4, bright, INK).unwrap();
         assert_eq!(first(&adjusted), [31, 6, 6, 64]);
-        assert_eq!(icons.get("a", 8, NONE).unwrap().width(), 8);
+        assert_eq!(icons.get("a", 8, NONE, INK).unwrap().width(), 8);
     }
 
     #[test]
@@ -236,7 +249,7 @@ mod tests {
         temp.write("pixmaps/broken.png", "\u{89}PNG nonsense");
         let mut icons = Icons::with_dirs("none", temp.dirs());
         for name in ["", "missing", "broken"] {
-            let image = icons.get(name, 8, NONE).unwrap();
+            let image = icons.get(name, 8, NONE, INK).unwrap();
             assert_eq!(image.pixel(4, 4).unwrap().alpha(), 255, "{name}");
             assert_eq!(first(&image), [0; 4]);
         }
@@ -247,7 +260,7 @@ mod tests {
         );
         let mut icons = Icons::with_dirs("none", temp.dirs());
         assert_eq!(
-            first(&icons.get("missing", 8, NONE).unwrap()),
+            first(&icons.get("missing", 8, NONE, INK).unwrap()),
             [0, 9, 0, 255]
         );
     }
@@ -256,18 +269,36 @@ mod tests {
     fn the_cache_is_bounded() {
         let temp = Temp::new("bounded");
         let mut icons = Icons::with_dirs("none", temp.dirs());
-        let first = icons.get("", 1, NONE).unwrap();
+        let first = icons.get("", 1, NONE, INK).unwrap();
         for px in 2..=MAX_CACHED as u32 {
-            icons.get("", px, NONE).unwrap();
+            icons.get("", px, NONE, INK).unwrap();
         }
         // used again, so the second is the oldest
-        assert!(Rc::ptr_eq(&first, &icons.get("", 1, NONE).unwrap()));
+        assert!(Rc::ptr_eq(&first, &icons.get("", 1, NONE, INK).unwrap()));
         // one more size than the cache holds
-        icons.get("", MAX_CACHED as u32 + 1, NONE).unwrap();
+        icons.get("", MAX_CACHED as u32 + 1, NONE, INK).unwrap();
         assert_eq!(icons.cache.len(), MAX_CACHED);
         assert!(icons.cache.iter().any(|(k, _)| k.px == 1));
         assert!(!icons.cache.iter().any(|(k, _)| k.px == 2));
-        assert!(icons.get("", 0, NONE).is_none());
-        assert!(icons.get("", MAX_PIXELS + 1, NONE).is_none());
+        assert!(icons.get("", 0, NONE, INK).is_none());
+        assert!(icons.get("", MAX_PIXELS + 1, NONE, INK).is_none());
+    }
+
+    #[test]
+    fn a_symbolic_icon_is_cached_for_each_colour() {
+        let temp = Temp::new("colours");
+        png(&temp, "pixmaps/a-symbolic.png", [9, 9, 9, 255]);
+        png(&temp, "pixmaps/b.png", [9, 9, 9, 255]);
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        let red = Color::rgb(0xff0000, 100);
+        for (name, ink, other) in [
+            ("a", [0xe7, 0xe7, 0xe7, 255], [0xff, 0, 0, 255]),
+            ("a-symbolic", [0xe7, 0xe7, 0xe7, 255], [0xff, 0, 0, 255]),
+            ("b", [9, 9, 9, 255], [9, 9, 9, 255]),
+        ] {
+            assert_eq!(first(&icons.get(name, 4, NONE, INK).unwrap()), ink);
+            assert_eq!(first(&icons.get(name, 4, NONE, red).unwrap()), other);
+            assert_eq!(first(&icons.get(name, 4, NONE, INK).unwrap()), ink);
+        }
     }
 }

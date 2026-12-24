@@ -10,6 +10,7 @@ padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
 icon_theme = "Adwaita"       # its parents and hicolor are searched too
+symbolic_icon_color = "#e7e7e7 80" # of icons that are only a shape (*-symbolic)
 # [alpha, saturation, brightness] added to an icon under the pointer, as tint2's *_asb
 hover_icon_asb = [100, 0, 10]
 pressed_icon_asb = [100, 0, 25]

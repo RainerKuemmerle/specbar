@@ -133,6 +133,8 @@ pub struct Panel {
     pub background: Option<Background>,
     /// The icon theme of all modules.
     pub icon_theme: String,
+    /// Of symbolic icons on the bar; menus use their text colours.
+    pub symbolic_icon_color: Color,
     /// Applied to an icon under the pointer, after the module's own adjustment.
     pub hover_icon_asb: Asb,
     pub pressed_icon_asb: Asb,
@@ -269,6 +271,7 @@ impl Default for Config {
                 spacing: 2,
                 background: None,
                 icon_theme: "Adwaita".to_owned(),
+                symbolic_icon_color: Color::rgb(0xe7e7e7, 80),
                 hover_icon_asb: Asb::new(100, 0, 10),
                 pressed_icon_asb: Asb::new(100, 0, 25),
             },
@@ -410,6 +413,7 @@ struct FilePanel {
     spacing: Option<Bounded<0, 1000>>,
     background: Option<Spanned<String>>,
     icon_theme: Option<String>,
+    symbolic_icon_color: Option<Color>,
     hover_icon_asb: Option<Asb>,
     pressed_icon_asb: Option<Asb>,
 }
@@ -637,6 +641,9 @@ impl Config {
 
         if let Some(theme) = panel.icon_theme {
             config.panel.icon_theme = theme;
+        }
+        if let Some(color) = panel.symbolic_icon_color {
+            config.panel.symbolic_icon_color = color;
         }
         if let Some(asb) = panel.hover_icon_asb {
             config.panel.hover_icon_asb = asb;

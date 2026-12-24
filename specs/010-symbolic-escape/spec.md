@@ -15,7 +15,7 @@ be coloured by whoever draws it. Asking for `NAME` shows that shape in the bar's
 2. **Given** `NAME` exists anywhere in the theme chain, **then** it is used, not the symbolic one.
 3. A name that ends in `-symbolic` is recoloured the same way.
 4. Parts marked `warning`, `error` or `success` keep a colour of their own.
-5. In a menu a disabled entry's icon has the disabled colour.
+5. In a menu the icon has the menu's text colour, and is dimmed for a disabled entry.
 
 ### User Story 2 - Escape closes a menu (P1)
 
@@ -46,7 +46,7 @@ be coloured by whoever draws it. Asking for `NAME` shows that shape in the bar's
 ## Assumptions
 
 - The launcher, tray and taskbar have no text colour of their own: one new key,
-  `panel.symbolic_icon_color`, by default the clock's `#e7e7e7 80`. Menus use their own colours.
+  `panel.symbolic_icon_color`, by default the clock's `#e7e7e7 80`. Menus use `menu.color`.
 - Escape is the key at the usual place (evdev code 1). A keymap that puts Escape on another key
   (such as Caps Lock) is not followed.
 - Icon pixels that an application sends are shown as they are.

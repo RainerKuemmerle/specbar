@@ -6,6 +6,8 @@ use std::path::Path;
 
 use resvg::{tiny_skia, usvg};
 
+use crate::style::Color;
+
 const MAX_FILE: u64 = 4 << 20;
 const MAX_SVG: u64 = 1 << 20;
 /// The largest width and height of a PNG.
@@ -17,14 +19,50 @@ const MAX_DEPTH: u32 = 64;
 /// Reserved, not used unless needed.
 const STACK: usize = 64 << 20;
 
+/// What the classes of a symbolic icon are painted with, to be found again in the pixels, and the
+/// colours they get, which are Adwaita's.
+const CLASSES: [(&str, [u8; 3], [u8; 3]); 3] = [
+    ("warning", [0xff, 0, 0], [0xff, 0x78, 0x00]),
+    ("error", [0, 0xff, 0], [0xe0, 0x1b, 0x24]),
+    ("success", [0, 0, 0xff], [0x33, 0xd1, 0x7a]),
+];
+
 /// Decodes the file into a square of `px` pixels of straight RGBA. The image keeps its aspect
-/// ratio and is centred.
-pub fn load(path: &Path, px: u32) -> Result<Vec<u8>, String> {
+/// ratio and is centred. With `color`, it is a symbolic icon: a shape to be drawn in that colour.
+pub fn load(path: &Path, px: u32, color: Option<Color>) -> Result<Vec<u8>, String> {
     let data = crate::file::read(path, MAX_FILE).map_err(|e| e.to_string())?;
-    if data.starts_with(b"\x89PNG") {
+    let mut rgba = if data.starts_with(b"\x89PNG") {
         png(&data, px)
     } else {
-        svg(&data, px)
+        svg(&data, px, color.is_some().then(markers))
+    }?;
+    if let Some(color) = color {
+        recolor(&mut rgba, color);
+    }
+    Ok(rgba)
+}
+
+fn markers() -> String {
+    CLASSES
+        .map(|(class, [r, g, b], _)| {
+            format!(".{class} {{ fill: #{r:02x}{g:02x}{b:02x} !important }}")
+        })
+        .concat()
+}
+
+/// Every pixel gets `color`, or that of its class, and keeps its own transparency.
+fn recolor(rgba: &mut [u8], color: Color) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let [r, g, b, a] = pixel;
+        let class = CLASSES.iter().find(|(_, marker, _)| {
+            // Premultiplying and back costs a little of a faint pixel's colour.
+            [*r, *g, *b]
+                .iter()
+                .zip(marker)
+                .all(|(have, want)| have.abs_diff(*want) <= 0x20)
+        });
+        [*r, *g, *b] = class.map_or([color.r, color.g, color.b], |(_, _, shown)| *shown);
+        *a = ((u16::from(*a) * u16::from(color.a) + 127) / 255) as u8;
     }
 }
 
@@ -59,7 +97,7 @@ pub(super) fn png(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
     Ok(fit(&rgba, (width, height), px))
 }
 
-fn svg(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
+fn svg(data: &[u8], px: u32, sheet: Option<String>) -> Result<Vec<u8>, String> {
     // usvg would inflate it without a limit.
     if data.starts_with(&[0x1f, 0x8b]) {
         return Err("compressed SVG is not supported".to_owned());
@@ -71,13 +109,13 @@ fn svg(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new()
             .stack_size(STACK)
-            .spawn_scoped(scope, || render(data, px))
+            .spawn_scoped(scope, || render(data, px, sheet))
             .map_err(|e| e.to_string())?;
         thread.join().map_err(|_| "cannot render".to_owned())?
     })
 }
 
-fn render(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
+fn render(data: &[u8], px: u32, style_sheet: Option<String>) -> Result<Vec<u8>, String> {
     // No image in an icon is followed to another file or data.
     let resolvers = usvg::Resolvers {
         image_href: usvg::ImageHrefResolver {
@@ -87,6 +125,7 @@ fn render(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
     };
     let options = usvg::Options {
         max_depth: MAX_DEPTH,
+        style_sheet,
         ..usvg::Options::default()
     };
     let tree = usvg::Tree::from_data(data, &options, &resolvers).map_err(|e| e.to_string())?;
@@ -191,7 +230,7 @@ pub(crate) mod tests {
 
     fn load_bytes(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
         let temp = Temp::new(&format!("decode-{:?}", std::thread::current().id()));
-        load(&temp.write("icon", data), px)
+        load(&temp.write("icon", data), px, None)
     }
 
     #[test]
@@ -245,7 +284,7 @@ pub(crate) mod tests {
                <image width="1" height="1" href="{}"/></svg>"#,
             other.display()
         );
-        assert_eq!(load(&temp.write("icon.svg", svg), 1).unwrap(), [0; 4]);
+        assert_eq!(load(&temp.write("icon.svg", svg), 1, None).unwrap(), [0; 4]);
     }
 
     #[test]
@@ -266,7 +305,7 @@ pub(crate) mod tests {
         assert!(load_bytes(&huge, 24).is_err());
         let many = format!("<svg>{}</svg>", "<g/>".repeat(MAX_ELEMENTS));
         assert!(load_bytes(many.as_bytes(), 24).is_err());
-        assert!(load(Path::new("/dev/zero"), 24).is_err());
+        assert!(load(Path::new("/dev/zero"), 24, None).is_err());
     }
 
     #[test]
@@ -289,5 +328,28 @@ pub(crate) mod tests {
             .collect();
         let user = r##"<rect width="1" height="1" clip-path="url(#c0)"/>"##;
         let _ = load_bytes(format!("{open}{clips}{user}</svg>").as_bytes(), 24);
+    }
+
+    #[test]
+    fn a_symbolic_icon_takes_the_colour_and_keeps_its_classes() {
+        let temp = Temp::new("recolour");
+        // Four columns: plain by attribute, plain by style, a class, a faint class.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">
+            <path d="M0 0h1v4h-1z" fill="#2e3436"/>
+            <path d="M1 0h1v4h-1z" style="fill:#2e3436;opacity:0.5"/>
+            <path class="warning" d="M2 0h1v4h-1z" style="fill:#2e3436"/>
+            <path class="success" d="M3 0h1v4h-1z" fill="#33d17a" opacity="0.2"/></svg>"##;
+        let color = Color::rgb(0x102030, 100);
+        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(color)).unwrap();
+        let at = |x: usize| <[u8; 4]>::try_from(&out[x * 4..x * 4 + 4]).unwrap();
+        assert_eq!(at(0), [0x10, 0x20, 0x30, 255]);
+        assert_eq!(at(1)[..3], [0x10, 0x20, 0x30]);
+        assert!((120..=135).contains(&at(1)[3]), "{:?}", at(1));
+        assert_eq!(at(2), [0xff, 0x78, 0x00, 255]);
+        assert_eq!(at(3)[..3], [0x33, 0xd1, 0x7a]);
+        // The colour's own transparency counts too.
+        let faint = Color::rgb(0x102030, 50);
+        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(faint)).unwrap();
+        assert_eq!(out[3], 128);
     }
 }

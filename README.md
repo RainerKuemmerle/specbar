@@ -67,7 +67,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   coming and going, scale changes, its services restarting, hundreds of windows and some minutes
   of random input without a crash or growth ([numbers](docs/performance.md)). Those long runs
   were of the left bar. The right, top and bottom bars were checked by screenshots at scales 1
-  and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests.
+  and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests. The workspace indicator was
+  tried the same way, on all four edges and two virtual outputs.
 - **Not tried:** real hardware output, hotplug of a real monitor, suspend and resume, touch,
   days of running, and any compositor other than labwc. The tray was tried on a private bus
   against test items and one real application; `nm-applet` only registered there.

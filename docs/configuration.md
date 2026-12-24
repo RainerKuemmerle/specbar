@@ -356,10 +356,11 @@ one. With either, cells are filled from left to right, then top to bottom, on ev
 
 When the grid does not fit:
 
-- **Across the bar** cells shrink, down to 10 px; then fewer stand side by side, whatever `rows`
+- **Across the bar** cells shrink, down to 10 px (in a horizontal bar not below the height of the
+  label); then fewer stand side by side, whatever `rows`
   or `columns` says.
 - **Along the bar** the module takes at most half of the bar, and less if the other items need
-  the room. Cells shrink, down to 10 px; then only the rows (or, in a horizontal bar, columns)
+  the room. Cells shrink, down to 10 px or the height of the label; then only the rows (or, in a horizontal bar, columns)
   that fit are shown, the page with the current workspace. The wheel reaches all of them.
 
 A name is shown as one line of at most 32 characters; control characters are dropped, and an
@@ -573,9 +574,9 @@ hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 
 [background.cell] # the other cells of the workspace indicator
-fill = "#cfcfcf 10"
-border = "#e7e7e7 20"
-hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+fill = "#cfcfcf 0"
+border = "#e7e7e7 15"
+hover = { fill = "#cfcfcf 15", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 
 [background.tooltip]

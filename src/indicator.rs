@@ -9,7 +9,7 @@ use crate::workspaces::Workspaces;
 /// Of a name on a cell, in characters.
 const MAX_LABEL: usize = 32;
 /// Cells do not shrink below this, unless configured smaller.
-const MIN_CELL: i32 = 10;
+pub const MIN_CELL: i32 = 10;
 /// More requests without an answer than this are forgotten.
 const MAX_ASKED: usize = 64;
 
@@ -69,6 +69,9 @@ pub struct Room {
     /// Of one cell, as configured.
     pub cell_across: i32,
     pub cell_along: i32,
+    /// What cells do not shrink below.
+    pub min_across: i32,
+    pub min_along: i32,
     pub spacing: i32,
 }
 
@@ -105,7 +108,7 @@ impl Grid {
             (columns, _) => (given(columns), up(count, given(columns))),
         };
         let wanted = if room.horizontal { rows } else { columns };
-        let min_across = room.cell_across.clamp(1, MIN_CELL);
+        let min_across = room.min_across.min(room.cell_across).max(1);
         let fit = (room.across.saturating_add(spacing) / (min_across + spacing)).max(1) as usize;
         let across = wanted.min(fit);
         let lines = up(count, across);
@@ -122,7 +125,7 @@ impl Grid {
         let mut cell_along = room
             .cell_along
             .min(room.along.saturating_sub(gaps(lines)) / lines as i32);
-        let min_along = room.cell_along.clamp(1, MIN_CELL);
+        let min_along = room.min_along.min(room.cell_along).max(1);
         let mut shown = lines;
         if cell_along < min_along {
             cell_along = min_along;
@@ -241,6 +244,8 @@ mod tests {
             along: 800,
             cell_across: 24,
             cell_along: 20,
+            min_across: MIN_CELL,
+            min_along: MIN_CELL,
             spacing: 1,
         }
     }

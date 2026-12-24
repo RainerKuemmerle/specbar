@@ -51,7 +51,7 @@ With `mark_occupied` and the labwc IPC, cells of workspaces with windows carry a
   to right, then top to bottom, with as many of the other as needed. Fewer workspaces use fewer.
   Without either, one row in a horizontal bar, one column in a vertical one.
 - **FR-004**: `cell_size` `[width, height]`, default `[24, 20]`. Across the bar cells shrink to
-  share the room; below 10 px fewer stand across. Along the bar they shrink, to 10 px, when the
+  share the room; below 10 px fewer stand across. With a label, cells are not made lower than its text. Along the bar they shrink, to 10 px, when the
   module does not fit beside the other items; then only as many lines as fit are shown, the page
   with the current workspace. The module takes at most half of the bar's length.
 - **FR-005**: `label` is `"number"` (default), `"name"` or `"none"`. A name is one line of at most

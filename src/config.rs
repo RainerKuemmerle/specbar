@@ -501,8 +501,9 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
             "cell",
             Background {
                 border_width: 1,
-                normal: cell(10, 20),
-                hover: cell(30, 30),
+                // Quieter than "active", so that the current cell stands out from a hovered one.
+                normal: cell(0, 15),
+                hover: cell(15, 30),
                 pressed: cell(70, 70),
             },
         ),

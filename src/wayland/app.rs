@@ -581,7 +581,10 @@ impl App {
             advances.labels = self
                 .indicator
                 .iter()
-                .map(|cell| self.text.advance(&cell.label, font, scale))
+                .map(|cell| match cell.label.as_str() {
+                    "" => 0,
+                    label => self.text.advance(label, font, scale),
+                })
                 .collect();
             let content = Content {
                 edge: bar.edge,

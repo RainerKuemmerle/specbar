@@ -156,9 +156,9 @@ hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 
 [background.cell] # the other cells of the workspace indicator
-fill = "#cfcfcf 10"
-border = "#e7e7e7 20"
-hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
+fill = "#cfcfcf 0"
+border = "#e7e7e7 15"
+hover = { fill = "#cfcfcf 15", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 
 [background.tooltip] # 6

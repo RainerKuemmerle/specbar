@@ -13,6 +13,6 @@
 - [X] T006 [US3] `mark_occupied`: IPC and toplevels without a taskbar, mark drawn, IPC message; tests in `tests/indicator.rs`
 
 ## Phase 4: Proof and documents
-- [ ] T007 Rig: four edges, scales 1 and 1.5, two outputs, reconfigure, fast wheel, marks; fix what it finds
-- [ ] T008 Pixel and wakeup comparison without the module
-- [ ] T009 `docs/`, `README.md`, `examples/`, `CLAUDE.md`, screenshot through `scripts/screenshots.sh`
+- [X] T007 Rig: four edges, scales 1 and 1.5, two outputs, reconfigure, fast wheel, marks; fix what it finds
+- [X] T008 Pixel and wakeup comparison without the module
+- [X] T009 `docs/`, `README.md`, `examples/`, `CLAUDE.md`, screenshot through `scripts/screenshots.sh`

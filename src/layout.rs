@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use crate::asb::Asb;
 use crate::config::{Config, Edge, Font, Item, Label};
-use crate::indicator::{Cell, Grid as CellGrid, Room};
+use crate::indicator::{Cell, Grid as CellGrid, MIN_CELL, Room};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, Color, Paint, State};
@@ -558,10 +558,20 @@ impl Indicator {
             let widest = content.advances.labels.iter().copied().max().unwrap_or(0);
             cell_width = widest.saturating_add(4).min(MAX_NAME_CELL).max(cell_width);
         }
+        // A cell with a label does not get too low for it.
+        let lowest = match table.label {
+            Label::None => MIN_CELL,
+            _ => content.workspace_metrics.ascent.max(MIN_CELL),
+        };
         let [cell_across, cell_along] = if axis.horizontal {
             [cell_height, cell_width]
         } else {
             [cell_width, cell_height]
+        };
+        let [min_across, min_along] = if axis.horizontal {
+            [lowest, MIN_CELL]
+        } else {
+            [MIN_CELL, lowest]
         };
         let shown = config.panel.items.contains(&Item::Workspaces);
         let grid = shown.then(|| {
@@ -579,6 +589,8 @@ impl Indicator {
                 along: (room - 2 * y).max(1),
                 cell_across,
                 cell_along,
+                min_across,
+                min_along,
                 spacing: table.spacing as i32,
             })
         });
@@ -1915,6 +1927,14 @@ mod tests {
         assert_eq!(texts(&scene), [(120, Align::Center), (118, Align::Left)]);
         let (scene, _) = build_indicator(&mut config, Edge::Left, (42, 800), &two, vec![10, 60]);
         assert_eq!(texts(&scene), [(34, Align::Center), (32, Align::Left)]);
+        // Many workspaces do not make the cells too low for their numbers.
+        config.workspaces.label = Label::Number;
+        let (_, targets) =
+            build_indicator(&mut config, Edge::Left, (42, 800), &cells(64, 0), vec![]);
+        assert_eq!(
+            cell_targets(&targets).0[0].height,
+            METRICS[0].ascent.max(10)
+        );
         // cells lower than the text
         config.workspaces.label = Label::Number;
         config.workspaces.cell_size = [24, 8];

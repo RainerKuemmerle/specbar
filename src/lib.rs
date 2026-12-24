@@ -5,6 +5,7 @@
 
 pub mod apps;
 pub mod asb;
+pub mod battery;
 pub mod clock;
 pub mod config;
 pub mod desktop;

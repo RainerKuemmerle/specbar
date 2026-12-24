@@ -5,7 +5,7 @@
 
 [panel]
 width = 42
-items = ["launcher", "taskbar", "tray", "clock"] # top to bottom; "taskbar" fills the rest
+items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom; "taskbar" fills the rest
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
@@ -36,6 +36,27 @@ padding = [5, 5]         # inside the border
 spacing = 1              # between icons
 icon_size = 24
 icon_asb = [100, 0, 0]
+
+[battery] # the laptop battery, from UPower; nothing is shown without one
+background = "active"
+padding = [1, 1] # inside the border
+font = "UbuntuMono Nerd Font Mono 15"
+# glyphs from empty to full, for equal steps of the level
+icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]
+charging_icon = "\U000F0084"
+plugged_icon = "\uF1E6" # on mains, but neither charging nor full
+color = "#00ff00"
+warning_color = "#ffa500" # discharging at or below `warning` percent
+critical_color = "#ff0000"
+warning = 10
+critical = 5
+tooltip = true
+low = 10 # run `low_command` once per discharge at this percentage
+# commands, run by `sh -c`; "" for none
+low_command = 'notify-send -u critical "Battery low"'
+ac_connected_command = 'notify-send -u normal "AC connected"'
+ac_disconnected_command = 'notify-send -u normal "AC disconnected"'
+command = "" # left click
 
 [menu] # menus of tray icons
 background = "tooltip"

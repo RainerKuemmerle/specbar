@@ -73,6 +73,20 @@ Right click shows no menu:
 - An item without a menu of its own kind is asked to show one itself, which many cannot do on
   Wayland.
 
+## The battery
+
+Nothing is shown on a machine without a laptop battery. `upower -d` lists what UPower knows: a
+battery counts if it is of type battery, has `power supply: yes` and is present.
+
+| Message | Meaning |
+|---|---|
+| `system bus: REASON; running without a battery` | The connection to the system bus failed or broke. specbar tries again, waiting longer each time, up to 30 seconds |
+| `UPower is not running; no battery until it is` | UPower is not installed or cannot be started. The battery appears when UPower does |
+
+The icon is a box or missing: install a Nerd Font, or set `icons`, `charging_icon`,
+`plugged_icon` and `font` in [`[battery]`](configuration.md#battery). No notification: the
+commands need `notify-send` and a notification daemon.
+
 ## Icons are missing or generic
 
 | Message | What to do |
@@ -106,7 +120,7 @@ lines = [
 
 | Message | What to do |
 |---|---|
-| `cannot run "COMMAND": …` | The program of a launcher entry or `clock.command` could not be started |
+| `cannot run "COMMAND": …` | The program of a launcher entry, `clock.command` or a command of `[battery]` could not be started |
 
 `clock.command` is run by `sh -c`, so a program that is not installed fails inside the shell,
 without a `specbar:` line. The default command is `gsimplecal`.

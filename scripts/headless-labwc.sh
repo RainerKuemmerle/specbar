@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run a script inside a throwaway headless labwc with its own runtime directory
-# and session bus, isolated from the live desktop session.
+# and session bus, isolated from the live desktop session and from the system bus.
 #
 # Usage: scripts/headless-labwc.sh SCRIPT [ARG...]
 #
@@ -49,6 +49,8 @@ for arg in "$@"; do
 done
 
 unset WAYLAND_DISPLAY DISPLAY LABWC_PID LABWC_IPC_SOCK
+# No system bus: a script that needs one starts its own.
+export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$work/run/no-system-bus"
 export XDG_RUNTIME_DIR="$work/run" HEADLESS_WORK="$work"
 export HEADLESS_OUTPUTS="${OUTPUTS:-1}" WLR_HEADLESS_OUTPUTS="${OUTPUTS:-1}"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1

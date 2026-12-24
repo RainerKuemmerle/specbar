@@ -28,6 +28,8 @@ pub enum Item {
     Taskbar,
     /// The icons of applications that run in the background.
     Tray,
+    /// The laptop battery; nothing on a machine without one.
+    Battery,
     Clock,
 }
 
@@ -40,6 +42,35 @@ pub struct Config {
     pub tooltip: Tooltip,
     pub tray: Tray,
     pub menu: Menu,
+    pub battery: Battery,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Battery {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    /// Glyphs from empty to full, for equal steps of the level.
+    pub icons: Vec<String>,
+    pub charging_icon: String,
+    /// On mains, neither charging nor full.
+    pub plugged_icon: String,
+    pub color: Color,
+    pub warning_color: Color,
+    pub critical_color: Color,
+    /// Percent; a discharging battery at or below these gets their colours.
+    pub warning: u32,
+    pub critical: u32,
+    /// Percent at which `low_command` runs.
+    pub low: u32,
+    pub tooltip: bool,
+    /// Run by `sh -c`; `None` for nothing.
+    pub low_command: Option<String>,
+    pub ac_connected_command: Option<String>,
+    pub ac_disconnected_command: Option<String>,
+    /// On a left click.
+    pub command: Option<String>,
 }
 
 /// The menus of tray items.
@@ -266,7 +297,13 @@ impl Default for Config {
         Self {
             panel: Panel {
                 width: 42,
-                items: vec![Item::Launcher, Item::Taskbar, Item::Tray, Item::Clock],
+                items: vec![
+                    Item::Launcher,
+                    Item::Taskbar,
+                    Item::Tray,
+                    Item::Battery,
+                    Item::Clock,
+                ],
                 padding: [0, 0],
                 spacing: 2,
                 background: None,
@@ -301,7 +338,7 @@ impl Default for Config {
                 task_background: item,
                 active_background: backgrounds.remove("task-active"),
                 minimized_background: item,
-                current_background: backgrounds.remove("active"),
+                current_background: backgrounds.get("active").copied(),
                 icon_asb: Asb::new(90, 0, 0),
                 active_icon_asb: Asb::IDENTITY,
                 minimized_icon_asb: Asb::new(35, 0, 0),
@@ -340,6 +377,43 @@ impl Default for Config {
                 disabled_color: Color::rgb(0xe7e7e7, 35),
                 submenu_delay: 200,
             },
+            battery: Battery {
+                background: backgrounds.get("active").copied(),
+                padding: [1, 1],
+                font: Font {
+                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    size: 15.0,
+                },
+                icons: [
+                    "\u{f008e}",
+                    "\u{f007b}",
+                    "\u{f007c}",
+                    "\u{f007d}",
+                    "\u{f007e}",
+                    "\u{f007f}",
+                    "\u{f0080}",
+                    "\u{f0081}",
+                    "\u{f0082}",
+                    "\u{f0079}",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                charging_icon: "\u{f0084}".to_owned(),
+                plugged_icon: "\u{f1e6}".to_owned(),
+                color: Color::rgb(0x00ff00, 100),
+                warning_color: Color::rgb(0xffa500, 100),
+                critical_color: Color::rgb(0xff0000, 100),
+                warning: 10,
+                critical: 5,
+                low: 10,
+                tooltip: true,
+                low_command: Some(r#"notify-send -u critical "Battery low""#.to_owned()),
+                ac_connected_command: Some(r#"notify-send -u normal "AC connected""#.to_owned()),
+                ac_disconnected_command: Some(
+                    r#"notify-send -u normal "AC disconnected""#.to_owned(),
+                ),
+                command: None,
+            },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
@@ -367,7 +441,30 @@ struct File {
     tooltip: FileTooltip,
     tray: FileTray,
     menu: FileMenu,
+    battery: FileBattery,
     background: BTreeMap<String, FileBackground>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileBattery {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    icons: Option<Spanned<Vec<Glyph>>>,
+    charging_icon: Option<Glyph>,
+    plugged_icon: Option<Glyph>,
+    color: Option<Color>,
+    warning_color: Option<Color>,
+    critical_color: Option<Color>,
+    warning: Option<Bounded<0, 100>>,
+    critical: Option<Bounded<0, 100>>,
+    low: Option<Bounded<0, 100>>,
+    tooltip: Option<bool>,
+    low_command: Option<String>,
+    ac_connected_command: Option<String>,
+    ac_disconnected_command: Option<String>,
+    command: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -557,6 +654,21 @@ impl<'de> Deserialize<'de> for Asb {
     }
 }
 
+/// A character or a few, drawn as an icon.
+struct Glyph(String);
+
+impl<'de> Deserialize<'de> for Glyph {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let glyph = String::deserialize(deserializer)?;
+        if glyph.chars().count() > 8 || glyph.chars().any(char::is_control) {
+            return Err(D::Error::custom(format!(
+                "invalid glyph {glyph:?}: expected at most 8 characters"
+            )));
+        }
+        Ok(Self(glyph))
+    }
+}
+
 /// A `strftime` format that can format a time.
 struct Format(String);
 
@@ -604,6 +716,7 @@ impl Config {
         config.tray.background = backgrounds.get("box").copied();
         config.menu.background = backgrounds.get("tooltip").copied();
         config.menu.item_background = backgrounds.get("item").copied();
+        config.battery.background = backgrounds.get("active").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -650,6 +763,64 @@ impl Config {
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
+        }
+
+        let battery = file.battery;
+        let target = &mut config.battery;
+        if let Some(name) = battery.background {
+            target.background = lookup("battery.background", name)?;
+        }
+        if let Some(padding) = battery.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = battery.font {
+            target.font = font;
+        }
+        if let Some(icons) = battery.icons {
+            if !(1..=101).contains(&icons.get_ref().len()) {
+                let what = "battery.icons: expected 1 to 101 glyphs".to_owned();
+                return Err(invalid_at(text, icons.span().start, what));
+            }
+            target.icons = icons.into_inner().into_iter().map(|g| g.0).collect();
+        }
+        for (value, glyph) in [
+            (battery.charging_icon, &mut target.charging_icon),
+            (battery.plugged_icon, &mut target.plugged_icon),
+        ] {
+            if let Some(value) = value {
+                *glyph = value.0;
+            }
+        }
+        for (value, color) in [
+            (battery.color, &mut target.color),
+            (battery.warning_color, &mut target.warning_color),
+            (battery.critical_color, &mut target.critical_color),
+        ] {
+            *color = value.unwrap_or(*color);
+        }
+        for (value, percent) in [
+            (battery.warning, &mut target.warning),
+            (battery.critical, &mut target.critical),
+            (battery.low, &mut target.low),
+        ] {
+            *percent = value.map_or(*percent, |v| v.0);
+        }
+        target.tooltip = battery.tooltip.unwrap_or(target.tooltip);
+        for (value, command) in [
+            (battery.low_command, &mut target.low_command),
+            (
+                battery.ac_connected_command,
+                &mut target.ac_connected_command,
+            ),
+            (
+                battery.ac_disconnected_command,
+                &mut target.ac_disconnected_command,
+            ),
+            (battery.command, &mut target.command),
+        ] {
+            if let Some(value) = value {
+                *command = Some(value).filter(|c| !c.trim().is_empty());
+            }
         }
 
         let menu = file.menu;

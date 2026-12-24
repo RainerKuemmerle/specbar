@@ -1,0 +1,139 @@
+//! The battery of the bars: one for all of them, so that each command runs once, its glyph and
+//! tooltip, and what a click does.
+
+use zruntime::{Runtime, Shared};
+
+use super::App;
+use crate::battery::{self, Alert, Alerts, Battery, Reading, Status, Timing};
+use crate::config::{self, Config, Item};
+use crate::style::Color;
+
+pub(super) struct BatteryState {
+    /// Nothing more to start: it runs, or is not wanted.
+    started: bool,
+    pub(super) battery: Battery,
+    alerts: Alerts,
+    reading: Option<Reading>,
+}
+
+impl BatteryState {
+    pub(super) fn new(config: &Config) -> Self {
+        Self {
+            battery: Battery::off(),
+            started: !config.panel.items.contains(&Item::Battery),
+            alerts: Alerts::default(),
+            reading: None,
+        }
+    }
+
+    /// Only once there is a bar to show it on, as the tray.
+    fn start(&mut self, runtime: &Runtime<Shared>) {
+        if !std::mem::replace(&mut self.started, true) {
+            let address = battery::system_address();
+            self.battery = Battery::new(runtime, address, Timing::default());
+        }
+    }
+
+    pub(super) fn shown<'a>(&self, config: &'a config::Battery) -> Option<(&'a str, Color)> {
+        self.reading.map(|reading| glyph(config, reading))
+    }
+
+    pub(super) fn tooltip(&self) -> Option<String> {
+        Some(self.reading?.tooltip())
+    }
+}
+
+/// The glyph for `reading` and its colour, as waybar chooses them.
+fn glyph(config: &config::Battery, reading: Reading) -> (&str, Color) {
+    let percent = u32::from(reading.percent);
+    match reading.status {
+        Status::Charging => (&config.charging_icon, config.color),
+        Status::Plugged => (&config.plugged_icon, config.color),
+        Status::Discharging | Status::Full => {
+            let count = config.icons.len();
+            let step = (percent as usize * count / 100).min(count.saturating_sub(1));
+            let color = if reading.status == Status::Full {
+                config.color
+            } else if percent <= config.critical {
+                config.critical_color
+            } else if percent <= config.warning {
+                config.warning_color
+            } else {
+                config.color
+            };
+            (config.icons.get(step).map_or("", String::as_str), color)
+        }
+    }
+}
+
+impl App {
+    /// Takes over what UPower says, and runs the commands that it calls for.
+    pub(super) fn update_battery(&mut self) {
+        if self.ready && !self.outputs.is_empty() {
+            self.battery.start(&self.runtime);
+        }
+        if !self.battery.battery.take_changed() {
+            return;
+        }
+        let snapshot = self.battery.battery.snapshot();
+        let config = &self.config.battery;
+        // At most 100.
+        let low = config.low as u8;
+        for alert in self.battery.alerts.update(snapshot.as_ref(), low) {
+            let command = match alert {
+                Alert::Low => &config.low_command,
+                Alert::AcConnected => &config.ac_connected_command,
+                Alert::AcDisconnected => &config.ac_disconnected_command,
+            };
+            if let Some(command) = command {
+                self.children.borrow_mut().shell(command);
+            }
+        }
+        let reading = snapshot.and_then(|s| s.reading());
+        if reading != self.battery.reading {
+            self.battery.reading = reading;
+            // Redrawn only if the glyph or its colour differ.
+            self.dirty = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_glyph_and_colour_follow_level_and_state() {
+        let config = Config::default().battery;
+        let at = |percent, status| {
+            let reading = Reading {
+                percent,
+                status,
+                minutes: None,
+            };
+            let (glyph, color) = glyph(&config, reading);
+            (glyph.chars().next().unwrap() as u32, color)
+        };
+        let (green, orange, red) = (config.color, config.warning_color, config.critical_color);
+        for (percent, code, color) in [
+            (0, 0xf008e, red),
+            (5, 0xf008e, red),
+            (6, 0xf008e, orange),
+            (10, 0xf007b, orange),
+            (11, 0xf007b, green),
+            (55, 0xf007f, green),
+            (89, 0xf0082, green),
+            (90, 0xf0079, green),
+            (100, 0xf0079, green),
+        ] {
+            assert_eq!(
+                at(percent, Status::Discharging),
+                (code, color),
+                "{percent} %"
+            );
+        }
+        assert_eq!(at(3, Status::Charging), (0xf0084, green));
+        assert_eq!(at(3, Status::Plugged), (0xf1e6, green));
+        assert_eq!(at(3, Status::Full), (0xf008e, green));
+    }
+}

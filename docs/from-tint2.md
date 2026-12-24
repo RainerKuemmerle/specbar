@@ -1,7 +1,7 @@
 # Coming from tint2
 
 specbar imitates one tint2 setup: a vertical bar on the left with launcher, one taskbar per
-desktop, system tray and clock. It does **not** read `tint2rc`; you write a
+desktop, system tray, battery and clock. It does **not** read `tint2rc`; you write a
 [specbar configuration](configuration.md). The defaults already correspond to that setup, so
 start from an empty file and change what differs in yours.
 
@@ -23,7 +23,8 @@ start from an empty file and change what differs in yours.
   the X11 tray do not appear (some have an option: `nm-applet --indicator`). The applications'
   menus are drawn by specbar, styled with `[menu]`, not by the applications as with tint2.
 - **Tooltips** of launcher icons show the application's name only, not `Name (GenericName)`.
-- **Not there yet:** battery (`B` in `panel_items`).
+- **The battery** is one icon, coloured by level and charge, rather than tint2's two lines of
+  text; percentage and time are in its tooltip.
 
 ## Settings
 
@@ -33,7 +34,7 @@ start from an empty file and change what differs in yours.
 
 | tint2 | specbar |
 |---|---|
-| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `C` `"clock"`. `B`: not yet. Other items: none |
+| `panel_items` | `panel.items`: `L` is `"launcher"`, `T` `"taskbar"`, `S` `"tray"`, `B` `"battery"`, `C` `"clock"`. Other items: none |
 | `panel_size` | `panel.width` for the width; the length is always 100% |
 | `panel_margin` | none |
 | `panel_padding` | `panel.padding` (first two values would be `x`, `y`) and `panel.spacing` (third) |
@@ -161,4 +162,18 @@ The backgrounds of the setup specbar imitates are built in: 1 is `box`, 2 `activ
 
 ### Battery
 
-Not there yet: all `battery_*`, `bat1_*`, `bat2_*` and `ac_*` settings.
+| tint2 | specbar |
+|---|---|
+| `battery_tooltip` | `battery.tooltip` |
+| `battery_low_status` | `battery.low` |
+| `battery_low_cmd` | `battery.low_command` |
+| `ac_connected_cmd`, `ac_disconnected_cmd` | `battery.ac_connected_command`, `battery.ac_disconnected_command` |
+| `battery_full_cmd` | none |
+| `battery_padding` | `battery.padding` |
+| `battery_background_id` | `battery.background` |
+| `battery_font_color` | `battery.color`, `battery.warning_color`, `battery.critical_color` |
+| `bat1_font` | `battery.font` (of the icon) |
+| `bat1_format`, `bat2_format`, `bat2_font` | none: there is no text |
+| `battery_hide` | fixed: `101`, shown whenever there is a battery |
+| `battery_lclick_command` | `battery.command` |
+| `battery_rclick_command`, `battery_mclick_command`, `battery_uwheel_command`, `battery_dwheel_command` | none |

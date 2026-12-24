@@ -1,7 +1,7 @@
 # specbar
 
 A vertical status bar for people who miss their [tint2](https://gitlab.com/o9000/tint2) bar on
-Wayland: launcher, one taskbar per workspace, system tray and clock, on compositors with layer
+Wayland: launcher, one taskbar per workspace, system tray, battery and clock, on compositors with layer
 shell.
 
 <img src="docs/images/desktop.png" width="800" alt="specbar on the left edge of a desktop with three windows: launcher, four workspace boxes, tray and clock">
@@ -27,8 +27,10 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
 - **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
   menus, submenus and check marks; <kbd>Esc</kbd> closes a menu. Icons that a theme has only as
   `-symbolic` are drawn in the bar's text colour.
+- **Battery** as one icon for level and charge, with percentage and time in its tooltip, a
+  warning when low and notifications for mains power (needs UPower).
 - **Clock** with up to four lines; a click runs a command of your choice.
-- **Tooltips** for windows, launcher icons, tray icons and the clock.
+- **Tooltips** for windows, launcher icons, tray icons, the battery and the clock.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file.
 - One thread, driven by events: idle, it wakes once a minute for the clock.
 
@@ -36,13 +38,14 @@ windows, tray items and icons drawn for them ([scripts/screenshots.sh](scripts/s
 
 Young. Use it to try it out, not yet to rely on it.
 
-- **Missing:** battery, volume, bars on other edges (horizontal bars), configuration reload.
-  Battery and volume are planned, then other edges.
+- **Missing:** volume, bars on other edges (horizontal bars), configuration reload.
+  Volume is planned, then other edges.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
   tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
   compositor other than labwc. The tray was tried on a private bus against test items and
-  a password manager; `nm-applet` only registered there.
+  a password manager; `nm-applet` only registered there. The battery was tried
+  only against a made-up UPower: no real discharge, charge, unplugging or suspend yet.
 - **CI** is set up but has never run.
 
 ## Requirements
@@ -52,7 +55,8 @@ Young. Use it to try it out, not yet to rely on it.
 - To build: Rust 1.89 or newer (as `Cargo.toml` declares; only recent stable releases have been
   used) and a C toolchain for linking.
 - Fonts: the defaults ask for *UbuntuMono Nerd Font Mono* (clock) and *Liberation Sans*
-  (tooltips). Without them a monospace font is used.
+  (tooltips). Without them a monospace font is used, which has no battery glyph.
+- For the battery: UPower; for its messages `notify-send` and a notification daemon.
 
 **Workspace boxes are optional and need a patched labwc.** Which window is on which workspace
 comes from an IPC that exists only in the

@@ -124,6 +124,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   grabs; destroy them deepest first, and before the bar's surface
 - `src/wayland/app/keyboard.rs`: the keyboard, which the bar has only through a popup's grab; a
   popup that Escape closes gets an arm in `App::escape`. Surfaces keep interactivity `none`
+- `src/battery/`: UPower on the system bus, no Wayland or drawing. `upower.rs` is one future
+  that reads everything again after a signal; `mod.rs` combines batteries, writes the tooltip and
+  decides when commands run. `src/wayland/app/battery.rs` picks the glyph and runs them
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests

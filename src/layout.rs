@@ -7,7 +7,7 @@ use crate::asb::Asb;
 use crate::config::{Config, Item};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
-use crate::style::{Background, State};
+use crate::style::{Background, Color, State};
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
 
@@ -68,6 +68,10 @@ pub struct Content<'a> {
     pub boxes: Option<&'a [TaskBox]>,
     /// The tray's icons; `None` while there is no tray at all.
     pub tray: Option<&'a [TrayIcon]>,
+    /// The battery's glyph and its colour; `None` without a battery.
+    pub battery: Option<(&'a str, Color)>,
+    /// Of the battery's font.
+    pub battery_metrics: LineMetrics,
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -106,6 +110,7 @@ pub fn layout(
             Item::Clock => Some(clock_length(config, content)),
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
+            Item::Battery => Some(battery_length(config, content)),
         })
         .collect();
     // An item that shows nothing takes no spacing either.
@@ -218,6 +223,13 @@ pub fn layout(
                         (hit.x, hit.width) = (bounds.x, bounds.width);
                     }
                     targets.push(Target { id, rect: hit });
+                }
+            }
+            Item::Battery => {
+                if length > 0 {
+                    let id = id(Part::Entry(0));
+                    draw_battery(&mut scene, config, content, rect, state(id));
+                    targets.push(Target { id, rect });
                 }
             }
             Item::Clock => {
@@ -573,6 +585,38 @@ fn effect(config: &Config, state: State) -> Asb {
     }
 }
 
+fn battery_length(config: &Config, content: &Content<'_>) -> i32 {
+    let battery = &config.battery;
+    if content.battery.is_none() {
+        return 0;
+    }
+    content.battery_metrics.height + 2 * (battery.padding[1] as i32 + border_of(battery.background))
+}
+
+fn draw_battery(
+    scene: &mut Scene,
+    config: &Config,
+    content: &Content<'_>,
+    rect: Rect,
+    state: State,
+) {
+    let battery = &config.battery;
+    let Some((glyph, color)) = content.battery else {
+        return;
+    };
+    push_box(scene, battery.background, rect, state);
+    let border = border_of(battery.background);
+    let [x, y] = battery.padding.map(|p| p as i32);
+    scene.push(Op::Text {
+        rect: rect.inset(border + x, border + y),
+        text: glyph.to_owned(),
+        font: battery.font.clone(),
+        color,
+        align: Align::Center,
+        baseline: content.battery_metrics.ascent,
+    });
+}
+
 fn clock_length(config: &Config, content: &Content<'_>) -> i32 {
     let clock = &config.clock;
     let text: i32 = content.clock_metrics.iter().map(|m| m.height).sum();
@@ -632,6 +676,8 @@ mod tests {
             tasks: &[],
             boxes: None,
             tray: None,
+            battery: None,
+            battery_metrics: METRICS[1],
             anchor: None,
             more_metrics: METRICS[0],
         }
@@ -665,7 +711,7 @@ mod tests {
         assert_eq!(
             targets[0].id,
             ItemId {
-                module: 3,
+                module: 4,
                 group: 0,
                 part: Part::Entry(0)
             }
@@ -1060,5 +1106,34 @@ mod tests {
         // where only one cell fits, it is the active task; where none does, nothing
         assert_eq!(parts(&build_tasks(20, 7, 22).1), [Part::Window(7)]);
         assert!(build_tasks(20, 7, 2).1.is_empty());
+    }
+
+    #[test]
+    fn the_battery_takes_room_only_when_there_is_one() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Battery, Item::Clock];
+        let lines = ["1".to_owned(), "2".to_owned()];
+        let content = Content {
+            clock: &lines,
+            clock_metrics: &METRICS,
+            ..empty()
+        };
+        let (scene, targets) = layout(&config, &content, (42, 100), |_| State::Normal);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].rect.y, 0, "no gap for no battery");
+        let with = Content {
+            battery: Some(("B", Color::rgb(0x00ff00, 100))),
+            ..content
+        };
+        let (with_scene, targets) = layout(&config, &with, (42, 100), |_| State::Normal);
+        // 15 of the glyph, and 1 of padding and of border at each end.
+        assert_eq!((targets[0].rect.y, targets[0].rect.height), (0, 19));
+        assert_eq!(targets[1].rect.y, 21);
+        assert!(with_scene.len() > scene.len());
+        assert!(with_scene.iter().any(|op| matches!(
+            op,
+            Op::Text { text, color, rect, .. }
+                if text == "B" && color.g == 255 && (rect.y, rect.height) == (2, 15)
+        )));
     }
 }

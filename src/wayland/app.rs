@@ -41,11 +41,13 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Runtime, Shared};
 
+mod battery;
 mod keyboard;
 mod menu;
 mod tooltips;
 mod tray;
 
+use self::battery::BatteryState;
 use self::menu::Menus;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
@@ -209,6 +211,9 @@ pub struct App {
     boxes: Option<Vec<TaskBox>>,
 
     tray: TrayState,
+    battery: BatteryState,
+    /// Of the battery's font.
+    battery_metrics: Option<LineMetrics>,
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
@@ -256,6 +261,8 @@ impl App {
         let tray = TrayState::new(&config);
         Ok(Self {
             tray,
+            battery: BatteryState::new(&config),
+            battery_metrics: None,
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
@@ -352,10 +359,20 @@ impl App {
                 .map(|l| self.text.line_metrics(&l.font))
                 .collect()
         });
+        let battery = self.battery.shown(&self.config.battery);
+        // Its font is read only once there is a battery.
+        let battery_metrics = match battery {
+            Some(_) => *self
+                .battery_metrics
+                .get_or_insert_with(|| self.text.line_metrics(&self.config.battery.font)),
+            None => LineMetrics::default(),
+        };
         let entries = self
             .entries
             .get_or_insert_with(|| Entries::load(&self.config));
         let content = Content {
+            battery,
+            battery_metrics,
             launcher: &entries.icons,
             clock: &lines,
             clock_metrics: metrics,
@@ -600,6 +617,11 @@ impl App {
                 };
                 self.tray_click(key, button, (serial, seat), queue);
             }
+            Some(Item::Battery) if button == BTN_LEFT => {
+                if let Some(command) = &self.config.battery.command {
+                    self.children.borrow_mut().shell(command);
+                }
+            }
             Some(Item::Clock) if button == BTN_LEFT => {
                 if let Some(command) = &self.config.clock.command {
                     self.children.borrow_mut().shell(command);
@@ -719,6 +741,7 @@ impl event_loop::App for App {
             return Err(error);
         }
         self.update_tray();
+        self.update_battery();
         if std::mem::take(&mut self.dirty) && self.ready {
             self.create_bars(queue);
             self.check_pointer();
@@ -743,6 +766,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.tray.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.battery.battery.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.tooltips.poll(cx).is_ready() {

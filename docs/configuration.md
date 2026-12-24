@@ -55,7 +55,7 @@ The bar: on the left edge of every monitor, over its full height, with its space
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `width` | integer, 1 to 1000 | `42` | `48` | Width of the bar |
-| `items` | list | `["launcher", "taskbar", "tray", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"clock"`. The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"clock"`. The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -182,6 +182,47 @@ menu works by keyboard.
 | `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Text and marks |
 | `disabled_color` | [colour](#values) | `"#e7e7e7 35"` | `"#888888"` | Disabled entries, and separators |
 | `submenu_delay` | milliseconds, 0 to 5000 | `200` | `400` | How long the pointer rests before a submenu opens |
+
+## `[battery]`
+
+The laptop battery, as one icon that shows level and charge. It comes from
+[UPower](https://upower.freedesktop.org/) on the system bus, so nothing is polled. Without a
+battery, or without UPower, nothing is shown, not even a gap; specbar asks a UPower that is not
+running to start, once, and shows the battery whenever one appears. Batteries of mice and other
+devices do not count, and several laptop batteries are shown as one.
+
+The icon is one of `icons` by level, `charging_icon` while charging, or `plugged_icon` on mains
+when neither charging nor full. A discharging battery turns `warning_color` at `warning` percent
+and below, `critical_color` at `critical`. The default glyphs need a
+[Nerd Font](https://www.nerdfonts.com/). The tooltip gives percentage, state and time.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"active"` | `"box"` | Behind the icon |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 15"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
+| `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
+| `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
+| `color` | [colour](#values) | `"#00ff00"` | `"#e7e7e7 80"` | Of the icon |
+| `warning_color` | [colour](#values) | `"#ffa500"` | `"#ffff00"` | Discharging at or below `warning` |
+| `critical_color` | [colour](#values) | `"#ff0000"` | `"#ff00ff"` | Discharging at or below `critical` |
+| `warning` | percent, 0 to 100 | `10` | `20` | See `warning_color` |
+| `critical` | percent, 0 to 100 | `5` | `10` | See `critical_color` |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+| `low` | percent, 0 to 100 | `10` | `15` | Level of `low_command` |
+| `low_command` | string | `'notify-send -u critical "Battery low"'` | `""` | Run when a discharging battery is at `low` or below |
+| `ac_connected_command` | string | `'notify-send -u normal "AC connected"'` | `""` | Run when mains power comes |
+| `ac_disconnected_command` | string | `'notify-send -u normal "AC disconnected"'` | `""` | Run when mains power goes |
+| `command` | string | `""` | `"xfce4-power-manager-settings"` | Run on a left click |
+
+Commands are run by `sh -c`, once per event however many monitors there are; `""` runs nothing.
+
+- `low_command` runs once per discharge: again only after the battery has charged, mains power was
+  there, or the level rose 5 points above `low`. A bar that starts with the battery already low
+  runs it at once. After a suspend it runs if the level fell to `low` meanwhile.
+- The mains commands run on a change only: not when the bar starts, nor when UPower comes back.
+- The commands need `"battery"` in `panel.items` and a laptop battery.
 
 ## `[tooltip]`
 

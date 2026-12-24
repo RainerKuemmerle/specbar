@@ -129,6 +129,7 @@ starts. [Switching](docs/switching.md) says how to try it beside your bar.
 - [Switching from another bar](docs/switching.md)
 - [Coming from tint2](docs/from-tint2.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Performance](docs/performance.md): wakeups and memory, beside waybar and tint2
 
 ## How it is made
 

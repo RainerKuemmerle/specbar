@@ -31,6 +31,7 @@ tooltip = "Screenshot"
 font = "UbuntuMono Nerd Font Mono 15"
 
 [volume]
+percentage = true # the number, as waybar showed it
 font = "UbuntuMono Nerd Font Mono 20"
 percentage_font = "UbuntuMono Nerd Font Mono 8"
 

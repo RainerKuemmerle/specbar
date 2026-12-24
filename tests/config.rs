@@ -67,6 +67,7 @@ fn the_tint2_example_loads_and_is_what_it_says() {
         config.buttons["screenshot"].command,
         "grim \"$HOME/screenshot.png\""
     );
+    assert!(config.volume.percentage);
     assert!(config.calendar.names.is_some());
     assert_eq!(config.calendar.date_format, "%d.%m.%Y");
     // Colours, backgrounds and sizes are tint2's, which the defaults have.

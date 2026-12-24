@@ -8,6 +8,8 @@
 # It expects the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans", and for a click on the
 # volume "pavucontrol".
 
+# theme = "catppuccin-frappe" # Catppuccin Frappé with the mauve accent: remove the first "#"
+
 [panel]
 items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", "clock"]
 # tint2 has no workspace indicator; "workspaces" in items adds one, see docs/configuration.md

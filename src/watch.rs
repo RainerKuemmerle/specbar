@@ -210,19 +210,24 @@ impl Files {
     ///
     /// Must be polled inside `zruntime::block_on`.
     pub fn new(runtime: &Runtime<Shared>, paths: Vec<PathBuf>) -> Self {
-        let paths = paths
-            .into_iter()
-            .map(|p| std::path::absolute(&p).unwrap_or(p))
-            .collect();
         let mut files = Self {
             runtime: runtime.clone(),
-            paths,
+            paths: absolute(paths),
             watches: None,
             settling: None,
             said: false,
         };
         files.watch();
         files
+    }
+
+    /// Watches `paths` instead, if they are others.
+    pub fn set(&mut self, paths: Vec<PathBuf>) {
+        let paths = absolute(paths);
+        if paths != self.paths {
+            self.paths = paths;
+            self.watch();
+        }
     }
 
     /// The set of watches as the paths are now.
@@ -262,6 +267,13 @@ impl Files {
         self.settling = None;
         Poll::Ready(())
     }
+}
+
+fn absolute(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths
+        .into_iter()
+        .map(|p| std::path::absolute(&p).unwrap_or(p))
+        .collect()
 }
 
 fn failed(e: io::Error) {

@@ -62,6 +62,9 @@ impl Row {
     /// The table of the section, empty. `box` stands for `NAME`: several items use it, so that
     /// what a key changes can be seen.
     fn table(&self) -> String {
+        if self.section == "top level" {
+            return String::new();
+        }
         if self.section == "calendar.clocks" {
             return "[[calendar.clocks]]\n".to_owned();
         }
@@ -121,6 +124,9 @@ fn rows() -> Vec<Row> {
     for line in read(GUIDE).lines() {
         if let Some(heading) = line.strip_prefix("## ") {
             section = code(heading).map(|h| h.trim_matches(['[', ']']).to_owned());
+            if heading == "Theme and palette" {
+                section = Some("top level".to_owned());
+            }
             continue;
         }
         let Some(section) = &section else {
@@ -150,6 +156,14 @@ fn keys() -> Vec<(String, String)> {
     let mut keys = Vec::new();
     let mut add = |section: &str, key: String| keys.push((section.to_owned(), key));
     for section in accepted("unknown = 1") {
+        if section == "theme" || section == "accent" {
+            add("top level", section);
+            continue;
+        }
+        // Its keys are names of one's own.
+        if section == "palette" {
+            continue;
+        }
         if section == "background" {
             for key in accepted("[background.x]\nunknown = 1") {
                 if key == "hover" || key == "pressed" {

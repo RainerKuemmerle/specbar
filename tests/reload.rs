@@ -149,3 +149,34 @@ fn hundreds_of_reloads_leave_nothing_behind() {
     assert_eq!(descriptors(&s), before);
     s.end();
 }
+
+#[test]
+fn the_theme_file_in_use_is_watched_too() {
+    let mut s = start(TASKBAR);
+    let surface = s.surface;
+    let themes = s.fake.file("themes");
+    std::fs::create_dir(&themes).unwrap();
+    let theme = |colour: &str| {
+        let text = format!("[palette]\nsurface = \"{colour}\"\n");
+        std::fs::write(themes.join("mine.toml"), text).unwrap();
+    };
+    let drawn = |requests: Vec<Request>| of(&requests, surface).iter().any(|r| r.0 == COMMIT);
+    let named = format!("theme = \"mine\"\n{TASKBAR}");
+
+    // Named before it is there: a mistake, which its creation puts right.
+    assert_eq!(after(&mut s, &named), []);
+    theme("#ff0000");
+    std::thread::sleep(SETTLED);
+    assert!(drawn(s.drain()), "the theme that appeared");
+    theme("#00ff00");
+    std::thread::sleep(SETTLED);
+    assert!(drawn(s.drain()), "the theme that changed");
+
+    // Another theme: the file is no longer of account.
+    assert!(drawn(after(&mut s, TASKBAR)));
+    theme("#0000ff");
+    std::thread::sleep(SETTLED);
+    assert_eq!(s.drain(), []);
+    let output = s.finish();
+    assert_eq!(output.matches("unknown theme").count(), 1, "{output}");
+}

@@ -20,6 +20,7 @@ use crate::asb::Asb;
 use crate::calendar::Numbering;
 use crate::locale::Names;
 use crate::style::{Background, Color, Paint};
+use crate::theme::{self, ColorRef, Palette, Theme};
 
 /// No configuration needs more than this.
 const MAX_FILE: u64 = 1 << 20;
@@ -475,48 +476,47 @@ impl Font {
     }
 }
 
-/// The backgrounds of the reference tint2 setup.
-fn builtin_backgrounds() -> BTreeMap<String, Background> {
+/// The backgrounds of the reference tint2 setup, in the colours of `palette`.
+fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Background> {
+    let role = |name| palette.role(name);
+    let faded = |name, opacity| Color {
+        a: Color::rgb(0, opacity).a,
+        ..palette.role(name)
+    };
+    let rest = Paint {
+        fill: role("surface"),
+        border: role("border"),
+    };
     let box_ = Background {
         border_width: 1,
-        normal: Paint {
-            fill: Color::rgb(0x181818, 85),
-            border: Color::rgb(0x303030, 85),
-        },
-        hover: Paint {
-            fill: Color::rgb(0x181818, 85),
-            border: Color::rgb(0x303030, 85),
-        },
+        normal: rest,
+        hover: rest,
         pressed: Paint {
-            fill: Color::rgb(0x303030, 85),
-            border: Color::rgb(0x606060, 85),
+            fill: role("pressed"),
+            border: role("pressed-border"),
         },
     };
-    let item = |opacity| Paint {
-        fill: Color::rgb(0xcfcfcf, opacity),
-        border: Color::rgb(0xe7e7e7, opacity),
-    };
-    let cell = |fill, border| Paint {
-        fill: Color::rgb(0xcfcfcf, fill),
-        border: Color::rgb(0xe7e7e7, border),
+    let step = |fill, border| Paint {
+        fill: faded("highlight", fill),
+        border: faded("highlight-border", border),
     };
     [
         ("box", box_),
         (
             "active",
-            Background::flat(Color::rgb(0x404040, 85), Color::rgb(0x808080, 85)),
+            Background::flat(role("selected"), role("selected-border")),
         ),
         (
             "task-active",
-            Background::flat(Color::rgb(0xcfcfcf, 50), Color::rgb(0xe7e7e7, 50)),
+            Background::flat(role("active"), role("active-border")),
         ),
         (
             "item",
             Background {
                 border_width: 1,
-                normal: item(0),
-                hover: item(30),
-                pressed: item(70),
+                normal: step(0, 0),
+                hover: step(30, 30),
+                pressed: step(70, 70),
             },
         ),
         (
@@ -524,15 +524,12 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
             Background {
                 border_width: 1,
                 // Quieter than "active", so that the current cell stands out from a hovered one.
-                normal: cell(0, 15),
-                hover: cell(15, 30),
-                pressed: cell(70, 70),
+                normal: step(0, 15),
+                hover: step(15, 30),
+                pressed: step(70, 70),
             },
         ),
-        (
-            "tooltip",
-            Background::flat(Color::rgb(0x181818, 85), Color::rgb(0x303030, 85)),
-        ),
+        ("tooltip", Background::flat(role("surface"), role("border"))),
     ]
     .into_iter()
     .map(|(name, background)| (name.to_owned(), background))
@@ -541,7 +538,17 @@ fn builtin_backgrounds() -> BTreeMap<String, Background> {
 
 impl Default for Config {
     fn default() -> Self {
-        let mut backgrounds = builtin_backgrounds();
+        Self::themed(&Palette::default())
+    }
+}
+
+impl Config {
+    /// The built-in defaults, in the colours of `palette`.
+    pub fn themed(palette: &Palette) -> Self {
+        let role = |name| palette.role(name);
+        // Brightening would fade the dark marks of a light theme.
+        let lift: i8 = if palette.light { -1 } else { 1 };
+        let mut backgrounds = builtin_backgrounds(palette);
         let box_ = backgrounds.remove("box");
         let item = backgrounds.remove("item");
         let line = |format: &str, size| Line {
@@ -571,9 +578,9 @@ impl Default for Config {
                 spacing: 2,
                 background: None,
                 icon_theme: "Adwaita".to_owned(),
-                symbolic_icon_color: Color::rgb(0xe7e7e7, 80),
-                hover_icon_asb: Asb::new(100, 0, 10),
-                pressed_icon_asb: Asb::new(100, 0, 25),
+                symbolic_icon_color: role("text"),
+                hover_icon_asb: Asb::new(100, 0, 10 * lift),
+                pressed_icon_asb: Asb::new(100, 0, 25 * lift),
             },
             launcher: Launcher {
                 // Nobody's applications: the box appears once some are named.
@@ -610,7 +617,7 @@ impl Default for Config {
                 background: box_,
                 padding: [1, 1],
                 spacing: 0,
-                color: Color::rgb(0xe7e7e7, 80),
+                color: role("text"),
                 command: ClockClick::Calendar,
                 tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
                 tooltip_zone: None,
@@ -624,17 +631,17 @@ impl Default for Config {
                 font: calendar_font.clone(),
                 header_font: calendar_font.clone(),
                 weekday_font: calendar_font,
-                color: Color::rgb(0xe7e7e7, 80),
-                dimmed_color: Color::rgb(0xe7e7e7, 35),
-                weekend_color: Color::rgb(0xe78284, 100),
-                week_color: Color::rgb(0xe7e7e7, 55),
+                color: role("text"),
+                dimmed_color: role("dimmed"),
+                weekend_color: role("weekend"),
+                week_color: role("subtext"),
                 weekend: vec![Weekday::Saturday, Weekday::Sunday],
                 header_background: backgrounds.get("active").copied(),
                 label_background: backgrounds.get("active").copied(),
-                today_background: builtin_backgrounds().remove("task-active"),
+                today_background: builtin_backgrounds(palette).remove("task-active"),
                 hover_background: item,
                 grid: true,
-                grid_color: Color::rgb(0x808080, 35),
+                grid_color: role("grid"),
                 week_numbers: Some(Numbering::Iso),
                 first_weekday: None,
                 weekdays: Weekdays::Short,
@@ -659,8 +666,8 @@ impl Default for Config {
                     family: "sans-serif".to_owned(),
                     size: 10.0,
                 },
-                color: Color::rgb(0xe7e7e7, 80),
-                disabled_color: Color::rgb(0xe7e7e7, 35),
+                color: role("text"),
+                disabled_color: role("dimmed"),
                 submenu_delay: 200,
             },
             battery: Battery {
@@ -686,9 +693,9 @@ impl Default for Config {
                 .to_vec(),
                 charging_icon: "\u{f0084}".to_owned(),
                 plugged_icon: "\u{f1e6}".to_owned(),
-                color: Color::rgb(0x008000, 100),
-                warning_color: Color::rgb(0xffa500, 100),
-                critical_color: Color::rgb(0xff0000, 100),
+                color: role("good"),
+                warning_color: role("warning"),
+                critical_color: role("critical"),
                 warning: 10,
                 critical: 5,
                 low: 10,
@@ -712,8 +719,8 @@ impl Default for Config {
                     .to_vec(),
                 muted_icon: "\u{f0581}".to_owned(),
                 bluetooth_icon: "\u{f0970}".to_owned(),
-                color: Color::rgb(0xe7e7e7, 80),
-                muted_color: Color::rgb(0xe7e7e7, 40),
+                color: role("text"),
+                muted_color: role("muted"),
                 step: 5,
                 max: 100,
                 tooltip: true,
@@ -738,10 +745,10 @@ impl Default for Config {
                     family: "monospace".to_owned(),
                     size: 9.0,
                 },
-                color: Color::rgb(0xe7e7e7, 80),
+                color: role("text"),
                 tooltip: true,
                 mark_occupied: false,
-                mark_color: Color::rgb(0xe7e7e7, 80),
+                mark_color: role("text"),
             },
             tooltip: Tooltip {
                 background: backgrounds.remove("tooltip"),
@@ -750,7 +757,7 @@ impl Default for Config {
                     family: "sans-serif".to_owned(),
                     size: 10.0,
                 },
-                color: Color::rgb(0xe7e7e7, 80),
+                color: role("text"),
                 show_delay: 0,
                 hide_delay: 0,
             },
@@ -763,6 +770,9 @@ impl Default for Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct File {
+    theme: Option<Spanned<String>>,
+    accent: Option<Spanned<ColorRef>>,
+    palette: BTreeMap<String, Spanned<ColorRef>>,
     panel: FilePanel,
     clock: FileClock,
     calendar: FileCalendar,
@@ -799,9 +809,9 @@ struct FileBattery {
     icons: Option<Spanned<Vec<Glyph>>>,
     charging_icon: Option<Glyph>,
     plugged_icon: Option<Glyph>,
-    color: Option<Color>,
-    warning_color: Option<Color>,
-    critical_color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
+    warning_color: Option<Spanned<ColorRef>>,
+    critical_color: Option<Spanned<ColorRef>>,
     warning: Option<Bounded<0, 100>>,
     critical: Option<Bounded<0, 100>>,
     low: Option<Bounded<0, 100>>,
@@ -818,7 +828,7 @@ struct FileButton {
     icon: Option<String>,
     glyph: Option<Glyph>,
     font: Option<Font>,
-    color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
     command: Option<String>,
     middle_command: Option<String>,
     right_command: Option<String>,
@@ -828,12 +838,12 @@ struct FileButton {
 }
 
 impl FileButton {
-    fn resolve(self) -> Result<Button, &'static str> {
+    fn resolve(self, palette: &Palette) -> Result<Button, String> {
         let given = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
         let face = match (given(self.icon), self.glyph.map(|g| g.0)) {
             (Some(icon), None) => {
                 if self.font.is_some() || self.color.is_some() {
-                    return Err("font and color are for a glyph, not an icon");
+                    return Err("font and color are for a glyph, not an icon".into());
                 }
                 ButtonFace::Icon(icon)
             }
@@ -843,9 +853,14 @@ impl FileButton {
                     family: "monospace".to_owned(),
                     size: 20.0,
                 }),
-                color: self.color.unwrap_or(Color::rgb(0xe7e7e7, 80)),
+                color: match self.color {
+                    Some(color) => palette
+                        .get(color.get_ref())
+                        .map_err(|e| format!("color: {e}"))?,
+                    None => palette.role("text"),
+                },
             },
-            _ => return Err("expected either icon or glyph"),
+            _ => return Err("expected either icon or glyph".into()),
         };
         Ok(Button {
             face,
@@ -868,8 +883,8 @@ struct FileVolume {
     icons: Option<Spanned<Vec<Glyph>>>,
     muted_icon: Option<Glyph>,
     bluetooth_icon: Option<Glyph>,
-    color: Option<Color>,
-    muted_color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
+    muted_color: Option<Spanned<ColorRef>>,
     step: Option<Bounded<1, 100>>,
     max: Option<Bounded<1, 150>>,
     tooltip: Option<bool>,
@@ -885,8 +900,8 @@ struct FileMenu {
     item_background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
     font: Option<Font>,
-    color: Option<Color>,
-    disabled_color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
+    disabled_color: Option<Spanned<ColorRef>>,
     submenu_delay: Option<Bounded<0, 5000>>,
 }
 
@@ -903,10 +918,10 @@ struct FileIndicator {
     columns: Option<Spanned<Bounded<0, 64>>>,
     label: Option<Label>,
     font: Option<Font>,
-    color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
     tooltip: Option<bool>,
     mark_occupied: Option<bool>,
-    mark_color: Option<Color>,
+    mark_color: Option<Spanned<ColorRef>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -926,7 +941,7 @@ struct FileTooltip {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
     font: Option<Font>,
-    color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
     show_delay: Option<Bounded<0, 60000>>,
     hide_delay: Option<Bounded<0, 60000>>,
 }
@@ -943,7 +958,7 @@ struct FilePanel {
     spacing: Option<Bounded<0, 1000>>,
     background: Option<Spanned<String>>,
     icon_theme: Option<String>,
-    symbolic_icon_color: Option<Color>,
+    symbolic_icon_color: Option<Spanned<ColorRef>>,
     hover_icon_asb: Option<Asb>,
     pressed_icon_asb: Option<Asb>,
 }
@@ -990,7 +1005,7 @@ struct FileClock {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
     spacing: Option<Bounded<0, 1000>>,
-    color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
     command: Option<String>,
     tooltip: Option<Format>,
     timezone: Option<Spanned<String>>,
@@ -1016,17 +1031,17 @@ struct FileCalendar {
     font: Option<Font>,
     header_font: Option<Font>,
     weekday_font: Option<Font>,
-    color: Option<Color>,
-    dimmed_color: Option<Color>,
-    weekend_color: Option<Color>,
-    week_color: Option<Color>,
+    color: Option<Spanned<ColorRef>>,
+    dimmed_color: Option<Spanned<ColorRef>>,
+    weekend_color: Option<Spanned<ColorRef>>,
+    week_color: Option<Spanned<ColorRef>>,
     weekend: Option<Vec<Day>>,
     header_background: Option<Spanned<String>>,
     label_background: Option<Spanned<String>>,
     today_background: Option<Spanned<String>>,
     hover_background: Option<Spanned<String>>,
     grid: Option<bool>,
-    grid_color: Option<Color>,
+    grid_color: Option<Spanned<ColorRef>>,
     week_numbers: Option<WeekNumbers>,
     first_weekday: Option<FirstWeekday>,
     weekdays: Option<Weekdays>,
@@ -1122,8 +1137,8 @@ impl From<WeekNumbers> for Option<Numbering> {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct FileBackground {
-    fill: Option<Color>,
-    border: Option<Color>,
+    fill: Option<Spanned<ColorRef>>,
+    border: Option<Spanned<ColorRef>>,
     border_width: Option<Bounded<0, 100>>,
     hover: FilePaint,
     pressed: FilePaint,
@@ -1132,29 +1147,42 @@ struct FileBackground {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct FilePaint {
-    fill: Option<Color>,
-    border: Option<Color>,
+    fill: Option<Spanned<ColorRef>>,
+    border: Option<Spanned<ColorRef>>,
 }
 
 impl FileBackground {
-    fn resolve(self) -> Background {
+    /// `colour` resolves what the key of the given name says, if it says anything.
+    fn resolve(
+        self,
+        colour: impl Fn(&str, Named) -> Result<Color, Invalid>,
+    ) -> Result<Background, Invalid> {
+        let or = |key: &str, value: Named, other: Color| match value {
+            None => Ok(other),
+            value => colour(key, value),
+        };
         let normal = Paint {
-            fill: self.fill.unwrap_or_default(),
-            border: self.border.unwrap_or_default(),
+            fill: or("fill", self.fill, Color::TRANSPARENT)?,
+            border: or("border", self.border, Color::TRANSPARENT)?,
         };
-        let over = |file: FilePaint, base: Paint| Paint {
-            fill: file.fill.unwrap_or(base.fill),
-            border: file.border.unwrap_or(base.border),
+        let over = |state: &str, file: FilePaint, base: Paint| {
+            Ok::<_, Invalid>(Paint {
+                fill: or(&format!("{state}.fill"), file.fill, base.fill)?,
+                border: or(&format!("{state}.border"), file.border, base.border)?,
+            })
         };
-        let hover = over(self.hover, normal);
-        Background {
+        let hover = over("hover", self.hover, normal)?;
+        Ok(Background {
             border_width: self.border_width.map_or(1, |w| w.0),
             normal,
             hover,
-            pressed: over(self.pressed, hover),
-        }
+            pressed: over("pressed", self.pressed, hover)?,
+        })
     }
 }
+
+/// A colour that a key gives.
+type Named = Option<Spanned<ColorRef>>;
 
 /// An integer within `MIN..=MAX`.
 #[derive(Clone, Copy)]
@@ -1171,7 +1199,7 @@ impl<'de, const MIN: u32, const MAX: u32> Deserialize<'de> for Bounded<MIN, MAX>
     }
 }
 
-impl<'de> Deserialize<'de> for Color {
+impl<'de> Deserialize<'de> for ColorRef {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Self::parse(&String::deserialize(deserializer)?).map_err(D::Error::custom)
     }
@@ -1242,17 +1270,35 @@ impl fmt::Display for Invalid {
 }
 
 impl Config {
-    /// Parses the text of a file. Errors name the line and key.
+    /// Parses the text of a file. Errors name the line and key. Themes of files are not found.
     pub fn parse(text: &str) -> Result<Self, Invalid> {
+        Self::parse_in(text, None)
+    }
+
+    /// [`Self::parse`] with the directory of the theme files.
+    pub fn parse_in(text: &str, themes: Option<&Path>) -> Result<Self, Invalid> {
         let file: File = toml::from_str(text).map_err(|e| Invalid(e.to_string()))?;
-        let mut config = Self::default();
-        let mut backgrounds = builtin_backgrounds();
+        let palette = palette(text, themes, file.theme, file.accent, file.palette)?;
+        let mut config = Self::themed(&palette);
+        let mut backgrounds = builtin_backgrounds(&palette);
+        // The colour of a key, which `target` keeps without one.
+        let colour = |key: &str, value: Named, target: &mut Color| {
+            if let Some(value) = value {
+                *target = palette
+                    .get(value.get_ref())
+                    .map_err(|e| invalid_at(text, value.span().start, format!("{key}: {e}")))?;
+            }
+            Ok::<_, Invalid>(())
+        };
         // The defaults refer to "box", which the file may redefine.
-        backgrounds.extend(
-            file.background
-                .into_iter()
-                .map(|(name, background)| (name, background.resolve())),
-        );
+        for (name, background) in file.background {
+            let background = background.resolve(|key, value| {
+                let mut found = Color::TRANSPARENT;
+                colour(&format!("background.{name}.{key}"), value, &mut found)?;
+                Ok(found)
+            })?;
+            backgrounds.insert(name, background);
+        }
         config.clock.background = backgrounds.get("box").copied();
         config.launcher.background = backgrounds.get("box").copied();
         config.launcher.icon_background = backgrounds.get("item").copied();
@@ -1297,9 +1343,9 @@ impl Config {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
             let button = if valid {
-                button.into_inner().resolve()
+                button.into_inner().resolve(&palette)
             } else {
-                Err("a name is letters, digits, \"-\" and \"_\"")
+                Err("a name is letters, digits, \"-\" and \"_\"".to_owned())
             };
             let button = button.map_err(|e| invalid_at(text, at, format!("button.{name}: {e}")))?;
             config.buttons.insert(name, button);
@@ -1378,9 +1424,11 @@ impl Config {
         if let Some(theme) = panel.icon_theme {
             config.panel.icon_theme = theme;
         }
-        if let Some(color) = panel.symbolic_icon_color {
-            config.panel.symbolic_icon_color = color;
-        }
+        colour(
+            "panel.symbolic_icon_color",
+            panel.symbolic_icon_color,
+            &mut config.panel.symbolic_icon_color,
+        )?;
         if let Some(asb) = panel.hover_icon_asb {
             config.panel.hover_icon_asb = asb;
         }
@@ -1435,12 +1483,20 @@ impl Config {
                 *glyph = value.0;
             }
         }
-        for (value, color) in [
-            (battery.color, &mut target.color),
-            (battery.warning_color, &mut target.warning_color),
-            (battery.critical_color, &mut target.critical_color),
+        for (key, value, color) in [
+            ("color", battery.color, &mut target.color),
+            (
+                "warning_color",
+                battery.warning_color,
+                &mut target.warning_color,
+            ),
+            (
+                "critical_color",
+                battery.critical_color,
+                &mut target.critical_color,
+            ),
         ] {
-            *color = value.unwrap_or(*color);
+            colour(&format!("battery.{key}"), value, color)?;
         }
         for (value, percent) in [
             (battery.warning, &mut target.warning),
@@ -1489,8 +1545,12 @@ impl Config {
                 *glyph = value.0;
             }
         }
-        target.color = volume.color.unwrap_or(target.color);
-        target.muted_color = volume.muted_color.unwrap_or(target.muted_color);
+        colour("volume.color", volume.color, &mut target.color)?;
+        colour(
+            "volume.muted_color",
+            volume.muted_color,
+            &mut target.muted_color,
+        )?;
         target.step = volume.step.map_or(target.step, |v| v.0);
         target.max = volume.max.map_or(target.max, |v| v.0);
         target.tooltip = volume.tooltip.unwrap_or(target.tooltip);
@@ -1515,12 +1575,12 @@ impl Config {
         if let Some(font) = menu.font {
             config.menu.font = font;
         }
-        if let Some(color) = menu.color {
-            config.menu.color = color;
-        }
-        if let Some(color) = menu.disabled_color {
-            config.menu.disabled_color = color;
-        }
+        colour("menu.color", menu.color, &mut config.menu.color)?;
+        colour(
+            "menu.disabled_color",
+            menu.disabled_color,
+            &mut config.menu.disabled_color,
+        )?;
         if let Some(delay) = menu.submenu_delay {
             config.menu.submenu_delay = delay.0;
         }
@@ -1564,10 +1624,14 @@ impl Config {
         if let Some(font) = table.font {
             target.font = font;
         }
-        target.color = table.color.unwrap_or(target.color);
+        colour("workspaces.color", table.color, &mut target.color)?;
         target.tooltip = table.tooltip.unwrap_or(target.tooltip);
         target.mark_occupied = table.mark_occupied.unwrap_or(target.mark_occupied);
-        target.mark_color = table.mark_color.unwrap_or(target.mark_color);
+        colour(
+            "workspaces.mark_color",
+            table.mark_color,
+            &mut target.mark_color,
+        )?;
 
         let tray = file.tray;
         if let Some(name) = tray.background {
@@ -1599,9 +1663,7 @@ impl Config {
         if let Some(font) = tooltip.font {
             config.tooltip.font = font;
         }
-        if let Some(color) = tooltip.color {
-            config.tooltip.color = color;
-        }
+        colour("tooltip.color", tooltip.color, &mut config.tooltip.color)?;
         if let Some(delay) = tooltip.show_delay {
             config.tooltip.show_delay = delay.0;
         }
@@ -1714,9 +1776,7 @@ impl Config {
         if let Some(spacing) = clock.spacing {
             config.clock.spacing = spacing.0;
         }
-        if let Some(color) = clock.color {
-            config.clock.color = color;
-        }
+        colour("clock.color", clock.color, &mut config.clock.color)?;
         if let Some(command) = clock.command {
             config.clock.command = match command.trim() {
                 "" => ClockClick::Nothing,
@@ -1794,16 +1854,22 @@ impl Config {
                 *field = font;
             }
         }
-        for (value, field) in [
-            (file.color, &mut calendar.color),
-            (file.dimmed_color, &mut calendar.dimmed_color),
-            (file.weekend_color, &mut calendar.weekend_color),
-            (file.week_color, &mut calendar.week_color),
-            (file.grid_color, &mut calendar.grid_color),
+        for (key, value, field) in [
+            ("color", file.color, &mut calendar.color),
+            (
+                "dimmed_color",
+                file.dimmed_color,
+                &mut calendar.dimmed_color,
+            ),
+            (
+                "weekend_color",
+                file.weekend_color,
+                &mut calendar.weekend_color,
+            ),
+            ("week_color", file.week_color, &mut calendar.week_color),
+            ("grid_color", file.grid_color, &mut calendar.grid_color),
         ] {
-            if let Some(color) = value {
-                *field = color;
-            }
+            colour(&format!("calendar.{key}"), value, field)?;
         }
         if let Some(padding) = file.padding {
             calendar.padding = padding.map(|p| p.0);
@@ -1874,6 +1940,18 @@ impl Config {
         config
     }
 
+    /// The theme file that the configuration file at `path` names, also if it is not there or
+    /// the rest of either is wrong: what else to watch.
+    pub fn theme_file(path: &Path) -> Option<PathBuf> {
+        #[derive(Deserialize)]
+        struct Named {
+            theme: Option<String>,
+        }
+        let name = toml::from_str::<Named>(&read(path).ok()?).ok()?.theme?;
+        (theme::built_in(&name).is_none() && theme_name(&name))
+            .then(|| themes_beside(path).join(format!("{name}.toml")))
+    }
+
     /// The file that [`Self::load`] reads.
     pub fn file(explicit: Option<&Path>) -> Option<PathBuf> {
         explicit.map(Path::to_owned).or_else(default_path)
@@ -1890,11 +1968,142 @@ impl Config {
         };
         let report = |e: &dyn fmt::Display| format!("{}: {e}", path.display());
         match read(&path) {
-            Ok(text) => Self::parse(&text).map_err(|e| report(&e)),
+            Ok(text) => Self::parse_in(&text, Some(&themes_beside(&path))).map_err(|e| report(&e)),
             Err(e) if !required && e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(report(&e)),
         }
     }
+}
+
+/// A theme file has no use for more.
+const MAX_THEME: u64 = 64 << 10;
+
+/// Where the theme files of the configuration file at `path` are.
+fn themes_beside(path: &Path) -> PathBuf {
+    path.parent().unwrap_or(Path::new("")).join("themes")
+}
+
+/// Whether a theme may be called this: it becomes the name of a file.
+fn theme_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// A theme file.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileTheme {
+    /// A built-in theme to start from.
+    base: Option<Spanned<String>>,
+    accent: Option<Spanned<ColorRef>>,
+    palette: BTreeMap<String, Spanned<ColorRef>>,
+}
+
+/// Where each entry of a file is: its position, and its key up to its name.
+type Places = BTreeMap<String, (usize, &'static str)>;
+
+/// Puts the entries of a `[palette]` and an `accent` into `theme`, and returns where each is.
+fn extend(
+    theme: &mut Theme,
+    text: &str,
+    accent: Option<Spanned<ColorRef>>,
+    palette: BTreeMap<String, Spanned<ColorRef>>,
+) -> Result<Places, Invalid> {
+    let mut at = BTreeMap::new();
+    // The palette after the accent, so that it wins.
+    let accent = accent.map(|a| ("accent".to_owned(), a, "accent"));
+    let entries = palette.into_iter().map(|(n, v)| (n, v, "palette."));
+    for (name, value, key) in accent.into_iter().chain(entries) {
+        let start = value.span().start;
+        if !theme::valid_name(&name) {
+            let what = format!("palette.{name}: a name is a-z, digits, \"-\" and \"_\"");
+            return Err(invalid_at(text, start, what));
+        }
+        theme.colours.insert(name.clone(), value.into_inner());
+        at.insert(name, (start, key));
+    }
+    if theme.colours.len() > theme::MAX_COLOURS {
+        let what = format!("palette: more than {} names", theme::MAX_COLOURS);
+        return Err(invalid_at(text, 0, what));
+    }
+    Ok(at)
+}
+
+/// The theme of the file `path`, and where its entries are.
+fn theme_from(path: &Path) -> Result<(Theme, String, Places), Invalid> {
+    let in_file = |e: &dyn fmt::Display| Invalid(format!("theme {}: {e}", path.display()));
+    let data = crate::file::read(path, MAX_THEME).map_err(|e| in_file(&e))?;
+    let text = String::from_utf8(data).map_err(|e| in_file(&e))?;
+    let file: FileTheme = toml::from_str(&text).map_err(|e| in_file(&e))?;
+    let mut theme = match file.base {
+        None => theme::built_in("default").unwrap_or_default(),
+        Some(base) => theme::built_in(base.get_ref()).ok_or_else(|| {
+            let what = format!("base: no built-in theme {:?}", base.get_ref());
+            in_file(&invalid_at(&text, base.span().start, what))
+        })?,
+    };
+    let at = extend(&mut theme, &text, file.accent, file.palette).map_err(|e| in_file(&e))?;
+    Ok((theme, text, at))
+}
+
+/// The colours that `theme`, `accent` and `[palette]` of a configuration ask for.
+fn palette(
+    text: &str,
+    themes: Option<&Path>,
+    name: Option<Spanned<String>>,
+    accent: Option<Spanned<ColorRef>>,
+    own: BTreeMap<String, Spanned<ColorRef>>,
+) -> Result<Palette, Invalid> {
+    // The file of the theme, its text and where its entries are.
+    let mut file = None;
+    let mut theme = match &name {
+        None => theme::built_in("default").unwrap_or_default(),
+        Some(name) => {
+            let wanted = name.get_ref();
+            match theme::built_in(wanted) {
+                Some(theme) => theme,
+                None => {
+                    let unknown = |why: String| {
+                        let what = format!("theme: unknown theme {wanted:?}{why}");
+                        invalid_at(text, name.span().start, what)
+                    };
+                    if !theme_name(wanted) {
+                        return Err(unknown(String::new()));
+                    }
+                    let path = themes.map(|dir| dir.join(format!("{wanted}.toml")));
+                    let Some(path) = path.filter(|p| p.exists()) else {
+                        let built_in = theme::BUILT_IN.join(", ");
+                        let why = format!(": built in are {built_in}; or themes/{wanted}.toml");
+                        return Err(unknown(why));
+                    };
+                    let (theme, own_text, at) = theme_from(&path)?;
+                    file = Some((path, own_text, at));
+                    theme
+                }
+            }
+        }
+    };
+    let at = extend(&mut theme, text, accent, own)?;
+    Palette::new(&theme).map_err(|e| {
+        let key = |prefix: &str| match prefix {
+            "accent" => "accent".to_owned(),
+            _ => format!("palette.{}", e.name),
+        };
+        if let Some((start, prefix)) = at.get(&e.name) {
+            return invalid_at(text, *start, format!("{}: {}", key(prefix), e.what));
+        }
+        match &file {
+            Some((path, own_text, at)) => {
+                let (start, prefix) = at.get(&e.name).copied().unwrap_or((0, "palette."));
+                let found = invalid_at(own_text, start, format!("{}: {}", key(prefix), e.what));
+                Invalid(format!("theme {}: {found}", path.display()))
+            }
+            None => Invalid(format!("palette.{}: {}", e.name, e.what)),
+        }
+    })
 }
 
 /// The lines of a clock that the key `key` lists.
@@ -1994,6 +2203,177 @@ mod tests {
 
     fn error(text: &str) -> String {
         Config::parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_palette_name_colours_everything_that_uses_it() {
+        let config = Config::parse("[palette]\ntext = \"#102030 90\"").unwrap();
+        let text = Color::rgb(0x102030, 90);
+        assert_eq!(config.clock.color, text);
+        assert_eq!(config.tooltip.color, text);
+        assert_eq!(config.menu.color, text);
+        assert_eq!(config.panel.symbolic_icon_color, text);
+        // Dimmer ones are the same colour, more transparent.
+        assert_eq!(config.menu.disabled_color, Color::rgb(0x102030, 35));
+        assert_eq!(config.volume.muted_color, Color::rgb(0x102030, 40));
+    }
+
+    #[test]
+    fn names_work_wherever_colours_do() {
+        let config = Config::parse(
+            "[palette]\nmine = \"#010203 50\"\n\
+             [clock]\ncolor = \"mine\"\n\
+             [background.box]\nfill = \"mine 20\"\nhover = { border = \"mine\" }\n\
+             [button.b]\nglyph = \"g\"\ncolor = \"mine\"\ncommand = \"c\"",
+        )
+        .unwrap();
+        assert_eq!(config.clock.color, Color::rgb(0x010203, 50));
+        let background = config.clock.background.unwrap();
+        assert_eq!(background.normal.fill, Color::rgb(0x010203, 20));
+        assert_eq!(background.hover.border, Color::rgb(0x010203, 50));
+        let ButtonFace::Glyph { color, .. } = &config.buttons["b"].face else {
+            panic!("no glyph");
+        };
+        assert_eq!(*color, Color::rgb(0x010203, 50));
+    }
+
+    #[test]
+    fn single_keys_win_over_the_palette_and_that_over_the_theme() {
+        let config = Config::parse(
+            "theme = \"catppuccin-frappe\"\n[palette]\ntext = \"#111111\"\n\
+             [clock]\ncolor = \"#222222\"",
+        )
+        .unwrap();
+        assert_eq!(config.clock.color, Color::rgb(0x222222, 100));
+        assert_eq!(config.tooltip.color, Color::rgb(0x111111, 100));
+        // From the theme: Frappé's red.
+        assert_eq!(config.calendar.weekend_color, Color::rgb(0xe78284, 100));
+        assert_eq!(config.battery.critical_color, Color::rgb(0xe78284, 100));
+    }
+
+    #[test]
+    fn the_accent_of_a_theme_can_be_chosen() {
+        let today = |text: &str| {
+            let config = Config::parse(text).unwrap();
+            config.calendar.today_background.unwrap().normal.border
+        };
+        let frappe = "theme = \"catppuccin-frappe\"\n";
+        assert_eq!(today(frappe), Color::rgb(0xca9ee6, 100));
+        let blue = format!("{frappe}accent = \"blue\"");
+        assert_eq!(today(&blue), Color::rgb(0x8caaee, 100));
+        // The palette wins over the key.
+        let own = format!("{blue}\n[palette]\naccent = \"#010101\"");
+        assert_eq!(today(&own), Color::rgb(0x010101, 100));
+        // The default theme has the fill in its accent.
+        let config = Config::parse("accent = \"#020202\"").unwrap();
+        let fill = config.taskbar.active_background.unwrap().normal.fill;
+        assert_eq!(fill, Color::rgb(0x020202, 50));
+    }
+
+    #[test]
+    fn a_light_theme_darkens_hovered_icons() {
+        let light = Config::parse("theme = \"catppuccin-latte\"").unwrap();
+        assert_eq!(light.panel.hover_icon_asb, Asb::new(100, 0, -10));
+        assert_eq!(light.panel.pressed_icon_asb, Asb::new(100, 0, -25));
+        let set = "theme = \"catppuccin-latte\"\n[panel]\nhover_icon_asb = [100, 0, 5]";
+        let set = Config::parse(set).unwrap();
+        assert_eq!(set.panel.hover_icon_asb, Asb::new(100, 0, 5));
+    }
+
+    #[test]
+    fn unknown_names_of_colours_and_themes_are_errors_that_name_the_key() {
+        for (text, expected) in [
+            (
+                "[clock]\ncolor = \"nope\"",
+                "line 2: clock.color: unknown colour \"nope\"",
+            ),
+            (
+                "[palette]\na = \"nope\"",
+                "line 2: palette.a: unknown colour \"nope\"",
+            ),
+            (
+                "accent = \"nope\"",
+                "line 1: accent: unknown colour \"nope\"",
+            ),
+            (
+                "accent = \"mauve\"",
+                "line 1: accent: unknown colour \"mauve\"",
+            ),
+            ("[palette]\nA = \"#000000\"", "line 2: palette.A: a name is"),
+            ("[palette]\na = \"a\"", "line 2: palette.a: the names refer"),
+            (
+                "[background.x]\nfill = \"nope\"",
+                "line 2: background.x.fill: unknown",
+            ),
+            (
+                "[background.x.pressed]\nborder = \"nope\"",
+                "line 2: background.x.pressed.border: unknown",
+            ),
+            (
+                "theme = \"frappe\"",
+                "line 1: theme: unknown theme \"frappe\": built in are",
+            ),
+            ("theme = \"../x\"", "line 1: theme: unknown theme \"../x\""),
+        ] {
+            let got = error(text);
+            assert!(got.contains(expected), "{text:?}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_theme_file_beside_the_configuration_is_a_theme() {
+        let dir = std::env::temp_dir().join(format!("specbar-theme-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("themes")).unwrap();
+        let theme = dir.join("themes/mine.toml");
+        let config = "theme = \"mine\"";
+        let load = || Config::parse_in(config, Some(&dir.join("themes")));
+        let write = |text: &str| std::fs::write(&theme, text).unwrap();
+
+        write("base = \"catppuccin-mocha\"\naccent = \"teal\"\n[palette]\ntext = \"sky\"");
+        let loaded = load().unwrap();
+        assert_eq!(loaded.clock.color, Color::rgb(0x89dceb, 100));
+        let today = loaded.calendar.today_background.unwrap();
+        assert_eq!(today.normal.border, Color::rgb(0x94e2d5, 100));
+        // Without a base it starts from the default theme.
+        write("[palette]\ntext = \"#030303\"");
+        assert_eq!(load().unwrap().volume.color, Color::rgb(0x030303, 100));
+
+        // It has colours and nothing else: no commands, above all.
+        for (text, expected) in [
+            ("[clock]\ncommand = \"x\"", "unknown field `clock`"),
+            ("command = \"x\"", "unknown field `command`"),
+            (
+                "base = \"mine\"",
+                "line 1: base: no built-in theme \"mine\"",
+            ),
+            (
+                "[palette]\n\ntext = \"no\"",
+                "line 3: palette.text: unknown colour",
+            ),
+            ("[palette]\ntext = 1", "invalid type"),
+        ] {
+            write(text);
+            let got = load().unwrap_err().to_string();
+            assert!(got.contains("themes/mine.toml"), "{got}");
+            assert!(got.contains(expected), "{text:?}: {got}");
+        }
+        write(&format!("# {}", "x".repeat(70_000)));
+        assert!(load().unwrap_err().to_string().contains("larger than"));
+        let many: String = (0..300).map(|n| format!("c{n} = \"#000000\"\n")).collect();
+        write(&format!("[palette]\n{many}"));
+        assert!(load().unwrap_err().to_string().contains("more than 256"));
+
+        // What to watch is known also while the theme is wrong or missing.
+        let file = dir.join("config.toml");
+        std::fs::write(&file, config).unwrap();
+        assert_eq!(Config::theme_file(&file), Some(theme.clone()));
+        assert!(Config::load(Some(&file)).is_err());
+        std::fs::remove_file(&theme).unwrap();
+        assert_eq!(Config::theme_file(&file), Some(theme));
+        assert!(Config::load(Some(&file)).is_err());
+        std::fs::write(&file, "theme = \"catppuccin-latte\"").unwrap();
+        assert_eq!(Config::theme_file(&file), None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

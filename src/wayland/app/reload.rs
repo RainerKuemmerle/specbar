@@ -1,7 +1,7 @@
 //! The configuration file changes: it is read again, and what differs is taken into use while the
 //! bar runs. Windows, tray items, what was warned of the battery and started programs stay.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::task::{Context, Poll};
 
 use wayland_client::QueueHandle;
@@ -29,8 +29,8 @@ pub(super) struct Source {
 
 impl Source {
     pub(super) fn new(runtime: &Runtime<Shared>, explicit: Option<PathBuf>) -> Self {
-        // Further files, such as themes, are to be listed here.
-        let files = Config::file(explicit.as_deref()).map(|file| Files::new(runtime, vec![file]));
+        let files =
+            Config::file(explicit.as_deref()).map(|file| Files::new(runtime, watched(&file)));
         Self {
             explicit,
             files,
@@ -41,6 +41,11 @@ impl Source {
 
     /// Reads the file as at the start. One with a mistake leaves everything as it is.
     pub(super) fn load(&mut self) {
+        // Before the files are read, so that no change falls between. The theme may be another.
+        if let (Some(files), Some(file)) = (&mut self.files, Config::file(self.explicit.as_deref()))
+        {
+            files.set(watched(&file));
+        }
         match Config::load(self.explicit.as_deref()) {
             Ok(config) => (self.read, self.broken) = (Some(config), None),
             Err(message) => {
@@ -66,6 +71,12 @@ impl Source {
     pub(super) fn changed(&mut self) -> Option<Config> {
         self.read.take()
     }
+}
+
+/// The configuration file, and the theme file that it names.
+fn watched(file: &Path) -> Vec<PathBuf> {
+    let theme = Config::theme_file(file);
+    std::iter::once(file.to_owned()).chain(theme).collect()
 }
 
 impl App {

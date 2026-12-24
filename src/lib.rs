@@ -30,6 +30,7 @@ pub mod style;
 pub mod supervise;
 pub mod symbols;
 pub mod text;
+pub mod theme;
 pub mod timer;
 pub mod tooltip;
 pub mod tray;

@@ -9,6 +9,13 @@
 # name = "HDMI-A-1"          # the connector, and/or description = "part of make, model, serial"
 # position = "bottom"        # also size and items; or bar = false for none
 
+# The colours: "default" (tint2's), "catppuccin-latte", "-frappe", "-macchiato", "-mocha", or
+# the name of themes/NAME.toml beside this file.
+theme = "default"
+# accent = "mauve"           # the accent of a Catppuccin theme
+# [palette] can give colours names of your own, and change those of the theme; it is shown
+# below, as a table must come after the keys above.
+
 [panel]
 position = "left"            # "left", "right", "top" or "bottom"; top and bottom are horizontal
 size = 42                    # thickness: the width of a vertical bar, the height of a horizontal one
@@ -19,10 +26,14 @@ padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
 background = "none"          # a background name, or "none"
 icon_theme = "Adwaita"       # its parents and hicolor are searched too
-symbolic_icon_color = "#e7e7e7 80" # of icons that are only a shape (*-symbolic)
+symbolic_icon_color = "text" # of icons that are only a shape (*-symbolic)
 # [alpha, saturation, brightness] added to an icon under the pointer, as tint2's *_asb
 hover_icon_asb = [100, 0, 10]
 pressed_icon_asb = [100, 0, 25]
+
+# [palette]
+# text = "#ffffff 90"        # all text
+# accent = "blue 80"         # a name, with another opacity
 
 [launcher]
 # Desktop files of your applications; `~` is the home directory. None, so there is no box:
@@ -53,9 +64,9 @@ font = "monospace 15"
 icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]
 charging_icon = "\U000F0084"
 plugged_icon = "\uF1E6" # on mains, but neither charging nor full
-color = "#008000" # green
-warning_color = "#ffa500" # discharging at or below `warning` percent
-critical_color = "#ff0000"
+color = "good"  # green
+warning_color = "warning" # discharging at or below `warning` percent
+critical_color = "critical"
 warning = 10
 critical = 5
 tooltip = true
@@ -73,8 +84,8 @@ font = "monospace 20"
 icons = ["\U000F057F", "\U000F0580", "\U000F057E"] # quiet to loud, for equal steps up to 100 %
 muted_icon = "\U000F0581"
 bluetooth_icon = "\U000F0970" # a bluetooth output that is not muted; "" for the level's
-color = "#e7e7e7 80"
-muted_color = "#e7e7e7 40"
+color = "text"
+muted_color = "muted"
 step = 5   # percent per notch of the wheel
 max = 100  # scrolling up stops here
 tooltip = true
@@ -93,25 +104,25 @@ rows = 0              # set one of these for a grid; with both 0 the cells follo
 columns = 0
 label = "number"      # "number", "name" or "none"
 font = "monospace 9"
-color = "#e7e7e7 80"
+color = "text"
 tooltip = true
 mark_occupied = false # mark workspaces with windows; needs the IPC of the labwc fork
-mark_color = "#e7e7e7 80"
+mark_color = "text"
 
 [menu] # menus of tray icons
 background = "tooltip"
 item_background = "item" # the entry under the pointer, in its hover colours
 padding = [3, 3]         # inside the border
 font = "sans-serif 10"
-color = "#e7e7e7 80"
-disabled_color = "#e7e7e7 35" # disabled entries and separators
+color = "text"
+disabled_color = "dimmed" # disabled entries and separators
 submenu_delay = 200           # milliseconds
 
 [tooltip]
 background = "tooltip"
 padding = [3, 3] # inside the border
 font = "sans-serif 10"
-color = "#e7e7e7 80"
+color = "text"
 show_delay = 0 # milliseconds
 hide_delay = 0
 
@@ -137,44 +148,45 @@ mouse_right = "maximize_restore"
 mouse_scroll_up = "toggle"
 mouse_scroll_down = "iconify"
 
-# A background is a fill and a border, "#rrggbb opacity", for three pointer states.
+# A background is a fill and a border for three pointer states. A colour is
+# "#rrggbb opacity" or a name of the palette, with an opacity of its own if wanted.
 # `hover` takes what it does not set from the normal state, `pressed` from `hover`.
 # A table replaces the built-in background of the same name.
 [background.box] # launcher, clock, task list
-fill = "#181818 85"
-border = "#303030 85"
+fill = "surface"
+border = "border"
 border_width = 1
-pressed = { fill = "#303030 85", border = "#606060 85" }
+pressed = { fill = "pressed", border = "pressed-border" }
 
 [background.active] # the current workspace's box
-fill = "#404040 85"
-border = "#808080 85"
+fill = "selected"
+border = "selected-border"
 
 [background.task-active] # the focused window
-fill = "#cfcfcf 50"
-border = "#e7e7e7 50"
+fill = "active"
+border = "active-border"
 
 [background.item] # launcher icons and tasks under the pointer
-fill = "#cfcfcf 0"
-border = "#e7e7e7 0"
-hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
-pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+fill = "highlight 0"
+border = "highlight-border 0"
+hover = { fill = "highlight 30", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
 
 [background.cell] # the other cells of the workspace indicator
-fill = "#cfcfcf 0"
-border = "#e7e7e7 15"
-hover = { fill = "#cfcfcf 15", border = "#e7e7e7 30" }
-pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
+fill = "highlight 0"
+border = "highlight-border 15"
+hover = { fill = "highlight 15", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
 
 [background.tooltip] # tooltips, menus, calendar
-fill = "#181818 85"
-border = "#303030 85"
+fill = "surface"
+border = "border"
 
 [clock]
 background = "box"
 padding = [1, 1] # inside the border
 spacing = 0      # between lines
-color = "#e7e7e7 80"
+color = "text"
 command = "calendar" # left click: the built-in calendar, a command for `sh -c`, or "" for none
 tooltip = "%Y-%m-%d %H:%M:%S" # ticks each second while shown; "" for none
 timezone = ""         # such as "America/New_York"; "" for the system's
@@ -194,17 +206,17 @@ padding = [6, 6] # inside the border
 font = "monospace 10"         # the days, week numbers and further clocks
 header_font = "monospace 10"  # month and year
 weekday_font = "monospace 10" # the row of weekday names
-color = "#e7e7e7 80"
-dimmed_color = "#e7e7e7 35" # days of the neighbouring months
+color = "text"
+dimmed_color = "dimmed" # days of the neighbouring months
 weekend = ["saturday", "sunday"]
-weekend_color = "#e78284"
-week_color = "#e7e7e7 55" # week numbers and labels of further clocks
+weekend_color = "weekend"
+week_color = "subtext" # week numbers and labels of further clocks
 header_background = "active"
 label_background = "active" # behind weekday names and week numbers
 today_background = "task-active"
 hover_background = "item"
 grid = true
-grid_color = "#808080 35"
+grid_color = "grid"
 week_numbers = "iso"   # "iso", "us", "first-full-week" or "off"
 first_weekday = "auto" # the locale's, or "monday" and so on
 weekdays = "short"     # "short", "single", "long" or "none"

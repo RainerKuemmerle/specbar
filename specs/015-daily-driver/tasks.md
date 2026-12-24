@@ -19,7 +19,7 @@
 - [X] T012 [US4] Release profile and measurements in `docs/performance.md`
 
 ## Phase 4: New users (US5)
-- [ ] T013 [US5] Clean clone, follow README and guides as stranger and as maintainer; fix
+- [X] T013 [US5] Clean clone, follow README and guides as stranger and as maintainer; fix
 - [X] T014 [US5] `docs/switching.md`
-- [ ] T015 README status and all screenshots
+- [X] T015 README status and all screenshots
 - [ ] T016 Full suite at least 5 times, some in parallel; no process left

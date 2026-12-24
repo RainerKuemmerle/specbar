@@ -19,7 +19,8 @@ compositors with layer shell.
 The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The volume and the two buttons are not in the defaults. The
 pictures come from a headless compositor, with test windows, tray items, a made-up battery and
-sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)).
+sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
+the fonts of the tint2 look; the defaults use your generic fonts.
 
 ## What it does
 
@@ -49,18 +50,22 @@ sound server, and icons drawn for them ([scripts/screenshots.sh](scripts/screens
 
 ## Status
 
-Young. Use it to try it out, not yet to rely on it.
+Young. It has everything its reference setup needs, but **it has not been used as a daily bar**:
+try it beside your bar first ([switching](docs/switching.md)).
 
-- **Missing:** bars on other edges (horizontal bars), configuration reload.
+- **Missing:** bars on other edges (horizontal bars), configuration reload, restart after a crash.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
-  virtual pointer, virtual outputs, screenshots. It has **not** been used as a daily bar. Not
-  tried: real hardware output, hotplug of a real monitor, suspend and resume, touch, and any
-  compositor other than labwc. The tray was tried on a private bus against test items and
-  a password manager; `nm-applet` only registered there. The battery was tried
-  only against a made-up UPower: no real discharge, charge, unplugging or suspend yet. The volume was
-  tried against private PulseAudio and PipeWire servers with silent test outputs, never with a
-  sound card, real speakers or a bluetooth device. The calendar was tried only in the headless
-  compositor; its clipboard with `wl-paste` there, not with a clipboard manager in daily use.
+  virtual pointer, virtual outputs, screenshots. There it was compared with tint2
+  ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
+  coming and going, scale changes, its services restarting, hundreds of windows and some minutes
+  of random input without a crash or growth ([numbers](docs/performance.md)).
+- **Not tried:** real hardware output, hotplug of a real monitor, suspend and resume, touch,
+  days of running, and any compositor other than labwc. The tray was tried on a private bus
+  against test items and one real application; `nm-applet` only registered there.
+  The battery was tried only against a made-up UPower: no real discharge, charge or unplugging.
+  The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
+  never with a sound card, real speakers or a bluetooth device. The calendar's clipboard was
+  tried with `wl-paste`, not with a clipboard manager in daily use.
 - **CI** is set up but has never run.
 
 ## Requirements

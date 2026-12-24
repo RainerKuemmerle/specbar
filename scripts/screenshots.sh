@@ -173,7 +173,7 @@ BUS
     hover_shot tray 21 636 200x96+0+610
     # The calendar beside the clock, the pointer on a day. A click elsewhere closes it.
     "$repo/target/debug/examples/vpointer" move 21 780 sleep 100 down sleep 100 up sleep 300 \
-        move 160 700 sleep 2000 &
+        move 160 700 sleep 700 move 161 700 sleep 1300 &
     pointer=$!
     sleep 1.5
     shot calendar 340x260+0+540

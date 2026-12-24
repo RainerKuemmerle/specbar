@@ -1666,8 +1666,6 @@ impl Config {
     }
 }
 
-/// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
-/// which is `None`, and else a zone of the tz database.
 /// The lines of a clock that the key `key` lists.
 fn clock_lines(
     text: &str,
@@ -1693,6 +1691,8 @@ fn clock_lines(
         .collect()
 }
 
+/// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
+/// which is `None`, and else a zone of the tz database.
 fn zone(
     text: &str,
     key: &str,

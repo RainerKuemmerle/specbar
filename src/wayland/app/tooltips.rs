@@ -68,8 +68,10 @@ impl App {
             },
             (Item::Buttons(_), _) => self.button_tooltip(self.button_at(item)?)?,
             (Item::Clock, _) => {
-                let format = &self.config.clock.tooltip;
-                clock::format(format, Timestamp::now(), &self.time_zone)
+                let clock = &self.config.clock;
+                let zone = clock.tooltip_zone.as_ref().unwrap_or(&self.time_zone);
+                let names = clock.names.as_deref();
+                clock::format(&clock.tooltip, Timestamp::now(), zone, names)
             }
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
@@ -118,7 +120,7 @@ impl App {
             self.tooltips.hover.dismiss();
             self.tooltips.delay = None;
         } else {
-            let menu = self.menus.busy();
+            let menu = self.menus.busy() || self.calendar.is_open();
             let wanted = self.pointer.over().filter(|_| !menu).filter(|(bar, item)| {
                 self.tip_text(*bar, *item)
                     .is_some_and(|text| tooltip::prepare(&text).is_some())

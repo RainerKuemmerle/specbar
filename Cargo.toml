@@ -12,6 +12,8 @@ cosmic-text = "0.19"
 jiff = "1"
 # PNG icons, with a size check before decoding.
 png = "0.18"
+# Month and day names and the first weekday of locales: glibc's data, as constants.
+pure-rust-locales = "0.8"
 # SVG icons. No text, fonts, embedded raster images or svgz.
 resvg = { version = "0.51", default-features = false }
 rustix = { version = "1.1", features = ["fs", "net", "time"] }

@@ -6,6 +6,8 @@
 pub mod apps;
 pub mod asb;
 pub mod battery;
+pub mod calendar;
+pub mod clipboard;
 pub mod clock;
 pub mod config;
 pub mod desktop;
@@ -16,6 +18,7 @@ pub mod icons;
 pub mod ipc;
 pub mod launcher;
 pub mod layout;
+pub mod locale;
 pub mod menu;
 pub mod paint;
 pub mod placement;

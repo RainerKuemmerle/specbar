@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use crate::config::Line;
+use crate::locale::{self, Names};
 
 /// Where the zone comes from.
 #[derive(Debug)]
@@ -53,25 +54,52 @@ impl Zone {
     }
 }
 
-/// `format` at `now`.
-pub fn format(format: &str, now: Timestamp, zone: &TimeZone) -> String {
+/// `format` at `now`, with the names of `names` if there are any.
+pub fn format(format: &str, now: Timestamp, zone: &TimeZone, names: Option<&Names>) -> String {
+    let time = now.to_zoned_datetime(zone.clone());
+    let translated = names.map(|names| locale::translate(format, names, time.date()));
+    let format = translated.as_deref().unwrap_or(format);
     // The formats are checked when the configuration is read.
-    jiff::fmt::strtime::format(format, &now.to_zoned_datetime(zone.clone())).unwrap_or_default()
+    jiff::fmt::strtime::format(format, &time).unwrap_or_default()
 }
 
-/// The text of each line at `now`.
-pub fn lines(lines: &[Line], now: Timestamp, zone: &TimeZone) -> Vec<String> {
+/// The text of each line at `now`, each in its own zone or else in the system's.
+pub fn lines(
+    lines: &[Line],
+    now: Timestamp,
+    system: &TimeZone,
+    names: Option<&Names>,
+) -> Vec<String> {
     lines
         .iter()
-        .map(|line| format(&line.format, now, zone))
+        .map(|line| {
+            let zone = line.zone.as_ref().unwrap_or(system);
+            format(&line.format, now, zone, names)
+        })
         .collect()
 }
 
-/// How often the text can change, in seconds: every second if a format shows them, else every
-/// minute.
-pub fn step(formats: &[Line]) -> i64 {
-    let at = |second| lines(formats, Timestamp::constant(second, 0), &TimeZone::UTC);
+/// How often the text of `format` can change, in seconds: every second if it shows them, else
+/// every minute.
+pub fn step_of(format_: &str) -> i64 {
+    let at = |second| {
+        format(
+            format_,
+            Timestamp::constant(second, 0),
+            &TimeZone::UTC,
+            None,
+        )
+    };
     if at(0) == at(1) { 60 } else { 1 }
+}
+
+/// The shortest of the steps of the lines.
+pub fn step(lines: &[Line]) -> i64 {
+    lines
+        .iter()
+        .map(|line| step_of(&line.format))
+        .min()
+        .unwrap_or(60)
 }
 
 /// The next multiple of `step` after `seconds` since the epoch. Zone offsets are whole minutes,
@@ -123,13 +151,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn lines_have_their_own_zones_and_names() {
+        let mut shown = Config::default().clock.lines;
+        shown[0].format = "%a %d %B".to_owned();
+        shown[1].zone = Some(TimeZone::get("Asia/Tokyo").unwrap());
+        let now: Timestamp = "2026-03-01T23:30:00Z".parse().unwrap();
+        let german = Names::find("de_DE").unwrap();
+        let show = |names| lines(&shown, now, &TimeZone::UTC, names);
+        assert_eq!(show(None), ["Sun 01 March", "08:30"]);
+        assert_eq!(show(Some(&german)), ["So 01 März", "08:30"]);
+    }
+
+    #[test]
     fn the_default_lines_follow_the_zone_file() {
         let dir = std::env::temp_dir().join(format!("specbar-zone-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let zone = Zone::File(dir.join("localtime"));
         let config = Config::default();
         let now: Timestamp = "2026-12-23T23:42:59Z".parse().unwrap();
-        let show = || lines(&config.clock.lines, now, &zone.load());
+        let show = || lines(&config.clock.lines, now, &zone.load(), None);
 
         // missing and broken files fall back to UTC
         assert_eq!(show(), ["23 Dec", "23:42"]);

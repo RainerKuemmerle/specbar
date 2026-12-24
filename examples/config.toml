@@ -146,9 +146,42 @@ background = "box"
 padding = [1, 1] # inside the border
 spacing = 0      # between lines
 color = "#e7e7e7 80"
-command = "gsimplecal" # left click, run by `sh -c`; "" for none
+command = "calendar" # left click: the built-in calendar, a command for `sh -c`, or "" for none
 tooltip = "%Y-%m-%d %H:%M:%S" # ticks each second while shown; "" for none
+timezone = ""         # such as "America/New_York"; "" for the system's
+tooltip_timezone = "" # "" for `timezone`
+locale = ""           # of month and day names, such as "de_DE"; "" for English
 lines = [
     { format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" },
     { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" },
 ]
+
+[calendar] # opened by a click on the clock
+background = "tooltip"
+padding = [6, 6] # inside the border
+font = "UbuntuMono Nerd Font Mono 10"         # the days, week numbers and further clocks
+header_font = "UbuntuMono Nerd Font Mono 10"  # month and year
+weekday_font = "UbuntuMono Nerd Font Mono 10" # the row of weekday names
+color = "#e7e7e7 80"
+dimmed_color = "#e7e7e7 35" # days of the neighbouring months
+weekend = ["saturday", "sunday"]
+weekend_color = "#e78284"
+week_color = "#e7e7e7 55" # week numbers and labels of further clocks
+header_background = "active"
+label_background = "active" # behind weekday names and week numbers
+today_background = "task-active"
+hover_background = "item"
+grid = true
+grid_color = "#808080 35"
+week_numbers = "iso"   # "iso", "us", "first-full-week" or "off"
+first_weekday = "auto" # the locale's, or "monday" and so on
+weekdays = "short"     # "short", "single", "long" or "none"
+date_format = "%d.%m.%Y" # of a clicked day, for the clipboard
+locale = ""   # "" for clock.locale, or else the system's
+timezone = "" # "" for clock.timezone
+clocks = []   # further clocks below the month, see below
+
+# [[calendar.clocks]]
+# label = "New York"
+# timezone = "America/New_York"
+# format = "%a %H:%M"

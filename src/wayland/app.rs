@@ -12,8 +12,8 @@ use std::task::{Context, Poll};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
-    wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_data_device::WlDataDevice, wl_keyboard, wl_output,
+    wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_cursor::CursorTheme;
@@ -44,6 +44,7 @@ use zruntime::{Runtime, Shared};
 
 mod battery;
 mod buttons;
+mod calendar;
 mod keyboard;
 mod menu;
 mod tooltips;
@@ -51,6 +52,7 @@ mod tray;
 mod volume;
 
 use self::battery::BatteryState;
+use self::calendar::CalendarState;
 use self::menu::Menus;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
@@ -62,7 +64,7 @@ use super::toplevels::{self, Toplevels};
 use super::workspaces::{self, ExtWorkspaces};
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{self, Action, ButtonFace, Config, Item, Line};
+use crate::config::{self, Action, ButtonFace, ClockClick, Config, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::ipc::client::{Client, Timing, Update};
@@ -185,9 +187,19 @@ struct Seat {
     proxy: wl_seat::WlSeat,
     pointer: Option<(wl_pointer::WlPointer, Option<WpCursorShapeDeviceV1>)>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// For the clipboard; made when something is first copied.
+    data_device: Option<WlDataDevice>,
 }
 
 impl Seat {
+    fn drop_data_device(&mut self) {
+        if let Some(device) = self.data_device.take()
+            && device.version() >= 2
+        {
+            device.release();
+        }
+    }
+
     fn drop_keyboard(&mut self) {
         if let Some(keyboard) = self.keyboard.take()
             && keyboard.version() >= 3
@@ -240,6 +252,7 @@ pub struct App {
     tooltip_step: i64,
     tooltips: Tooltips,
     menus: Menus,
+    calendar: CalendarState,
     runtime: Runtime<Shared>,
     text: Text,
     metrics: Option<Vec<LineMetrics>>,
@@ -326,10 +339,8 @@ impl App {
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
             step: clock::step(&config.clock.lines),
-            tooltip_step: clock::step(&[Line {
-                format: config.clock.tooltip.clone(),
-                font: config.tooltip.font.clone(),
-            }]),
+            tooltip_step: clock::step_of(&config.clock.tooltip),
+            calendar: CalendarState::new(runtime),
             tooltips: Tooltips::default(),
             menus: Menus::default(),
             runtime: runtime.clone(),
@@ -398,7 +409,12 @@ impl App {
         {
             return;
         }
-        let lines = clock::lines(&self.config.clock.lines, Timestamp::now(), &self.time_zone);
+        let lines = clock::lines(
+            &self.config.clock.lines,
+            Timestamp::now(),
+            &self.time_zone,
+            self.config.clock.names.as_deref(),
+        );
         let metrics = self.metrics.get_or_insert_with(|| {
             // No font is read if nothing shows text: the clock, or a count of hidden tasks.
             let shown = self
@@ -491,11 +507,14 @@ impl App {
         let tooltip = self.tooltips.shown().is_some_and(|(_, item)| {
             self.config.panel.items.get(item.module) == Some(&Item::Clock)
         });
-        let step = shown.then_some(if tooltip {
-            self.step.min(self.tooltip_step)
-        } else {
-            self.step
-        });
+        let mut step = self.step;
+        if tooltip {
+            step = step.min(self.tooltip_step);
+        }
+        if let Some(calendar) = self.calendar_step() {
+            step = step.min(calendar);
+        }
+        let step = shown.then_some(step);
         if step == self.armed {
             return;
         }
@@ -624,6 +643,7 @@ impl App {
     /// The end of a pointer frame: act once for each notch of the wheel over a task.
     fn scrolled(&mut self, seat: u32, queue: &QueueHandle<Self>) {
         self.menu_scrolled();
+        self.calendar_scrolled();
         let over = self.pointer.over();
         let notches = self.scroll.frame(over);
         let Some((_, item)) = over else {
@@ -703,11 +723,11 @@ impl App {
                 }
             }
             Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
-            Some(Item::Clock) if button == BTN_LEFT => {
-                if let Some(command) = &self.config.clock.command {
-                    self.children.borrow_mut().shell(command);
-                }
-            }
+            Some(Item::Clock) if button == BTN_LEFT => match &self.config.clock.command {
+                ClockClick::Calendar => self.open_calendar(item, (serial, seat), queue),
+                ClockClick::Run(command) => self.children.borrow_mut().shell(command),
+                ClockClick::Nothing => {}
+            },
             Some(Item::Launcher | Item::Buttons(_)) => {
                 if let Some(name) = self.button_at(item) {
                     let name = name.to_owned();
@@ -847,12 +867,14 @@ impl event_loop::App for App {
         self.update_tray();
         self.update_battery();
         self.update_volume();
-        if std::mem::take(&mut self.dirty) && self.ready {
+        let changed = std::mem::take(&mut self.dirty);
+        if changed && self.ready {
             self.create_bars(queue);
             self.check_pointer();
             self.draw_bars(queue);
         }
         self.update_menu(queue);
+        self.update_calendar(changed, queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -883,6 +905,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.menus.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.calendar.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.armed.is_some()
@@ -949,6 +974,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "ext_workspace_manager_v1" if app.ipc.enabled() => {
                         app.ext.manager = Some(bind!(workspaces::VERSION, ()));
                     }
+                    "wl_data_device_manager" => app.calendar.manager = Some(bind!(3, ())),
                     "xdg_wm_base" => globals.wm_base = Some(bind!(6, ())),
                     "xdg_activation_v1" => {
                         let manager: XdgActivationV1 = bind!(1, ());
@@ -970,6 +996,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                         proxy: bind!(8, name),
                         pointer: None,
                         keyboard: None,
+                        data_device: None,
                     }),
                     _ => {}
                 }
@@ -983,6 +1010,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 {
                     app.close_menu();
                 }
+                if app.outputs.iter().any(|o| {
+                    o.name == name && o.bar.as_ref().is_some_and(|b| app.calendar.on(b.id))
+                }) {
+                    app.close_calendar();
+                }
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
                     if seat.name != name {
@@ -990,6 +1022,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     }
                     seat.drop_pointer();
                     seat.drop_keyboard();
+                    seat.drop_data_device();
                     if seat.proxy.version() >= 5 {
                         seat.proxy.release();
                     }
@@ -1087,6 +1120,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
             zwlr_layer_surface_v1::Event::Closed => {
                 if app.menus.on(*id) {
                     app.close_menu();
+                }
+                if app.calendar.on(*id) {
+                    app.close_calendar();
                 }
                 let Some(output) = app
                     .outputs
@@ -1225,6 +1261,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.set_cursor(pointer, serial, scale, queue);
                     return;
                 }
+                if app.calendar_enter(&surface, surface_x, surface_y) {
+                    let scale = app.calendar.scale().div_ceil(crate::paint::UNSCALED);
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 let Some((id, scale)) = app.outputs.iter().find_map(|o| {
                     let bar = o.bar.as_ref().filter(|b| *b.surface() == surface)?;
                     Some((bar.id, bar.scale(o.scale).div_ceil(crate::paint::UNSCALED)))
@@ -1244,6 +1285,8 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 if app.menus.under.is_some() {
                     app.menu_motion(surface_x, surface_y);
+                } else if app.calendar.under {
+                    app.calendar_motion(surface_x, surface_y);
                 } else if let Some(id) = app.pointer_bar {
                     app.tooltips.dismissed &= app.pointer.holding();
                     app.pointer_at(id, surface_x, surface_y);
@@ -1251,6 +1294,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             }
             wl_pointer::Event::Leave { .. } => {
                 app.menu_leave();
+                app.calendar_leave();
                 app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
@@ -1267,11 +1311,18 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     // A press on the bar ends a menu, and does nothing else.
                     if app.menus.under.is_none() && app.menus.busy() {
                         app.close_menu();
+                    } else if !app.calendar.under && app.calendar.is_open() {
+                        // As with a menu: it closes, and nothing else.
+                        app.close_calendar();
                     } else {
                         app.pointer.pressed(button);
                     }
                 } else if app.menus.under.is_some() {
                     app.menu_click((serial, *seat), queue);
+                } else if app.calendar.under {
+                    if button == BTN_LEFT {
+                        app.calendar_click((serial, *seat), queue);
+                    }
                 } else if let Some(((_, item), button)) = app.pointer.released(button) {
                     app.click(item, button, (serial, *seat), queue);
                 }
@@ -1285,6 +1336,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.dismiss_by_wheel();
                 app.scroll.distance(value);
                 app.menus.scroll.distance(value);
+                app.calendar.scroll.distance(value);
                 // Without frames, each event stands alone.
                 if pointer.version() < 5 {
                     app.scrolled(*seat, queue);
@@ -1297,6 +1349,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.dismiss_by_wheel();
                 app.scroll.value120(value120);
                 app.menus.scroll.value120(value120);
+                app.calendar.scroll.value120(value120);
             }
             wl_pointer::Event::AxisDiscrete {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
@@ -1305,6 +1358,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.dismiss_by_wheel();
                 app.scroll.discrete(discrete);
                 app.menus.scroll.discrete(discrete);
+                app.calendar.scroll.discrete(discrete);
             }
             wl_pointer::Event::AxisStop {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
@@ -1312,6 +1366,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 app.scroll.stop();
                 app.menus.scroll.stop();
+                app.calendar.scroll.stop();
             }
             wl_pointer::Event::Frame => app.scrolled(*seat, queue),
             _ => {}
@@ -1341,6 +1396,7 @@ impl App {
             .iter_mut()
             .filter_map(|o| o.bar.as_mut()?.popup.as_mut())
             .chain(self.menus.popups())
+            .chain(self.calendar.popup())
             .find(|p| p.id == id)
     }
 }
@@ -1378,6 +1434,7 @@ impl Dispatch<XdgPopup, u32> for App {
                 }
             }
             xdg_popup::Event::PopupDone if app.menus.has(*id) => app.close_menu(),
+            xdg_popup::Event::PopupDone if app.calendar.has(*id) => app.close_calendar(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
                 // Closed by the compositor: not to be opened again before the pointer moves.
                 app.tooltips.dismissed = true;

@@ -289,6 +289,7 @@ impl App {
         let Some(anchor) = popup::beside(size, target) else {
             return;
         };
+        self.close_calendar();
         self.tooltips.dismissed = true;
         self.close_tooltip();
         for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {

@@ -11,7 +11,7 @@ specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is us
 - Lengths are logical pixels; the output's scale is applied on top.
 
 The defaults imitate one particular tint2 setup, so a few of them (the launcher's applications,
-the `gsimplecal` command) will not suit you. [examples/config.toml](../examples/config.toml) lists
+the fonts) may not suit you. [examples/config.toml](../examples/config.toml) lists
 all defaults in one file.
 
 ## A small example
@@ -27,7 +27,7 @@ apps = [
 ]
 
 [clock]
-command = "gsimplecal"
+locale = "de_DE"
 ```
 
 ## Values
@@ -339,21 +339,24 @@ your buttons (their `tooltip`), tray icons (the title and description the applic
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `spacing` | integer, 0 to 1000 | `0` | `2` | Space between lines |
 | `color` | colour | `"#e7e7e7 80"` | `"#ffcc00"` | Colour of the text, and of `+N` |
-| `command` | string | `"gsimplecal"` | `"gsimplecal"` | Run by `sh -c` on a left click; `""` for none |
+| `command` | string | `"calendar"` | `"gsimplecal"` | What a left click does: `"calendar"` opens the built-in [calendar](#calendar), `""` does nothing, anything else is run by `sh -c` |
+| `timezone` | time zone | `""` | `"America/New_York"` | Of the clock, its tooltip and the calendar. See [time zones](#time-zones) |
+| `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
+| `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
 | `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" }, { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
 
-The zone is that of `TZ` or else of `/etc/localtime`, and changes to the latter are followed.
 The clock wakes once a minute, or once a second while a format with seconds is shown.
 
 ## `[[clock.lines]]`
 
-The same lines can be written one table each. Both keys are required.
+The same lines can be written one table each. `format` and `font` are required.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `format` | time format | required | `"%H:%M"` | The text of the line |
 | `font` | font | required | `"Ubuntu Mono 10"` | Its font |
+| `timezone` | time zone | `""` | `"Asia/Tokyo"` | Of this line; `""` for `clock.timezone` |
 
 ```toml
 [[clock.lines]]
@@ -364,6 +367,93 @@ font = "Liberation Sans 8"
 format = "%H:%M"
 font = "Liberation Sans 10"
 ```
+
+## `[calendar]`
+
+A left click on the clock opens a month beside the bar (with `clock.command = "calendar"`, the
+default). Today is marked, weekends have a colour, and the column at the left has the week
+numbers. It closes on Escape, on a click elsewhere or on the clock again.
+
+- The arrows and the wheel change the month; a click on the title goes back to today.
+- Keys: Left or Page Up and Right or Page Down change the month, Up and Down the year, Home goes
+  back to today.
+- A click on a day copies its date (`date_format`) to the clipboard; the title shows the text for
+  a moment. specbar holds the clipboard, so the date can be pasted until something else is copied
+  or specbar ends; a clipboard manager keeps it longer.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"tooltip"` | `"box"` | Behind the calendar |
+| `padding` | `[x, y]`, 0 to 1000 | `[6, 6]` | `[4, 4]` | Space inside the border |
+| `font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 11"` | Days, week numbers and further clocks |
+| `header_font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 11"` | Month and year |
+| `weekday_font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 9"` | The row of weekday names |
+| `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Text |
+| `dimmed_color` | colour | `"#e7e7e7 35"` | `"#808080"` | Days of the neighbouring months |
+| `weekend` | list of days | `["saturday", "sunday"]` | `["friday", "saturday"]` | Which days are the weekend; English names in lower case |
+| `weekend_color` | colour | `"#e78284"` | `"#ff0000"` | Weekend days and their names |
+| `week_color` | colour | `"#e7e7e7 55"` | `"#808080"` | Week numbers, and the labels of further clocks |
+| `header_background` | background name | `"active"` | `"none"` | Behind the title and arrows |
+| `label_background` | background name | `"active"` | `"none"` | Behind weekday names and week numbers |
+| `today_background` | background name | `"task-active"` | `"box"` | The mark of today |
+| `hover_background` | background name | `"item"` | `"none"` | Behind what the pointer is on, and of the day just copied |
+| `grid` | boolean | `true` | `false` | Lines between the cells |
+| `grid_color` | colour | `"#808080 35"` | `"#404040"` | Of the lines |
+| `week_numbers` | string | `"iso"` | `"off"` | `"iso"`, `"us"`, `"first-full-week"` or `"off"`, see [week numbers](#week-numbers) |
+| `first_weekday` | string | `"auto"` | `"sunday"` | First column: `"auto"` for the locale's, or an English day name in lower case |
+| `weekdays` | string | `"short"` | `"single"` | Weekday names: `"short"` (Mo), `"single"` (M), `"long"` (Montag) or `"none"` |
+| `date_format` | time format | `"%d.%m.%Y"` | `"%Y-%m-%d"` | What a click on a day copies |
+| `locale` | locale | `""` | `"de_DE"` | Of the calendar; `""` for `clock.locale`, or else the system's |
+| `timezone` | time zone | `""` | `"Europe/Berlin"` | Which day is today; `""` for `clock.timezone` |
+| `clocks` | up to 8 clocks | `[]` | `[{ label = "Tokyo", timezone = "Asia/Tokyo" }]` | [Further clocks](#calendarclocks) below the month |
+
+## `[[calendar.clocks]]`
+
+Further clocks below the month. They run only while the calendar is open.
+
+```toml
+[[calendar.clocks]]
+label = "New York"
+timezone = "America/New_York"
+
+[[calendar.clocks]]
+label = "Here"
+timezone = "local"
+format = "%b %-d %H:%M:%S"
+```
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `label` | string | `""` | `"Tokyo"` | Shown at the left |
+| `timezone` | time zone | `""` | `"Asia/Tokyo"` | `""` for the calendar's |
+| `format` | time format | `"%H:%M"` | `"%a %H:%M"` | Shown at the right |
+
+### Week numbers
+
+The column shows, for each row, the number of the week that holds most of the row's days. That
+matters when `first_weekday` differs from the day on which the numbering's weeks start.
+
+| `week_numbers` | Weeks start on | Week 1 |
+|---|---|---|
+| `"iso"` | Monday | holds the first Thursday of the year (ISO 8601) |
+| `"us"` | Sunday | holds 1 January |
+| `"first-full-week"` | the calendar's first day | is the first whole week of the year; the days before it are week 0, as with `%U` and `%W` |
+
+### Time zones
+
+A time zone is a name of the tz database such as `"Europe/Berlin"`, read from
+`/usr/share/zoneinfo` (or `$TZDIR`). `"local"` is the system's zone, and `""` inherits as the
+table of the key says; with nothing set, everything is in the system's zone, which is that of
+`TZ` or else of `/etc/localtime`. Changes of `/etc/localtime` are followed. An unknown name is
+an error; without a tz database only `"UTC"` and `"local"` can be named.
+
+### Locales
+
+A locale is named as glibc does: `"de_DE"`, `"en_GB"`, `"C"`; a codeset such as `.UTF-8` is
+ignored. The names come with specbar, so the locale need not be installed. Only `%a %A %b %B %h`
+are translated; `%c`, `%x`, `%X` and `%p` stay English. The calendar without a `locale` of its own
+or of the clock takes the system's (`LC_ALL`, `LC_TIME`, `LANG`), and English if that one is
+unknown.
 
 ## `[background.NAME]`
 

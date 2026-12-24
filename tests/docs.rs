@@ -62,6 +62,13 @@ impl Row {
     /// The table of the section, empty. `box` stands for `NAME`: several items use it, so that
     /// what a key changes can be seen.
     fn table(&self) -> String {
+        if self.section == "calendar.clocks" {
+            return "[[calendar.clocks]]\n".to_owned();
+        }
+        if self.section == "clock.lines" {
+            // A line with what every line must have.
+            return "[[clock.lines]]\nformat = \"%H\"\nfont = \"Sans 8\"\n".to_owned();
+        }
         let table = format!("[{}]\n", self.section.replace("NAME", "box"));
         if self.section == "button.NAME" {
             // What every button must have.
@@ -89,7 +96,8 @@ impl Row {
         }
         let other = match key.as_str() {
             "format" => "font = \"Sans 8\"",
-            _ => "format = \"%H\"",
+            "font" => "format = \"%H\"",
+            _ => "format = \"%H\"\nfont = \"Sans 8\"",
         };
         format!("[[clock.lines]]\n{other}\n{key} = {value}\n")
     }
@@ -159,6 +167,9 @@ fn keys() -> Vec<(String, String)> {
     }
     for key in accepted("[[clock.lines]]\nunknown = 1") {
         add("clock.lines", key);
+    }
+    for key in accepted("[[calendar.clocks]]\nunknown = 1") {
+        add("calendar.clocks", key);
     }
     keys
 }

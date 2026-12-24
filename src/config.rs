@@ -2,22 +2,30 @@
 //! See `specs/002-bar-with-clock/contracts/config.md` and
 //! `specs/003-launcher/contracts/config.md`, `specs/004-taskbar/contracts/config.md`,
 //! `specs/005-workspace-taskbars/contracts/config.md` and
-//! `specs/006-tooltips/contracts/config.md`; all keys are in `docs/configuration.md`.
+//! `specs/006-tooltips/contracts/config.md` and `specs/014-calendar/contracts/config.md`; all
+//! keys are in `docs/configuration.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use jiff::civil::Weekday;
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::de::{Deserializer, Error as _};
 use toml::Spanned;
 
 use crate::asb::Asb;
+use crate::calendar::Numbering;
+use crate::locale::Names;
 use crate::style::{Background, Color, Paint};
 
 /// No configuration needs more than this.
 const MAX_FILE: u64 = 1 << 20;
+
+/// More further clocks than this do not fit under a month.
+const MAX_CLOCKS: usize = 8;
 
 /// What refers to buttons in `panel.items` and `launcher.apps` begins with.
 pub const BUTTON: &str = "button:";
@@ -79,6 +87,7 @@ pub enum ButtonFace {
 pub struct Config {
     pub panel: Panel,
     pub clock: Clock,
+    pub calendar: Calendar,
     pub launcher: Launcher,
     pub taskbar: Taskbar,
     pub tooltip: Tooltip,
@@ -267,11 +276,79 @@ pub struct Clock {
     /// Between lines.
     pub spacing: u32,
     pub color: Color,
-    /// Run by `sh -c` on a left click.
-    pub command: Option<String>,
+    /// What a left click does.
+    pub command: ClockClick,
     /// The format of its tooltip; empty for none.
     pub tooltip: String,
+    /// Of the tooltip; `None` is the system's zone, as everywhere.
+    pub tooltip_zone: Option<TimeZone>,
+    /// The names that `%a %A %b %B` show; `None` leaves them as `strftime` says them.
+    pub names: Option<Box<Names>>,
     pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ClockClick {
+    /// Opens the built-in calendar.
+    Calendar,
+    /// Run by `sh -c`.
+    Run(String),
+    Nothing,
+}
+
+/// How the weekdays are written over a calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Weekdays {
+    Short,
+    Single,
+    Long,
+    None,
+}
+
+/// A further clock below the calendar's month.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorldClock {
+    pub label: String,
+    pub zone: Option<TimeZone>,
+    /// A `strftime` format.
+    pub format: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Calendar {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub header_font: Font,
+    pub weekday_font: Font,
+    pub color: Color,
+    /// Of the days of the neighbouring months.
+    pub dimmed_color: Color,
+    pub weekend_color: Color,
+    pub week_color: Color,
+    pub weekend: Vec<Weekday>,
+    /// Behind the title and the arrows.
+    pub header_background: Option<Background>,
+    /// Behind the weekday names and the week numbers.
+    pub label_background: Option<Background>,
+    pub today_background: Option<Background>,
+    /// Behind what the pointer is on.
+    pub hover_background: Option<Background>,
+    pub grid: bool,
+    pub grid_color: Color,
+    /// `None` for no column of week numbers.
+    pub week_numbers: Option<Numbering>,
+    /// `None` for the locale's.
+    pub first_weekday: Option<Weekday>,
+    pub weekdays: Weekdays,
+    /// Of a clicked day, for the clipboard.
+    pub date_format: String,
+    /// `None` for those of the system's locale.
+    pub names: Option<Box<Names>>,
+    pub zone: Option<TimeZone>,
+    pub clocks: Vec<WorldClock>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -279,6 +356,7 @@ pub struct Line {
     /// A `strftime` format.
     pub format: String,
     pub font: Font,
+    pub zone: Option<TimeZone>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -365,7 +443,9 @@ impl Default for Config {
                 family: "UbuntuMono Nerd Font Mono".to_owned(),
                 size,
             },
+            zone: None,
         };
+        let calendar_font = line("", 10.0).font;
         Self {
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
@@ -427,9 +507,36 @@ impl Default for Config {
                 padding: [1, 1],
                 spacing: 0,
                 color: Color::rgb(0xe7e7e7, 80),
-                command: Some("gsimplecal".to_owned()),
+                command: ClockClick::Calendar,
                 tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
+                tooltip_zone: None,
+                names: None,
                 lines: vec![line("%d %b", 8.0), line("%H:%M", 10.0)],
+            },
+            calendar: Calendar {
+                background: backgrounds.get("tooltip").copied(),
+                padding: [6, 6],
+                font: calendar_font.clone(),
+                header_font: calendar_font.clone(),
+                weekday_font: calendar_font,
+                color: Color::rgb(0xe7e7e7, 80),
+                dimmed_color: Color::rgb(0xe7e7e7, 35),
+                weekend_color: Color::rgb(0xe78284, 100),
+                week_color: Color::rgb(0xe7e7e7, 55),
+                weekend: vec![Weekday::Saturday, Weekday::Sunday],
+                header_background: backgrounds.get("active").copied(),
+                label_background: backgrounds.get("active").copied(),
+                today_background: builtin_backgrounds().remove("task-active"),
+                hover_background: item,
+                grid: true,
+                grid_color: Color::rgb(0x808080, 35),
+                week_numbers: Some(Numbering::Iso),
+                first_weekday: None,
+                weekdays: Weekdays::Short,
+                date_format: "%d.%m.%Y".to_owned(),
+                names: None,
+                zone: None,
+                clocks: Vec::new(),
             },
             tray: Tray {
                 background: box_,
@@ -534,6 +641,7 @@ impl Default for Config {
 struct File {
     panel: FilePanel,
     clock: FileClock,
+    calendar: FileCalendar,
     launcher: FileLauncher,
     taskbar: FileTaskbar,
     tooltip: FileTooltip,
@@ -726,6 +834,9 @@ struct FileClock {
     color: Option<Color>,
     command: Option<String>,
     tooltip: Option<Format>,
+    timezone: Option<Spanned<String>>,
+    tooltip_timezone: Option<Spanned<String>>,
+    locale: Option<Spanned<String>>,
     lines: Option<Spanned<Vec<FileLine>>>,
 }
 
@@ -734,6 +845,118 @@ struct FileClock {
 struct FileLine {
     format: Format,
     font: Font,
+    timezone: Option<Spanned<String>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileCalendar {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    header_font: Option<Font>,
+    weekday_font: Option<Font>,
+    color: Option<Color>,
+    dimmed_color: Option<Color>,
+    weekend_color: Option<Color>,
+    week_color: Option<Color>,
+    weekend: Option<Vec<Day>>,
+    header_background: Option<Spanned<String>>,
+    label_background: Option<Spanned<String>>,
+    today_background: Option<Spanned<String>>,
+    hover_background: Option<Spanned<String>>,
+    grid: Option<bool>,
+    grid_color: Option<Color>,
+    week_numbers: Option<WeekNumbers>,
+    first_weekday: Option<FirstWeekday>,
+    weekdays: Option<Weekdays>,
+    date_format: Option<Format>,
+    locale: Option<Spanned<String>>,
+    timezone: Option<Spanned<String>>,
+    clocks: Option<Spanned<Vec<FileWorldClock>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileWorldClock {
+    #[serde(default)]
+    label: String,
+    timezone: Option<Spanned<String>>,
+    format: Option<Format>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Day {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl From<Day> for Weekday {
+    fn from(day: Day) -> Self {
+        match day {
+            Day::Monday => Self::Monday,
+            Day::Tuesday => Self::Tuesday,
+            Day::Wednesday => Self::Wednesday,
+            Day::Thursday => Self::Thursday,
+            Day::Friday => Self::Friday,
+            Day::Saturday => Self::Saturday,
+            Day::Sunday => Self::Sunday,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FirstWeekday {
+    Auto,
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl From<FirstWeekday> for Option<Weekday> {
+    fn from(day: FirstWeekday) -> Self {
+        Some(match day {
+            FirstWeekday::Auto => return None,
+            FirstWeekday::Monday => Weekday::Monday,
+            FirstWeekday::Tuesday => Weekday::Tuesday,
+            FirstWeekday::Wednesday => Weekday::Wednesday,
+            FirstWeekday::Thursday => Weekday::Thursday,
+            FirstWeekday::Friday => Weekday::Friday,
+            FirstWeekday::Saturday => Weekday::Saturday,
+            FirstWeekday::Sunday => Weekday::Sunday,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum WeekNumbers {
+    Off,
+    Iso,
+    Us,
+    FirstFullWeek,
+}
+
+impl From<WeekNumbers> for Option<Numbering> {
+    fn from(numbers: WeekNumbers) -> Self {
+        match numbers {
+            WeekNumbers::Off => None,
+            WeekNumbers::Iso => Some(Numbering::Iso),
+            WeekNumbers::Us => Some(Numbering::Us),
+            WeekNumbers::FirstFullWeek => Some(Numbering::FirstFullWeek),
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -884,6 +1107,11 @@ impl Config {
         config.menu.item_background = backgrounds.get("item").copied();
         config.battery.background = backgrounds.get("active").copied();
         config.volume.background = backgrounds.get("box").copied();
+        config.calendar.background = backgrounds.get("tooltip").copied();
+        config.calendar.header_background = backgrounds.get("active").copied();
+        config.calendar.label_background = backgrounds.get("active").copied();
+        config.calendar.today_background = backgrounds.get("task-active").copied();
+        config.calendar.hover_background = backgrounds.get("item").copied();
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -1246,7 +1474,22 @@ impl Config {
             config.clock.color = color;
         }
         if let Some(command) = clock.command {
-            config.clock.command = Some(command).filter(|c| !c.trim().is_empty());
+            config.clock.command = match command.trim() {
+                "" => ClockClick::Nothing,
+                "calendar" => ClockClick::Calendar,
+                _ => ClockClick::Run(command),
+            };
+        }
+        let common = zone(text, "clock.timezone", clock.timezone, &None)?;
+        config.clock.tooltip_zone = zone(
+            text,
+            "clock.tooltip_timezone",
+            clock.tooltip_timezone,
+            &common,
+        )?;
+        config.clock.names = locale_names(text, "clock.locale", clock.locale)?;
+        for line in &mut config.clock.lines {
+            line.zone = common.clone();
         }
         if let Some(format) = clock.tooltip {
             config.clock.tooltip = format.0;
@@ -1259,11 +1502,108 @@ impl Config {
             config.clock.lines = lines
                 .into_inner()
                 .into_iter()
-                .map(|line| Line {
-                    format: line.format.0,
-                    font: line.font,
+                .map(|line| {
+                    Ok(Line {
+                        format: line.format.0,
+                        font: line.font,
+                        zone: zone(text, "clock.lines.timezone", line.timezone, &common)?,
+                    })
                 })
-                .collect();
+                .collect::<Result<_, Invalid>>()?;
+        }
+
+        let file = file.calendar;
+        let calendar = &mut config.calendar;
+        calendar.zone = zone(text, "calendar.timezone", file.timezone, &common)?;
+        calendar.names = match locale_names(text, "calendar.locale", file.locale)? {
+            Some(names) => Some(names),
+            None => config.clock.names.clone(),
+        };
+        for (value, field, key) in [
+            (file.background, &mut calendar.background, "background"),
+            (
+                file.header_background,
+                &mut calendar.header_background,
+                "header_background",
+            ),
+            (
+                file.label_background,
+                &mut calendar.label_background,
+                "label_background",
+            ),
+            (
+                file.today_background,
+                &mut calendar.today_background,
+                "today_background",
+            ),
+            (
+                file.hover_background,
+                &mut calendar.hover_background,
+                "hover_background",
+            ),
+        ] {
+            if let Some(name) = value {
+                *field = lookup(&format!("calendar.{key}"), name)?;
+            }
+        }
+        for (value, field) in [
+            (file.font, &mut calendar.font),
+            (file.header_font, &mut calendar.header_font),
+            (file.weekday_font, &mut calendar.weekday_font),
+        ] {
+            if let Some(font) = value {
+                *field = font;
+            }
+        }
+        for (value, field) in [
+            (file.color, &mut calendar.color),
+            (file.dimmed_color, &mut calendar.dimmed_color),
+            (file.weekend_color, &mut calendar.weekend_color),
+            (file.week_color, &mut calendar.week_color),
+            (file.grid_color, &mut calendar.grid_color),
+        ] {
+            if let Some(color) = value {
+                *field = color;
+            }
+        }
+        if let Some(padding) = file.padding {
+            calendar.padding = padding.map(|p| p.0);
+        }
+        if let Some(weekend) = file.weekend {
+            calendar.weekend = weekend.into_iter().map(Weekday::from).collect();
+        }
+        if let Some(grid) = file.grid {
+            calendar.grid = grid;
+        }
+        if let Some(numbers) = file.week_numbers {
+            calendar.week_numbers = numbers.into();
+        }
+        if let Some(first) = file.first_weekday {
+            calendar.first_weekday = first.into();
+        }
+        if let Some(weekdays) = file.weekdays {
+            calendar.weekdays = weekdays;
+        }
+        if let Some(format) = file.date_format {
+            calendar.date_format = format.0;
+        }
+        if let Some(clocks) = file.clocks {
+            if clocks.get_ref().len() > MAX_CLOCKS {
+                let what = format!("calendar.clocks: expected at most {MAX_CLOCKS} clocks");
+                return Err(invalid_at(text, clocks.span().start, what));
+            }
+            calendar.clocks = clocks
+                .into_inner()
+                .into_iter()
+                .map(|clock| {
+                    let inherited = calendar.zone.clone();
+                    Ok(WorldClock {
+                        label: clock.label,
+                        zone: zone(text, "calendar.clocks.timezone", clock.timezone, &inherited)?,
+                        format: clock.format.map_or_else(|| "%H:%M".to_owned(), |f| f.0),
+                    })
+                })
+                .collect::<Result<_, Invalid>>()?;
         }
         Ok(config)
     }
@@ -1282,6 +1622,44 @@ impl Config {
             Ok(text) => Self::parse(&text).map_err(|e| report(&e)),
             Err(e) if !required && e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(report(&e)),
+        }
+    }
+}
+
+/// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
+/// which is `None`, and else a zone of the tz database.
+fn zone(
+    text: &str,
+    key: &str,
+    name: Option<Spanned<String>>,
+    inherited: &Option<TimeZone>,
+) -> Result<Option<TimeZone>, Invalid> {
+    let Some(name) = name.filter(|name| !name.get_ref().is_empty()) else {
+        return Ok(inherited.clone());
+    };
+    if name.get_ref() == "local" {
+        return Ok(None);
+    }
+    TimeZone::get(name.get_ref()).map(Some).map_err(|_| {
+        let what = format!("{key}: unknown time zone {:?}", name.get_ref());
+        invalid_at(text, name.span().start, what)
+    })
+}
+
+/// The names of the locale that `name` asks for; `None` for `""` and no key.
+fn locale_names(
+    text: &str,
+    key: &str,
+    name: Option<Spanned<String>>,
+) -> Result<Option<Box<Names>>, Invalid> {
+    let Some(name) = name.filter(|name| !name.get_ref().is_empty()) else {
+        return Ok(None);
+    };
+    match Names::find(name.get_ref()) {
+        Some(names) => Ok(Some(Box::new(names))),
+        None => {
+            let what = format!("{key}: unknown locale {:?}", name.get_ref());
+            Err(invalid_at(text, name.span().start, what))
         }
     }
 }
@@ -1323,6 +1701,103 @@ mod tests {
     }
 
     #[test]
+    fn the_clock_opens_the_calendar_unless_told_otherwise() {
+        let command = |text: &str| Config::parse(text).unwrap().clock.command;
+        assert_eq!(command(""), ClockClick::Calendar);
+        assert_eq!(
+            command("[clock]\ncommand = \"calendar\""),
+            ClockClick::Calendar
+        );
+        assert_eq!(command("[clock]\ncommand = \"\""), ClockClick::Nothing);
+        let run = ClockClick::Run("gsimplecal".to_owned());
+        assert_eq!(command("[clock]\ncommand = \"gsimplecal\""), run);
+    }
+
+    #[test]
+    fn zones_are_inherited_and_local_is_the_systems() {
+        let config = Config::parse(
+            "[clock]\ntimezone = \"America/New_York\"\ntooltip_timezone = \"local\"\n\
+             lines = [{ format = \"%H\", font = \"a 8\" }, \
+             { format = \"%H\", font = \"a 8\", timezone = \"Asia/Tokyo\" }]\n\
+             [[calendar.clocks]]\nlabel = \"here\"\ntimezone = \"local\"\n\
+             [[calendar.clocks]]\n",
+        )
+        .unwrap();
+        let zone = |name| Some(TimeZone::get(name).unwrap());
+        let new_york = zone("America/New_York");
+        assert_eq!(config.clock.lines[0].zone, new_york);
+        assert_eq!(config.clock.lines[1].zone, zone("Asia/Tokyo"));
+        assert_eq!(config.clock.tooltip_zone, None);
+        assert_eq!(config.calendar.zone, new_york);
+        assert_eq!(config.calendar.clocks[0].zone, None);
+        assert_eq!(config.calendar.clocks[1].zone, new_york);
+        assert_eq!(config.calendar.clocks[1].format, "%H:%M");
+
+        // Also the built-in lines.
+        let config = Config::parse("[clock]\ntimezone = \"Asia/Tokyo\"").unwrap();
+        assert!(
+            config
+                .clock
+                .lines
+                .iter()
+                .all(|l| l.zone == zone("Asia/Tokyo"))
+        );
+        assert_eq!(config.clock.tooltip_zone, zone("Asia/Tokyo"));
+        let config = Config::parse("[calendar]\ntimezone = \"Asia/Tokyo\"").unwrap();
+        assert_eq!(config.clock.lines[0].zone, None);
+        assert_eq!(config.calendar.zone, zone("Asia/Tokyo"));
+    }
+
+    #[test]
+    fn the_calendar_takes_the_clocks_locale_unless_it_has_one() {
+        let de = Names::find("de_DE").map(Box::new);
+        let config = Config::parse("[clock]\nlocale = \"de_DE\"").unwrap();
+        assert_eq!(
+            (config.clock.names, config.calendar.names),
+            (de.clone(), de.clone())
+        );
+        let config = Config::parse("[calendar]\nlocale = \"de_DE.UTF-8\"").unwrap();
+        assert_eq!((config.clock.names, config.calendar.names), (None, de));
+    }
+
+    #[test]
+    fn unknown_zones_and_locales_name_the_key() {
+        for (text, key) in [
+            ("[clock]\ntimezone = \"Mars/Base\"", "clock.timezone"),
+            (
+                "[clock]\ntooltip_timezone = \"x\"",
+                "clock.tooltip_timezone",
+            ),
+            (
+                "[clock]\nlines = [{ format = \"%H\", font = \"a 8\", timezone = \"x\" }]",
+                "clock.lines.timezone",
+            ),
+            ("[calendar]\ntimezone = \"x\"", "calendar.timezone"),
+            (
+                "[[calendar.clocks]]\ntimezone = \"x\"",
+                "calendar.clocks.timezone",
+            ),
+            ("[clock]\nlocale = \"xx_XX\"", "clock.locale"),
+            ("[calendar]\nlocale = \"german\"", "calendar.locale"),
+            ("[calendar]\nfirst_weekday = \"Montag\"", "first_weekday"),
+            ("[calendar]\nweek_numbers = \"jp\"", "week_numbers"),
+            ("[calendar]\ndate_format = \"%!\"", "date_format"),
+            (
+                "[calendar]\ntoday_background = \"nope\"",
+                "calendar.today_background",
+            ),
+        ] {
+            let error = error(text);
+            assert!(
+                error.contains(key) && error.contains("line "),
+                "{text}: {error}"
+            );
+        }
+        let many = "[[calendar.clocks]]\n".repeat(MAX_CLOCKS + 1);
+        assert!(error(&many).contains("calendar.clocks"));
+    }
+
+    #[test]
     fn an_empty_file_is_the_default() {
         assert_eq!(Config::parse("").unwrap(), Config::default());
     }
@@ -1337,7 +1812,7 @@ mod tests {
         assert_eq!(config.panel.items, [Item::Clock]);
         assert_eq!(config.panel.spacing, 2);
         assert_eq!(config.clock.padding, [3, 4]);
-        assert_eq!(config.clock.command, None);
+        assert_eq!(config.clock.command, ClockClick::Nothing);
         assert_eq!(config.clock.lines, Config::default().clock.lines);
     }
 

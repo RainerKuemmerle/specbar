@@ -1,6 +1,6 @@
 //! The keyboard of the seats. The bar's surfaces never ask for it: it has it only while a popup
 //! holds a grab, such as a menu, for which the compositor hands it over. So the keys that arrive
-//! here are meant for that popup, and all the bar makes of them is Escape.
+//! here are meant for that popup: Escape for any, and the calendar's keys.
 
 use wayland_client::protocol::wl_keyboard;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
@@ -13,7 +13,11 @@ const KEY_ESC: u32 = 1;
 impl App {
     /// Steps back from what has the keyboard: the innermost submenu, then the menu.
     fn escape(&mut self) {
-        self.menu_escape();
+        if self.calendar.is_open() {
+            self.close_calendar();
+        } else {
+            self.menu_escape();
+        }
     }
 }
 
@@ -28,12 +32,16 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for App {
     ) {
         // The keymap's file is closed by dropping the event.
         if let wl_keyboard::Event::Key {
-            key: KEY_ESC,
+            key,
             state: WEnum::Value(wl_keyboard::KeyState::Pressed),
             ..
         } = event
         {
-            app.escape();
+            if key == KEY_ESC {
+                app.escape();
+            } else {
+                app.calendar_key(key);
+            }
         }
     }
 }

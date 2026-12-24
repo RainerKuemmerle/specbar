@@ -53,10 +53,10 @@ With `mark_occupied` and the labwc IPC, cells of workspaces with windows carry a
 - **FR-004**: `cell_size` `[width, height]`, default `[24, 20]`. Across the bar cells shrink to
   share the room; below 10 px fewer stand across. Along the bar they shrink, to 10 px, when the
   module does not fit beside the other items; then only as many lines as fit are shown, the page
-  with the current workspace.
+  with the current workspace. The module takes at most half of the bar's length.
 - **FR-005**: `label` is `"number"` (default), `"name"` or `"none"`. A name is one line of at most
-  32 characters without control characters; an empty one shows the number. In a horizontal bar
-  cells with names widen to the widest, up to 120 px. A label wider than its cell shows its start
+  32 characters without control characters; an empty one shows the number. Cells with names
+  widen to the widest, up to 120 px, as far as the bar allows. A label wider than its cell shows its start
   and is cut off. A cell lower than the text shows no label.
 - **FR-006**: Left click switches. Wheel up is the previous workspace, down the next, one per
   notch, with no wrapping at the ends, anywhere on the module. Notches count from the workspace
@@ -66,8 +66,9 @@ With `mark_occupied` and the labwc IPC, cells of workspaces with windows carry a
 - **FR-008**: `mark_occupied` (default false) draws a mark in `mark_color` on each workspace with
   a window, minimized ones too. Windows on all workspaces do not count, nor do windows the IPC has
   not placed. Without the IPC there is no mark and nothing else changes.
-- **FR-009**: Backgrounds: `background` for the module, `cell_background` and `current_background`
-  for the cells, each with normal, hover and pressed paint.
+- **FR-009**: Backgrounds: `background` for the module, `cell_background` (a new built-in `cell`,
+  visible without a label and under the pointer) and `current_background`, each with normal,
+  hover and pressed paint.
 - **FR-010**: Where one column (or row) of cells stands across the bar, a cell is clickable over
   the whole thickness.
 - **FR-011**: Without the item, the bar is pixel-identical to before and wakes no more often.

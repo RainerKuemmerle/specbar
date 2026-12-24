@@ -16,9 +16,9 @@
 - [X] T009 [US3] `tests/restart.rs`: killed bar returns, launched programs survive, gives up, no restart for config and usage errors, signals, lost compositor; `tests/idle.rs` counts both processes
 
 ## Phase 4: Package (US4)
-- [ ] T010 [P] [US4] `debian/` (control, rules, changelog, copyright, manual page, licence collection), `.gitignore`
-- [ ] T011 [US4] Build in the scratch directory, list, run from the extracted tree in the rig, lintian
+- [X] T010 [P] [US4] `debian/` (control, rules, changelog, copyright, manual page, licence collection), `.gitignore`
+- [X] T011 [US4] Build in the scratch directory, list, run from the extracted tree in the rig, lintian
 
 ## Phase 5: Proof and documents
-- [ ] T012 Rig: reload, per monitor, hotplug, crash with a real labwc; pixel and wakeup comparison with the old build; memory
-- [ ] T013 README, `docs/`, `examples/`, `CLAUDE.md`, `quickstart.md`
+- [X] T012 Rig: reload, per monitor, hotplug, crash with a real labwc; pixel and wakeup comparison with the old build; memory
+- [X] T013 README, `docs/`, `examples/`, `CLAUDE.md`, `quickstart.md`

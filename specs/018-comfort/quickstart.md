@@ -30,6 +30,13 @@ windows of `toplevels`, stub commands.
 The bar of the build before this feature and of the new one, same rig and configuration: no
 pixel differs. Idle wakeups, CPU time and memory: [performance](../../docs/performance.md).
 
+## Package
+
+`dpkg-buildpackage -b -us -uc -d` on a copy of the tree with `vendor/` and an empty `CARGO_HOME`
+(debhelper 13 unpacked beside it, not installed): the tests pass in the build, lintian
+`--pedantic` reports nothing, the unpacked `usr/bin/specbar` draws its bar in the rig and ends
+with status 0. `harfrust` 0.5.2 ships no licence file; the collected file names its licence only.
+
 ## Not tried
 
 A real monitor (hotplug, make and model in the description), a real dotfile manager's switch

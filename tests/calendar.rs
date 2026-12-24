@@ -1,0 +1,596 @@
+//! The calendar: the popup asked of a compositor played by hand, the keys and the pointer on it,
+//! and the clipboard. Which days it shows is found out as a user would: by clicking one and
+//! pasting it.
+
+mod common;
+
+use std::io::{Read, Write};
+use std::mem::MaybeUninit;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+use common::session::{LEFT, Popups, REGISTRY, RIGHT, Request, SERVER, Session};
+use common::{Fake, event};
+use jiff::civil::{Date, Weekday};
+use jiff::tz::TimeZone;
+use specbar::calendar::{self, Month};
+
+/// Of the compositor's requests and events.
+const DESTROY: u16 = 0;
+const COMMIT: u16 = 6;
+const ATTACH: u16 = 1;
+/// `wl_seat.capabilities` of a pointer and a keyboard.
+const POINTER_AND_KEYBOARD: u32 = 3;
+const ESC: u32 = 1;
+const HOME: u32 = 102;
+const UP: u32 = 103;
+const PAGEUP: u32 = 104;
+const LEFTWARDS: u32 = 105;
+const RIGHTWARDS: u32 = 106;
+const DOWN: u32 = 108;
+/// The height of the pointer over the clock, which is all the bar shows.
+const CLOCK: u32 = 10;
+
+/// Without anything that would make the sizes hard to tell.
+const CALENDAR: &str = "[calendar]\nbackground = \"none\"\npadding = [0, 0]\ngrid = false\n\
+    week_numbers = \"off\"\nweekdays = \"none\"\nfirst_weekday = \"monday\"\n\
+    date_format = \"%Y-%m-%d\"\n";
+
+/// A calendar as the bar asked for it.
+struct Calendar {
+    surface: u32,
+    popup: u32,
+    width: u32,
+    height: u32,
+}
+
+impl Calendar {
+    /// The middle of the day at `n` of the 42, counted row by row.
+    fn day(&self, n: usize) -> (u32, u32) {
+        // Header, gap and six rows of one font: see `calendar::view`.
+        assert_eq!((self.height - 36) % 7, 0, "{}", self.height);
+        let font = (self.height - 36) / 7;
+        let (column, row) = (n as u32 % 7, n as u32 / 7);
+        let x = self.width / 7 * column + self.width / 14;
+        (x, font + 12 + row * (font + 4) + font / 2)
+    }
+
+    fn previous(&self) -> (u32, u32) {
+        (self.width / 14, 10)
+    }
+
+    fn next(&self) -> (u32, u32) {
+        (self.width - self.width / 14, 10)
+    }
+
+    fn title(&self) -> (u32, u32) {
+        (self.width / 2, 10)
+    }
+}
+
+struct Test {
+    session: Session,
+    manager: u32,
+    keyboard: u32,
+}
+
+impl Test {
+    fn start(config: &str, fake: Fake) -> Self {
+        let config = format!("[panel]\nitems = [\"clock\"]\n{config}");
+        let popups = Popups {
+            config: &config,
+            version: Some(6),
+        };
+        let mut session = Session::start_all(false, false, None, fake, popups);
+        let seat = session.seat;
+        event(&mut session.peer, seat, 0, &[POINTER_AND_KEYBOARD]);
+        common::global(&mut session.peer, REGISTRY, 50, "wl_data_device_manager", 3);
+        let seen = session.drain();
+        let manager = seen
+            .iter()
+            .find(|r| (r.0, r.1) == (REGISTRY, 0) && r.2[0] == 50)
+            .map(|r| r.2[r.2.len() - 1])
+            .expect("the data device manager is not bound");
+        let keyboard = session.keyboard;
+        assert_ne!(keyboard, 0);
+        Self {
+            session,
+            manager,
+            keyboard,
+        }
+    }
+
+    /// A bar with the calendar in UTC, and the lines of `more`.
+    fn utc(more: &str) -> Self {
+        let config = format!("{CALENDAR}timezone = \"UTC\"\n{more}");
+        Self::start(&config, Fake::new())
+    }
+
+    fn click_at_clock(&mut self) -> Vec<Request> {
+        self.session.over_y(CLOCK);
+        self.session.button(LEFT, true);
+        self.session.button(LEFT, false);
+        self.session.drain()
+    }
+
+    /// The calendar that `requests` ask for, if any.
+    fn asked_for(&self, requests: &[Request]) -> Option<(u32, Calendar)> {
+        let find = |object: u32, opcode: u16| {
+            requests
+                .iter()
+                .find(|r| (r.0, r.1) == (object, opcode))
+                .map(|r| r.2.clone())
+        };
+        let session = &self.session;
+        let xdg = find(session.wm_base, 2)?;
+        let get = find(xdg[0], 2)?;
+        let positioner = get[2];
+        let size = find(positioner, 1)?;
+        assert_eq!(find(session.layer_surface, 5)?, [get[0]]);
+        // Top right of the clock, sliding both ways to stay on the output.
+        assert_eq!(find(positioner, 3)?, [7]);
+        assert_eq!(find(positioner, 4)?, [8]);
+        assert_eq!(find(positioner, 5)?, [3]);
+        // A grab, with the serial of the click.
+        assert_eq!(find(get[0], 1)?, [session.seat, 2]);
+        let calendar = Calendar {
+            surface: xdg[1],
+            popup: get[0],
+            width: size[0],
+            height: size[1],
+        };
+        Some((xdg[0], calendar))
+    }
+
+    /// Clicks the clock, and places and draws the calendar.
+    fn open(&mut self) -> Calendar {
+        let requests = self.click_at_clock();
+        let (xdg, calendar) = self.asked_for(&requests).expect("no calendar");
+        self.session.popup_surfaces.push(calendar.surface);
+        let size = [0, 0, calendar.width, calendar.height];
+        event(&mut self.session.peer, calendar.popup, 0, &size);
+        event(&mut self.session.peer, xdg, 0, &[7]);
+        let drawn = self.session.drain();
+        assert!(commits(&drawn, &calendar) > 0, "not drawn");
+        calendar
+    }
+
+    /// Moves onto `at` of the calendar, and clicks.
+    fn click(&mut self, calendar: &Calendar, at: (u32, u32)) -> Vec<Request> {
+        self.over(calendar, at);
+        self.session.button(LEFT, true);
+        self.session.button(LEFT, false);
+        self.session.drain()
+    }
+
+    fn over(&mut self, calendar: &Calendar, (x, y): (u32, u32)) {
+        let surface = calendar.surface;
+        self.session.pointer(0, &[1, surface, x << 8, y << 8]);
+        self.session.frame();
+    }
+
+    fn key(&mut self, key: u32) -> Vec<Request> {
+        let keyboard = self.keyboard;
+        for state in [1, 0] {
+            event(&mut self.session.peer, keyboard, 3, &[9, 0, key, state]);
+        }
+        self.session.drain()
+    }
+
+    fn wheel(&mut self, calendar: &Calendar, notches: i32) -> Vec<Request> {
+        self.over(calendar, calendar.title());
+        self.session.pointer(9, &[0, (120 * notches) as u32]);
+        self.session
+            .pointer(4, &[0, 0, (15 * notches * 256) as u32]);
+        self.session.frame();
+        self.session.drain()
+    }
+
+    /// Clicks the day at `n` and returns the source of the clipboard.
+    fn copy(&mut self, calendar: &Calendar, n: usize) -> u32 {
+        let requests = self.click(calendar, calendar.day(n));
+        let source = requests
+            .iter()
+            .find(|r| (r.0, r.1) == (self.manager, 0))
+            .expect("no data source")
+            .2[0];
+        let offered = requests.iter().filter(|r| (r.0, r.1) == (source, 0));
+        assert_eq!(offered.count(), 5);
+        // Set as the selection, with the serial of the click.
+        assert!(
+            requests
+                .iter()
+                .any(|r| r.1 == 1 && r.2 == [source, 2] && r.0 != source),
+            "{requests:?}"
+        );
+        source
+    }
+
+    /// Asks `source` to write to `pipe`, as a paste does.
+    fn send(&mut self, source: u32, pipe: OwnedFd) {
+        send_with_fd(&self.session, source, "text/plain", pipe.as_fd());
+    }
+
+    /// What the day at `n` puts on the clipboard.
+    fn paste(&mut self, calendar: &Calendar, n: usize) -> String {
+        let source = self.copy(calendar, n);
+        let (mut read, write) = std::io::pipe().unwrap();
+        self.send(source, write.into());
+        self.session.drain();
+        let mut text = String::new();
+        read.read_to_string(&mut text).unwrap();
+        text
+    }
+
+    /// The first day shown, by pasting it.
+    fn first(&mut self, calendar: &Calendar) -> String {
+        self.paste(calendar, 0)
+    }
+
+    fn end(self) {
+        self.session.end();
+    }
+}
+
+/// `wl_data_source.send`, whose descriptor travels beside the message.
+fn send_with_fd(session: &Session, source: u32, mime: &str, fd: BorrowedFd<'_>) {
+    let mut bytes = mime.as_bytes().to_vec();
+    bytes.push(0);
+    let mut words = Vec::new();
+    common::session::string(&mut words, &bytes);
+    let size = 8 + 4 * words.len() as u32;
+    let message: Vec<u8> = [source, size << 16 | 1]
+        .iter()
+        .chain(&words)
+        .flat_map(|w| w.to_ne_bytes())
+        .collect();
+    let fds = [fd];
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = rustix::net::SendAncillaryBuffer::new(&mut space);
+    assert!(control.push(rustix::net::SendAncillaryMessage::ScmRights(&fds)));
+    let sent = rustix::net::sendmsg(
+        &session.peer,
+        &[std::io::IoSlice::new(&message)],
+        &mut control,
+        rustix::net::SendFlags::empty(),
+    )
+    .unwrap();
+    assert_eq!(sent, message.len());
+}
+
+fn commits(requests: &[Request], calendar: &Calendar) -> usize {
+    let surface = calendar.surface;
+    requests
+        .iter()
+        .filter(|r| (r.0, r.1) == (surface, COMMIT))
+        .count()
+}
+
+fn closed(requests: &[Request], calendar: &Calendar) -> bool {
+    let popup = calendar.popup;
+    requests.iter().any(|r| (r.0, r.1) == (popup, DESTROY))
+}
+
+fn today() -> Date {
+    calendar::today(jiff::Timestamp::now(), &TimeZone::UTC)
+}
+
+/// The first day of the page of the month `by` months from today's.
+fn first_of(by: i32) -> String {
+    let month = Month::of(today()).plus(by);
+    calendar::grid(month, Weekday::Monday)[0]
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn every_way_of_closing() {
+    let mut test = Test::utc("");
+    // Escape; a second one does nothing.
+    let calendar = test.open();
+    assert!(closed(&test.key(ESC), &calendar), "escape");
+    assert!(test.key(ESC).iter().all(|r| r.0 != calendar.popup));
+    // The compositor, for a click elsewhere.
+    let calendar = test.open();
+    event(&mut test.session.peer, calendar.popup, 1, &[]);
+    assert!(closed(&test.session.drain(), &calendar), "popup_done");
+    // The clock again: it closes, and the release does not open another.
+    let calendar = test.open();
+    let surface = calendar.surface;
+    test.session.pointer(1, &[1, surface]);
+    let requests = test.click_at_clock();
+    assert!(closed(&requests, &calendar), "a click on the clock");
+    assert!(test.asked_for(&requests).is_none(), "opened again");
+    // And then opens again.
+    let calendar = test.open();
+    // Another button on the bar closes it too.
+    test.session.pointer(1, &[1, calendar.surface]);
+    test.session.over_y(CLOCK);
+    test.session.button(RIGHT, true);
+    test.session.button(RIGHT, false);
+    assert!(closed(&test.session.drain(), &calendar), "a right click");
+    test.end();
+}
+
+#[test]
+fn no_tooltip_while_it_is_open() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    test.session.pointer(1, &[1, calendar.surface]);
+    test.session.over_y(CLOCK);
+    let requests = test.session.drain();
+    let wm_base = test.session.wm_base;
+    assert!(requests.iter().all(|r| (r.0, r.1) != (wm_base, 2)));
+    // Afterwards the pointer, resting on the clock, gets it.
+    let requests = test.key(ESC);
+    assert!(requests.iter().any(|r| (r.0, r.1) == (wm_base, 2)));
+    test.end();
+}
+
+#[test]
+fn the_months_turn_by_arrows_keys_and_wheel() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    assert_eq!(test.first(&calendar), first_of(0));
+    test.click(&calendar, calendar.next());
+    assert_eq!(test.first(&calendar), first_of(1));
+    test.click(&calendar, calendar.previous());
+    test.click(&calendar, calendar.previous());
+    assert_eq!(test.first(&calendar), first_of(-1));
+    test.click(&calendar, calendar.title());
+    assert_eq!(test.first(&calendar), first_of(0));
+    test.wheel(&calendar, 2);
+    assert_eq!(test.first(&calendar), first_of(2));
+    test.wheel(&calendar, -3);
+    assert_eq!(test.first(&calendar), first_of(-1));
+    for (key, by) in [
+        (HOME, 0),
+        (RIGHTWARDS, 1),
+        (LEFTWARDS, 0),
+        (PAGEUP, -1),
+        (DOWN, 11),
+        (UP, -1),
+        (UP, -13),
+        (HOME, 0),
+    ] {
+        test.key(key);
+        assert_eq!(test.first(&calendar), first_of(by), "key {key}");
+    }
+    // Flipping does not change the size, and a day of another month keeps the month.
+    let requests = test.key(RIGHTWARDS);
+    assert!(requests.iter().all(|r| (r.0, r.1) != (calendar.popup, 2)));
+    test.paste(&calendar, 41);
+    assert_eq!(test.first(&calendar), first_of(1));
+    test.end();
+}
+
+#[test]
+fn a_day_is_copied_and_the_title_says_so_for_a_moment() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    let month = calendar::grid(Month::of(today()), Weekday::Monday);
+    for n in [0, 10, 41] {
+        assert_eq!(test.paste(&calendar, n), month[n].unwrap().to_string());
+    }
+    // After a while the title is the month again, and nothing else wakes the bar.
+    std::thread::sleep(Duration::from_millis(1700));
+    assert!(commits(&test.session.drain(), &calendar) > 0);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(commits(&test.session.drain(), &calendar), 0);
+    test.end();
+}
+
+#[test]
+fn the_clipboard_outlives_the_calendar_until_another_takes_it() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    let first = test.copy(&calendar, 0);
+    // A second copy replaces the first source.
+    let requests = test.click(&calendar, calendar.day(1));
+    assert!(requests.contains(&(first, 1, Vec::new())), "not destroyed");
+    let second = test.copy(&calendar, 2);
+    test.key(ESC);
+    let (mut read, write) = std::io::pipe().unwrap();
+    test.send(second, write.into());
+    test.session.drain();
+    let mut text = String::new();
+    read.read_to_string(&mut text).unwrap();
+    assert_eq!(text.len(), 10);
+    // Cancelled: the source is destroyed.
+    event(&mut test.session.peer, second, 2, &[]);
+    assert!(test.session.drain().contains(&(second, 1, Vec::new())));
+    test.end();
+}
+
+/// Fills the pipe to the last byte and returns what it holds.
+fn fill(write: &mut std::io::PipeWriter) -> usize {
+    use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+    let flags = fcntl_getfl(&*write).unwrap();
+    fcntl_setfl(&*write, flags | OFlags::NONBLOCK).unwrap();
+    let mut size = 0;
+    for chunk in [4096, 1] {
+        while let Ok(n) = write.write(&vec![b'x'; chunk]) {
+            size += n;
+        }
+    }
+    fcntl_setfl(&*write, flags).unwrap();
+    size
+}
+
+#[test]
+fn a_receiver_that_hangs_or_has_gone_does_not_stall_the_bar() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    let source = test.copy(&calendar, 0);
+    // Gone before anything is written.
+    let (read, write) = std::io::pipe().unwrap();
+    drop(read);
+    test.send(source, write.into());
+    test.session.drain();
+    // A full pipe that nobody reads: nothing of the text can be written.
+    let (mut read, mut write) = std::io::pipe().unwrap();
+    let size = fill(&mut write);
+    test.send(source, write.into());
+    // The bar goes on answering meanwhile.
+    test.key(RIGHTWARDS);
+    assert_eq!(test.first(&calendar), first_of(1));
+    // And gives it up in the end: the pipe is closed.
+    let start = Instant::now();
+    std::thread::sleep(Duration::from_secs(6));
+    test.session.drain();
+    let mut got = Vec::new();
+    read.read_to_end(&mut got).unwrap();
+    assert_eq!(got.len(), size);
+    assert!(start.elapsed() < Duration::from_secs(20));
+    test.end();
+}
+
+#[test]
+fn what_others_copy_is_not_kept() {
+    let mut test = Test::utc("");
+    let calendar = test.open();
+    let requests = test.click(&calendar, calendar.day(0));
+    let device = requests
+        .iter()
+        .find(|r| (r.0, r.1) == (test.manager, 1))
+        .expect("no data device")
+        .2[0];
+    // The first object that the compositor creates.
+    let offer = SERVER;
+    event(&mut test.session.peer, device, 0, &[offer]);
+    event(&mut test.session.peer, device, 5, &[offer]);
+    assert!(test.session.drain().contains(&(offer, 2, Vec::new())));
+    // And an empty clipboard.
+    event(&mut test.session.peer, device, 5, &[0]);
+    test.session.drain();
+    test.end();
+}
+
+#[test]
+fn the_bar_may_go_while_it_is_open() {
+    for output_removed in [true, false] {
+        let mut test = Test::utc("");
+        let calendar = test.open();
+        if output_removed {
+            let name = test.session.output_name;
+            event(&mut test.session.peer, REGISTRY, 1, &[name]);
+        } else {
+            // The layer surface is closed.
+            let layer = test.session.layer_surface;
+            event(&mut test.session.peer, layer, 1, &[]);
+        }
+        let requests = test.session.drain();
+        let at = |object| {
+            requests
+                .iter()
+                .position(|r| (r.0, r.1) == (object, DESTROY))
+        };
+        // The popup first.
+        assert!(closed(&requests, &calendar), "{output_removed}");
+        assert!(at(calendar.popup) < at(calendar.surface));
+        test.end();
+    }
+}
+
+/// A TZif file of a zone with a constant offset in seconds.
+fn tzif(offset: i32) -> Vec<u8> {
+    let mut data = Vec::new();
+    for _ in 0..2 {
+        data.extend_from_slice(b"TZif2");
+        data.extend_from_slice(&[0; 15]);
+        for count in [0u32, 0, 0, 0, 1, 4] {
+            data.extend_from_slice(&count.to_be_bytes());
+        }
+        data.extend_from_slice(&offset.to_be_bytes());
+        data.extend_from_slice(&[0, 0]);
+        data.extend_from_slice(b"TST\0");
+    }
+    data.extend_from_slice(b"\n\n");
+    data
+}
+
+/// A bar whose system zone is a file with this offset, and whose clock ticks each second.
+fn system_zone(offset: i32) -> (Test, std::path::PathBuf) {
+    let mut fake = Fake::new();
+    let zone = fake.file("localtime");
+    std::fs::write(&zone, tzif(offset)).unwrap();
+    fake.set_env("SPECBAR_ZONE_FILE", zone.to_str().unwrap());
+    let config = format!(
+        "{CALENDAR}[clock]\nlines = [{{ format = \"%S\", font = \"Sans 8\" }}]\n\
+         tooltip = \"\"\n"
+    );
+    (Test::start(&config, fake), zone)
+}
+
+#[test]
+fn midnight_passes_while_it_is_open() {
+    // The offset that makes it some seconds before midnight now.
+    let now = jiff::Timestamp::now().as_second();
+    let wait: i64 = 6;
+    let mut offset = (86_400 - wait - now.rem_euclid(86_400)) as i32;
+    if offset < -43_200 {
+        offset += 86_400;
+    } else if offset > 43_200 {
+        offset -= 86_400;
+    }
+    let midnight = now + wait;
+    let (mut test, _) = system_zone(offset);
+    let calendar = test.open();
+    // Nothing is drawn again while the day stays, although the clock ticks.
+    std::thread::sleep(Duration::from_millis(1200));
+    let requests = test.session.drain();
+    if jiff::Timestamp::now().as_second() < midnight {
+        assert_eq!(commits(&requests, &calendar), 0, "before midnight");
+    }
+    while jiff::Timestamp::now().as_second() <= midnight {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let requests = test.session.drain();
+    assert!(commits(&requests, &calendar) > 0, "after midnight");
+    let surface = calendar.surface;
+    assert!(requests.iter().any(|r| (r.0, r.1) == (surface, ATTACH)));
+    test.end();
+}
+
+#[test]
+fn a_new_system_zone_moves_today() {
+    // Twenty-six hours apart, so always on another date.
+    let (mut test, zone) = system_zone(14 * 3600);
+    let calendar = test.open();
+    std::fs::write(&zone, tzif(-12 * 3600)).unwrap();
+    assert!(commits(&test.session.drain(), &calendar) > 0);
+    test.end();
+}
+
+#[test]
+fn further_clocks_tick_only_while_it_is_open() {
+    let mut test =
+        Test::utc("[[calendar.clocks]]\nlabel = \"UTC\"\ntimezone = \"UTC\"\nformat = \"%T\"\n");
+    let calendar = test.open();
+    std::thread::sleep(Duration::from_millis(1200));
+    assert!(commits(&test.session.drain(), &calendar) > 0);
+    let surface = test.session.surface;
+    test.key(ESC);
+    // The clock of the bar shows minutes: at most one tick of its own.
+    std::thread::sleep(Duration::from_millis(2200));
+    let requests = test.session.drain();
+    let ticks = requests.iter().filter(|r| (r.0, r.1) == (surface, COMMIT));
+    assert!(ticks.count() <= 1);
+    test.end();
+}
+
+#[test]
+fn a_command_runs_in_its_place() {
+    let fake = Fake::new();
+    let ran = fake.file("ran");
+    let config = format!("[clock]\ncommand = \"touch {}\"\n", ran.display());
+    let mut test = Test::start(&config, fake);
+    let requests = test.click_at_clock();
+    assert!(test.asked_for(&requests).is_none());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !ran.exists() {
+        assert!(Instant::now() < deadline, "not run");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    test.end();
+}

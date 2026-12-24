@@ -31,7 +31,7 @@ impl TrayState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
             tray: Tray::off(),
-            started: !config.panel.items.contains(&Item::Tray),
+            started: !config.shows(Item::Tray),
             icons: Vec::new(),
             menus: Vec::new(),
             changed_menus: Vec::new(),
@@ -126,6 +126,12 @@ impl App {
         if !self.tray.tray.take_changed() {
             return;
         }
+        self.picture_tray();
+        self.dirty = true;
+    }
+
+    /// The picture of each item, as the configuration and the icon theme have it.
+    pub(super) fn picture_tray(&mut self) {
         // Room for any output scale.
         let px = self.config.tray.icon_size * 2;
         let items = self.tray.tray.items();
@@ -142,7 +148,6 @@ impl App {
                 }
             })
             .collect();
-        self.dirty = true;
     }
 
     /// Left activates, middle is the secondary action, right asks for the menu.

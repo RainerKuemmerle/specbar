@@ -102,6 +102,11 @@ impl CalendarState {
         }
     }
 
+    /// The configuration may name others now.
+    pub(super) fn forget_names(&mut self) {
+        self.names = None;
+    }
+
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         // What the writes end with changes nothing that is shown.
         while self.sends.poll(cx).is_ready() {}

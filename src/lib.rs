@@ -33,12 +33,14 @@ pub mod timer;
 pub mod tooltip;
 pub mod tray;
 pub mod volume;
+pub mod watch;
 pub mod wayland;
 pub mod windows;
 pub mod workspaces;
 
 use std::cell::RefCell;
 use std::future::poll_fn;
+use std::path::PathBuf;
 use std::pin::pin;
 use std::rc::Rc;
 use std::task::Poll;
@@ -50,8 +52,9 @@ use zruntime::signal::{Signal, Signals};
 pub use config::Config;
 pub use error::Error;
 
-/// Runs the bar until SIGTERM or SIGINT, or until the Wayland connection fails.
-pub fn run(config: Config) -> Result<(), Error> {
+/// Runs the bar until SIGTERM or SIGINT, or until the Wayland connection fails. `explicit` is the
+/// configuration file that was named, if one was; it or the default file is watched for changes.
+pub fn run(config: Config, explicit: Option<PathBuf>) -> Result<(), Error> {
     zruntime::block_on(async {
         let runtime = SharedRuntime::current().map_err(Error::Setup)?;
         // Before connecting, so that a signal that arrives during startup is not lost.
@@ -63,8 +66,8 @@ pub fn run(config: Config) -> Result<(), Error> {
         let connection = Connection::connect_to_env().map_err(Error::Connect)?;
 
         let children = Rc::new(RefCell::new(spawn::Children::default()));
-        let mut app =
-            wayland::App::new(&runtime, config, Rc::clone(&children)).map_err(Error::Setup)?;
+        let mut app = wayland::App::new(&runtime, config, explicit, Rc::clone(&children))
+            .map_err(Error::Setup)?;
 
         let mut bar = pin!(event_loop::run(&connection, &mut app));
         let mut stop = pin!(async {

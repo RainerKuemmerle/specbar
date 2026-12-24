@@ -65,6 +65,10 @@ impl Row {
         if self.section == "calendar.clocks" {
             return "[[calendar.clocks]]\n".to_owned();
         }
+        if self.section == "monitor" {
+            // Which every section must have.
+            return "[[monitor]]\nname = \"DP-1\"\n".to_owned();
+        }
         if self.section == "clock.lines" {
             // A line with what every line must have.
             return "[[clock.lines]]\nformat = \"%H\"\nfont = \"Sans 8\"\n".to_owned();
@@ -80,6 +84,9 @@ impl Row {
     /// A file that sets this row's key to `value`.
     fn file(&self, value: &str) -> String {
         let key = &self.key;
+        if self.section == "monitor" && key == "name" {
+            return format!("[[monitor]]\nname = {value}\n");
+        }
         if self.section == "button.NAME" {
             // The key under test in place of the one that the table has, or of the other face.
             let replaced = if key == "icon" { "glyph" } else { key };
@@ -158,6 +165,12 @@ fn keys() -> Vec<(String, String)> {
         if section == "button" {
             for key in accepted("[button.x]\nunknown = 1") {
                 add("button.NAME", key);
+            }
+            continue;
+        }
+        if section == "monitor" {
+            for key in accepted("[[monitor]]\nunknown = 1") {
+                add("monitor", key);
             }
             continue;
         }

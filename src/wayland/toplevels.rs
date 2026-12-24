@@ -19,6 +19,8 @@ pub const VERSION: u32 = 3;
 /// The handle of each window, by the model's id.
 #[derive(Default)]
 pub struct Toplevels {
+    /// While the windows are wanted.
+    pub manager: Option<Manager>,
     handles: Vec<(u64, Handle)>,
 }
 
@@ -75,6 +77,16 @@ impl Toplevels {
         }
     }
 
+    /// Asks for no more windows, and lets go of those known.
+    pub fn stop(&mut self) {
+        if let Some(manager) = self.manager.take() {
+            manager.stop();
+        }
+        for (_, handle) in self.handles.drain(..) {
+            handle.destroy();
+        }
+    }
+
     fn forget(&mut self, window: u64) {
         self.handles.retain(|(id, handle)| {
             if *id == window {
@@ -103,12 +115,19 @@ fn parse_state(bytes: &[u8]) -> WindowState {
 impl Dispatch<Manager, ()> for App {
     fn event(
         app: &mut Self,
-        _: &Manager,
+        proxy: &Manager,
         event: manager::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        // One that was stopped may still have events on the way.
+        if app.toplevels.manager.as_ref() != Some(proxy) {
+            if let manager::Event::Toplevel { toplevel } = event {
+                toplevel.destroy();
+            }
+            return;
+        }
         match event {
             manager::Event::Toplevel { toplevel } => match app.windows.add() {
                 Some(id) => {
@@ -120,6 +139,7 @@ impl Dispatch<Manager, ()> for App {
             },
             // No more events: what is listed would only grow stale.
             manager::Event::Finished => {
+                app.toplevels.manager = None;
                 for (_, handle) in app.toplevels.handles.drain(..) {
                     handle.destroy();
                 }

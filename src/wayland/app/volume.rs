@@ -24,7 +24,7 @@ impl VolumeState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
             client: Client::off(),
-            started: !config.panel.items.contains(&Item::Volume),
+            started: !config.shows(Item::Volume),
             shown: None,
         }
     }
@@ -92,9 +92,13 @@ impl App {
         if self.ready && !self.outputs.is_empty() {
             self.volume.start(&self.runtime);
         }
-        if !self.volume.client.take_changed() {
-            return;
+        if self.volume.client.take_changed() {
+            self.show_volume();
         }
+    }
+
+    /// What is shown of the sink, as the configuration has it.
+    pub(super) fn show_volume(&mut self) {
         let sink = self.volume.client.sink();
         let config = &self.config.volume;
         let shown = sink.map(|sink| (face(config, &sink), symbol(config, &sink)));

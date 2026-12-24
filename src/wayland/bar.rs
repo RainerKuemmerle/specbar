@@ -31,6 +31,8 @@ pub struct Bar {
     /// The edge it is on and its thickness: each bar's own.
     pub edge: Edge,
     pub thickness: u32,
+    /// The `[[monitor]]` section it follows.
+    pub section: Option<usize>,
     canvas: Canvas,
     layer: ZwlrLayerSurfaceV1,
     fractional: Option<WpFractionalScaleV1>,
@@ -66,12 +68,7 @@ impl Bar {
             id,
         );
         layer.set_anchor(anchors(edge));
-        // Zero along the edge: as long as the output.
-        let (width, height) = if edge.horizontal() {
-            (0, thickness)
-        } else {
-            (thickness, 0)
-        };
+        let (width, height) = wanted(edge, thickness);
         layer.set_size(width, height);
         layer.set_exclusive_zone(thickness as i32);
         let (fractional, viewport) = viewporter
@@ -89,6 +86,7 @@ impl Bar {
             id,
             edge,
             thickness,
+            section: None,
             canvas: Canvas::new(surface, viewport),
             layer,
             fractional,
@@ -98,6 +96,33 @@ impl Bar {
             preferred_scale: None,
             targets: Vec::new(),
         }
+    }
+
+    /// Moves the bar to another edge or gives it another thickness, without ever giving up its
+    /// reserved space.
+    pub fn place(&mut self, (edge, thickness): (Edge, u32)) {
+        if (edge, thickness) == (self.edge, self.thickness) {
+            return;
+        }
+        let resized = wanted(edge, thickness) != wanted(self.edge, self.thickness);
+        (self.edge, self.thickness) = (edge, thickness);
+        self.popup = None;
+        self.layer.set_anchor(anchors(edge));
+        let (width, height) = wanted(edge, thickness);
+        self.layer.set_size(width, height);
+        self.layer.set_exclusive_zone(thickness as i32);
+        // A new size is configured, and nothing is drawn until then.
+        if resized {
+            self.size = None;
+            self.targets.clear();
+        }
+        self.redraw();
+        self.canvas.surface.commit();
+    }
+
+    /// Draws the next time even an unchanged scene, whose pictures may have changed.
+    pub fn redraw(&mut self) {
+        self.canvas.invalidate();
     }
 
     /// A configure event must be answered with a commit, even if nothing changes.
@@ -151,6 +176,15 @@ impl Bar {
 
     pub fn layer(&self) -> &ZwlrLayerSurfaceV1 {
         &self.layer
+    }
+}
+
+/// What a bar asks of the compositor: zero along the edge is as long as the output.
+fn wanted(edge: Edge, thickness: u32) -> (u32, u32) {
+    if edge.horizontal() {
+        (0, thickness)
+    } else {
+        (thickness, 0)
     }
 }
 

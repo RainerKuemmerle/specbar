@@ -176,6 +176,10 @@ impl Session {
             setup: Vec::new(),
             popup_surfaces: Vec::new(),
         };
+        // A bar with `[[monitor]]` sections waits to be told what its output is.
+        if popups.config.contains("[[monitor]]") {
+            session.describe(session.output, "TEST-1", "Test Monitor 1 (TEST-1)");
+        }
         let (compositor, layer_shell) = (ids[0], ids[2]);
         event(&mut session.peer, session.seat, 0, &[1]);
         let (mut layer, mut committed) = (0, false);
@@ -198,6 +202,18 @@ impl Session {
         event(&mut session.peer, layer, 0, &[1, 42, HEIGHT]);
         session.until(session.surface, 6);
         session
+    }
+
+    /// `wl_output.name`, `.description` and `.done`.
+    pub fn describe(&mut self, output: u32, name: &str, description: &str) {
+        self.text(output, 4, name.as_bytes());
+        self.text(output, 5, description.as_bytes());
+        event(&mut self.peer, output, 2, &[]);
+    }
+
+    /// Saves the bar's configuration in place.
+    pub fn save(&self, config: &str) {
+        std::fs::write(self.fake.file("config.toml"), config).unwrap();
     }
 
     pub fn read(&mut self) -> Request {
@@ -384,10 +400,16 @@ impl Session {
 
     /// Still running, and ends cleanly.
     pub fn end(self) {
+        self.finish();
+    }
+
+    /// The same, and what it printed.
+    pub fn finish(self) -> String {
         self.bar.signal("TERM");
         let (status, output) = self.bar.exit();
         assert_eq!(status, Some(0), "{output}");
         assert!(!output.contains("panic"), "{output}");
+        output
     }
 }
 

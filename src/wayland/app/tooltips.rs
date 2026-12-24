@@ -60,15 +60,15 @@ impl Tooltips {
 impl App {
     /// What the tooltip of an item of the bar `bar` says, if it has one.
     fn tip_text(&self, bar: u32, item: ItemId) -> Option<String> {
-        let text = match (self.config.panel.items.get(item.module)?, item.part) {
-            (Item::Launcher, Part::Entry(index)) => match self.button_at(item) {
+        let text = match (self.item_of(bar, item)?, item.part) {
+            (Item::Launcher, Part::Entry(index)) => match self.button_at(bar, item) {
                 Some(name) => self.button_tooltip(name)?,
                 None => match self.entries.as_ref()?.launcher.get(index)? {
                     Cell::App(entry) => entry.name.clone(),
                     Cell::Button(_) => return None,
                 },
             },
-            (Item::Buttons(_), _) => self.button_tooltip(self.button_at(item)?)?,
+            (Item::Buttons(_), _) => self.button_tooltip(self.button_at(bar, item)?)?,
             (Item::Clock, _) => {
                 let clock = &self.config.clock;
                 let zone = clock.tooltip_zone.as_ref().unwrap_or(&self.time_zone);
@@ -159,6 +159,14 @@ impl App {
         if self.tooltips.shown().is_none() {
             self.close_tooltip();
         }
+    }
+
+    /// No tooltip and none on its way, as at the start.
+    pub(super) fn forget_tooltip(&mut self) {
+        self.close_tooltip();
+        self.tooltips.hover.dismiss();
+        self.tooltips.delay = None;
+        self.tooltips.dismissed = false;
     }
 
     pub(super) fn close_tooltip(&mut self) {

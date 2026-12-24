@@ -4,10 +4,11 @@ specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is us
 `~/.config/specbar/config.toml`. Another file can be given with `specbar -c FILE` (or
 `--config FILE`); that one must exist. Without a file all defaults apply.
 
-- The file is read **at start only**. Restart specbar to apply a change.
+- specbar **reads the file again when it changes**; there is nothing to restart. See
+  [Changing it while specbar runs](#changing-it-while-specbar-runs).
 - Every key is optional: write only what you change.
 - An unknown key or a bad value is an error. specbar names the line and the key, and does not
-  start. See [troubleshooting](troubleshooting.md).
+  start; a running bar keeps the settings it has. See [troubleshooting](troubleshooting.md).
 - Lengths are logical pixels; the output's scale is applied on top.
 
 The defaults look like a tint2 panel and need nothing from your home directory: the launcher is
@@ -33,6 +34,61 @@ apps = [
 [clock]
 locale = "de_DE"
 ```
+
+## Changing it while specbar runs
+
+Save the file and the bar follows, within about a second. Nothing is polled: specbar is told of
+changes by the kernel.
+
+- A save with a mistake changes nothing. The mistake is named once on standard error (in the log,
+  if you [start it from labwc](switching.md#3-make-it-start-with-the-session)); the bar itself
+  shows no sign. Save a correct file and it applies.
+- A file, or a directory on the way to it, may be a symbolic link that is swapped, as
+  dotfile tools do.
+- A file that is created later counts, also in a directory that did not exist yet. A removed
+  default file means the defaults; a file given with `-c` that is removed changes nothing and is
+  reported.
+- Open tooltips, menus and the calendar close. Windows, tray icons and started programs stay, and
+  no battery command runs because of a reload.
+- Not noticed: renaming a plain directory far up the path, such as `~/.config` itself. Restart
+  specbar after that.
+- Desktop files, icon themes and fonts are not watched. Desktop files named in `launcher.apps`
+  are read again at the next change of the configuration; a newly installed font needs a restart.
+
+## `[[monitor]]`
+
+By default every monitor has the same bar. A `[[monitor]]` section makes one monitor differ: it
+starts from `[panel]` and replaces what it names. Each section needs a `name`, a `description` or
+both (then both must match). The first section that matches a monitor applies; a monitor that
+none matches follows `[panel]`, and a section for a monitor that is not there is ignored.
+
+```toml
+[[monitor]]
+name = "eDP-1"          # the laptop's screen: a narrower bar
+size = 32
+
+[[monitor]]
+description = "U2720Q"  # whatever port it is plugged into: at the bottom, without the tray
+position = "bottom"
+items = ["launcher", "taskbar", "clock"]
+
+[[monitor]]
+name = "HDMI-A-1"       # a projector: no bar
+bar = false
+```
+
+`wlr-randr` lists the connectors and their descriptions, which hold make, model and serial
+number. Connector names can change when monitors are plugged in another way; descriptions do not.
+All other settings, such as colours, launcher entries and the clock, are the same everywhere.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `name` | string | required | `"HDMI-A-1"` | The connector, exactly. Not required if `description` is given |
+| `description` | string | required | `"U2720Q"` | A part of the monitor's description, with the same case. Not required if `name` is given |
+| `bar` | `true` or `false` | `true` | `false` | `false`: no bar on this monitor, and the rest of the section does not matter |
+| `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | inherited | `"top"` | As [`panel.position`](#panel) |
+| `size` | integer, 1 to 1000 | inherited | `36` | As `panel.size` |
+| `items` | list | inherited | `["taskbar", "clock"]` | As `panel.items` |
 
 ## Values
 

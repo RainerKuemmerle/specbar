@@ -35,7 +35,6 @@ use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
     xdg_wm_base::{self, XdgWmBase},
 };
-use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
@@ -47,6 +46,7 @@ mod buttons;
 mod calendar;
 mod keyboard;
 mod menu;
+mod reload;
 mod tooltips;
 mod tray;
 mod volume;
@@ -54,14 +54,15 @@ mod volume;
 use self::battery::BatteryState;
 use self::calendar::CalendarState;
 use self::menu::Menus;
+use self::reload::Source;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
 use self::volume::VolumeState;
 use super::activation::{Activation, Click};
 use super::bar::Bar;
 use super::popup::Popup;
-use super::toplevels::{self, Toplevels};
-use super::workspaces::{self, ExtWorkspaces};
+use super::toplevels::Toplevels;
+use super::workspaces::ExtWorkspaces;
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
 use crate::config::{self, Action, ButtonFace, ClockClick, Config, Item};
@@ -114,7 +115,7 @@ struct Entries {
 impl Entries {
     fn load(config: &Config, text: &mut Text) -> Self {
         let mut launcher = Vec::new();
-        if config.panel.items.contains(&Item::Launcher) {
+        if config.shows(Item::Launcher) {
             for app in &config.launcher.apps {
                 match app.strip_prefix(config::BUTTON) {
                     Some(list) => launcher.extend(
@@ -167,6 +168,11 @@ impl Entries {
 struct Output {
     /// The name of the global.
     name: u32,
+    /// The connector's name and the monitor's description, which `[[monitor]]` sections name.
+    connector: String,
+    description: String,
+    /// The first description of the output is complete.
+    described: bool,
     proxy: wl_output::WlOutput,
     scale: u32,
     /// The pixels of the current mode, unturned.
@@ -258,6 +264,10 @@ struct Globals {
     cursor_shape: Option<WpCursorShapeManagerV1>,
     /// For popups; without it there are no tooltips.
     wm_base: Option<XdgWmBase>,
+    /// What is bound only while some module wants it: name and version of each.
+    registry: Option<wl_registry::WlRegistry>,
+    toplevels: Option<(u32, u32)>,
+    workspaces: Option<(u32, u32)>,
 }
 
 /// Cursor images, for compositors without `wp_cursor_shape_v1`.
@@ -269,19 +279,51 @@ struct Cursor {
 
 /// Whether the workspace indicator is shown and marks the workspaces with windows.
 fn marks(config: &Config) -> bool {
-    config.workspaces.mark_occupied && config.panel.items.contains(&Item::Workspaces)
+    config.workspaces.mark_occupied && config.shows(Item::Workspaces)
+}
+
+/// What the IPC is for, as what its loss means; `None` if it is not wanted. It says which window
+/// is on which workspace, for the taskbar or the marks.
+fn ipc_use(config: &Config) -> Option<&'static str> {
+    if config.shows(Item::Taskbar) {
+        Some("showing one list of windows")
+    } else {
+        marks(config).then_some("not marking workspaces")
+    }
+}
+
+fn ipc_client(runtime: &Runtime<Shared>, config: &Config) -> Client {
+    let loss = ipc_use(config);
+    let socket = std::env::var_os("LABWC_IPC_SOCK")
+        .filter(|path| !path.is_empty() && loss.is_some())
+        .map(PathBuf::from);
+    Client::with_loss(runtime, socket, Timing::default(), loss.unwrap_or_default())
+}
+
+/// The clock's step in vertical and in horizontal bars.
+fn steps(config: &Config) -> [i64; 2] {
+    [&config.clock.lines, &config.clock.horizontal_lines].map(|lines| clock::step(lines))
+}
+
+fn sections(config: &Config) -> Vec<Config> {
+    (0..config.monitors.len())
+        .map(|i| config.for_monitor(i))
+        .collect()
 }
 
 pub struct App {
     config: Config,
+    /// The configuration as the bars of each `[[monitor]]` section see it.
+    sections: Vec<Config>,
+    source: Source,
     zone: Zone,
     time_zone: TimeZone,
     zone_watch: Option<Watch>,
     alarm: Alarm,
     /// The alarm is set for the next tick of this many seconds.
     armed: Option<i64>,
-    /// Seconds between changes of the clock, and of its tooltip.
-    step: i64,
+    /// Seconds between changes of the clock in vertical and horizontal bars, and of its tooltip.
+    steps: [i64; 2],
     tooltip_step: i64,
     tooltips: Tooltips,
     menus: Menus,
@@ -347,6 +389,7 @@ impl App {
     pub fn new(
         runtime: &Runtime<Shared>,
         config: Config,
+        explicit: Option<PathBuf>,
         children: Rc<RefCell<Children>>,
     ) -> io::Result<Self> {
         let zone = Zone::from_env();
@@ -357,18 +400,13 @@ impl App {
                 .ok()
         });
         let time_zone = zone.load();
-        // The IPC says which window is on which workspace, for the taskbar or the marks.
-        let taskbar = config.panel.items.contains(&Item::Taskbar);
-        let socket = std::env::var_os("LABWC_IPC_SOCK")
-            .filter(|path| !path.is_empty() && (taskbar || marks(&config)))
-            .map(PathBuf::from);
-        let loss = if taskbar {
-            "showing one list of windows"
-        } else {
-            "not marking workspaces"
-        };
         let tray = TrayState::new(&config);
+        // Watched before it is read again, so that no change since it was loaded is missed.
+        let mut source = Source::new(runtime, explicit);
+        source.load();
         Ok(Self {
+            sections: sections(&config),
+            source,
             tray,
             battery: BatteryState::new(&config),
             battery_metrics: None,
@@ -377,7 +415,7 @@ impl App {
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
-            ipc: Client::with_loss(runtime, socket, Timing::default(), loss),
+            ipc: ipc_client(runtime, &config),
             indicator: Vec::new(),
             asked: Asked::default(),
             indicator_metrics: None,
@@ -385,7 +423,7 @@ impl App {
             icons: Icons::new(&config.panel.icon_theme),
             entries: None,
             activation: Activation::new(runtime, Rc::clone(&children)),
-            step: clock::step(config.clock.lines_for(config.panel.position)),
+            steps: steps(&config),
             tooltip_step: clock::step_of(&config.clock.tooltip),
             calendar: CalendarState::new(runtime),
             tooltips: Tooltips::default(),
@@ -421,28 +459,80 @@ impl App {
         })
     }
 
-    fn create_bars(&mut self, queue: &QueueHandle<Self>) {
-        let (Some(compositor), Some(layer_shell)) =
-            (&self.globals.compositor, &self.globals.layer_shell)
-        else {
-            return;
-        };
+    /// Gives every output the bar that the configuration asks for: makes, moves and removes.
+    fn arrange_bars(&mut self, queue: &QueueHandle<Self>) {
+        let mut gone = Vec::new();
         for output in &mut self.outputs {
-            if output.bar.is_some() || output.closed {
+            // A section may be about it, which only its description says.
+            if !output.described && !self.config.monitors.is_empty() {
                 continue;
             }
-            output.bar = Some(Bar::new(
+            let section = self
+                .config
+                .monitor_for(&output.connector, &output.description);
+            let panel = match section {
+                Some(i) => self.config.monitors[i].panel.as_ref(),
+                None => Some(&self.config.panel),
+            };
+            let Some(panel) = panel else {
+                gone.extend(output.bar.as_ref().map(|b| (b.id, output.name)));
+                continue;
+            };
+            let place = (panel.position, panel.size);
+            if let Some(bar) = &mut output.bar {
+                bar.section = section;
+                bar.place(place);
+                continue;
+            }
+            let (Some(compositor), Some(layer_shell)) =
+                (&self.globals.compositor, &self.globals.layer_shell)
+            else {
+                continue;
+            };
+            if output.closed {
+                continue;
+            }
+            let mut bar = Bar::new(
                 self.next_bar,
-                (self.config.panel.position, self.config.panel.size),
+                place,
                 &output.proxy,
                 compositor,
                 layer_shell,
                 self.globals.viewporter.as_ref(),
                 self.globals.fractional.as_ref(),
                 queue,
-            ));
+            );
+            bar.section = section;
+            output.bar = Some(bar);
             self.next_bar += 1;
         }
+        for (bar, name) in gone {
+            // Popups before the surface they hang on.
+            if self.menus.on(bar) {
+                self.close_menu();
+            }
+            if self.calendar.on(bar) {
+                self.close_calendar();
+            }
+            if let Some(output) = self.outputs.iter_mut().find(|o| o.name == name) {
+                output.bar = None;
+            }
+        }
+    }
+
+    /// The configuration as the bar `bar` sees it.
+    fn bar_config(&self, bar: u32) -> &Config {
+        self.outputs
+            .iter()
+            .filter_map(|o| o.bar.as_ref())
+            .find(|b| b.id == bar)
+            .and_then(|b| self.sections.get(b.section?))
+            .unwrap_or(&self.config)
+    }
+
+    /// The module that an item of a bar belongs to.
+    fn item_of(&self, bar: u32, item: ItemId) -> Option<Item> {
+        self.bar_config(bar).panel.items.get(item.module).copied()
     }
 
     fn draw_bars(&mut self, queue: &QueueHandle<Self>) {
@@ -457,12 +547,7 @@ impl App {
             return;
         }
         // No font is read if nothing shows text: the clock, or a count of hidden tasks.
-        let shown = self
-            .config
-            .panel
-            .items
-            .iter()
-            .any(|i| matches!(i, Item::Clock | Item::Taskbar));
+        let shown = self.config.shows(Item::Clock) || self.config.shows(Item::Taskbar);
         // The configured glyph, unless no installed font has it.
         let mut mark = |glyph: &str, font, symbol| {
             if self.text.covers(glyph, font) {
@@ -606,7 +691,9 @@ impl App {
                 more_metrics,
             };
             let id = bar.id;
-            let (mut scene, targets) = layout::layout(&self.config, &content, size, |item| {
+            let section = bar.section.and_then(|i| self.sections.get(i));
+            let config = section.unwrap_or(&self.config);
+            let (mut scene, targets) = layout::layout(config, &content, size, |item| {
                 self.pointer.state((id, item))
             });
             // Tasks move under a resting pointer.
@@ -615,7 +702,7 @@ impl App {
                 let over = layout::target_at(&targets, x, y).map(|item| (id, item));
                 if over != self.pointer.over() {
                     self.pointer.moved(over);
-                    scene = layout::layout(&self.config, &content, size, |item| {
+                    scene = layout::layout(config, &content, size, |item| {
                         self.pointer.state((id, item))
                     })
                     .0;
@@ -636,19 +723,28 @@ impl App {
 
     /// The clock only ticks while a bar shows it, and as often as it or its open tooltip changes.
     fn set_alarm(&mut self) {
-        let shown = self.config.panel.items.contains(&Item::Clock)
-            && self.outputs.iter().any(|o| o.bar.is_some());
-        let tooltip = self.tooltips.shown().is_some_and(|(_, item)| {
-            self.config.panel.items.get(item.module) == Some(&Item::Clock)
+        let tooltip = self
+            .tooltips
+            .shown()
+            .is_some_and(|(bar, item)| self.item_of(bar, item) == Some(Item::Clock));
+        let clock_step = self
+            .outputs
+            .iter()
+            .filter_map(|o| o.bar.as_ref())
+            .filter(|b| {
+                let section = b.section.and_then(|i| self.sections.get(i));
+                let panel = &section.unwrap_or(&self.config).panel;
+                panel.items.contains(&Item::Clock)
+            })
+            .map(|b| self.steps[usize::from(b.edge.horizontal())])
+            .min();
+        let step = clock_step.map(|mut step| {
+            if tooltip {
+                step = step.min(self.tooltip_step);
+            }
+            step
         });
-        let mut step = self.step;
-        if tooltip {
-            step = step.min(self.tooltip_step);
-        }
-        if let Some(calendar) = self.calendar_step() {
-            step = step.min(calendar);
-        }
-        let step = shown.then_some(step);
+        let step = step.map(|step| self.calendar_step().map_or(step, |c| step.min(c)));
         if step == self.armed {
             return;
         }
@@ -680,15 +776,18 @@ impl App {
     /// A window's properties are complete.
     pub(super) fn window_done(&mut self, id: u64) {
         // Icons are only the taskbar's.
-        if self.windows.done(id)
-            && self.config.panel.items.contains(&Item::Taskbar)
-            && let Some(window) = self.windows.get(id)
-        {
+        if self.windows.done(id) && self.config.shows(Item::Taskbar) {
+            self.find_icon(id);
+        }
+        self.tasks_changed();
+    }
+
+    fn find_icon(&mut self, id: u64) {
+        if let Some(window) = self.windows.get(id) {
             let icons = &mut self.icons;
             let icon = self.apps.icon(&window.app_id, |name| icons.has(name));
             self.windows.set_icon(id, icon);
         }
-        self.tasks_changed();
     }
 
     /// Redraw only if the taskbar would look different: a new title does not.
@@ -700,7 +799,7 @@ impl App {
         let placed = self.ipc.starting() || (self.ipc.up() && !self.placement.mismatch());
         let boxes = (placed && !self.workspaces.list().is_empty())
             .then(|| placement::boxes(&tasks, &self.workspaces));
-        let indicator = if self.config.panel.items.contains(&Item::Workspaces) {
+        let indicator = if self.config.shows(Item::Workspaces) {
             let placed: &[Task] = if marks(&self.config) { &tasks } else { &[] };
             indicator::cells(&self.workspaces, placed, self.config.workspaces.label)
         } else {
@@ -746,7 +845,7 @@ impl App {
                 if self.placement.mismatch() && !before {
                     eprintln!(
                         "specbar: labwc IPC: it knows none of the windows; {}",
-                        if self.config.panel.items.contains(&Item::Taskbar) {
+                        if self.config.shows(Item::Taskbar) {
                             "showing one list of them"
                         } else {
                             "not marking workspaces"
@@ -803,10 +902,10 @@ impl App {
         self.calendar_scrolled();
         let over = self.pointer.over();
         let notches = self.scroll.frame(over);
-        let Some((_, item)) = over else {
+        let Some((bar, item)) = over else {
             return;
         };
-        match self.config.panel.items.get(item.module) {
+        match self.item_of(bar, item) {
             Some(Item::Volume) => return self.volume_scroll(notches),
             Some(Item::Workspaces) => {
                 let ids = self.workspace_ids();
@@ -818,7 +917,7 @@ impl App {
             }
             _ => {}
         }
-        if let Some(name) = self.button_at(item) {
+        if let Some(name) = self.button_at(bar, item) {
             let name = name.to_owned();
             return self.button_scroll(&name, notches, queue);
         }
@@ -841,9 +940,10 @@ impl App {
 
     /// The wheel ends a tooltip, except the volume's, which shows what the wheel does.
     fn dismiss_by_wheel(&mut self) {
-        let volume = self.pointer.over().is_some_and(|(_, item)| {
-            self.config.panel.items.get(item.module) == Some(&Item::Volume)
-        });
+        let volume = self
+            .pointer
+            .over()
+            .is_some_and(|(bar, item)| self.item_of(bar, item) == Some(Item::Volume));
         self.tooltips.dismissed |= !volume;
     }
 
@@ -858,12 +958,12 @@ impl App {
 
     fn click(
         &mut self,
-        item: ItemId,
+        (bar, item): (u32, ItemId),
         button: u32,
         (serial, seat): (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
-        match self.config.panel.items.get(item.module) {
+        match self.item_of(bar, item) {
             Some(Item::Taskbar) => {
                 let taskbar = &self.config.taskbar;
                 let (window, action) = match (item.part, button) {
@@ -901,7 +1001,7 @@ impl App {
                 ClockClick::Nothing => {}
             },
             Some(Item::Launcher | Item::Buttons(_)) => {
-                if let Some(name) = self.button_at(item) {
+                if let Some(name) = self.button_at(bar, item) {
                     let name = name.to_owned();
                     return self.button_click(&name, button, (serial, seat), queue);
                 }
@@ -1036,10 +1136,14 @@ impl event_loop::App for App {
         if let Some(error) = self.fatal.take() {
             return Err(error);
         }
+        if let Some(config) = self.source.changed() {
+            self.apply(config, queue);
+        }
         // Once the pointer has left, the wheel counts from the current workspace again.
-        let on_indicator = self.pointer.over().is_some_and(|(_, item)| {
-            self.config.panel.items.get(item.module) == Some(&Item::Workspaces)
-        });
+        let on_indicator = self
+            .pointer
+            .over()
+            .is_some_and(|(bar, item)| self.item_of(bar, item) == Some(Item::Workspaces));
         if !on_indicator {
             self.asked.forget();
         }
@@ -1048,7 +1152,7 @@ impl event_loop::App for App {
         self.update_volume();
         let changed = std::mem::take(&mut self.dirty);
         if changed && self.ready {
-            self.create_bars(queue);
+            self.arrange_bars(queue);
             self.check_pointer();
             self.draw_bars(queue);
         }
@@ -1063,6 +1167,9 @@ impl event_loop::App for App {
 
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         let mut woken = self.activation.poll(cx);
+        if self.source.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
         let stamp = Stamp {
             windows: self.windows.last_id(),
             workspaces: self.workspaces.epoch(),
@@ -1144,18 +1251,15 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wp_viewporter" => globals.viewporter = Some(bind!(1, ())),
                     "wp_fractional_scale_manager_v1" => globals.fractional = Some(bind!(1, ())),
                     "wp_cursor_shape_manager_v1" => globals.cursor_shape = Some(bind!(1, ())),
-                    "zwlr_foreign_toplevel_manager_v1"
-                        if app.config.panel.items.contains(&Item::Taskbar)
-                            || marks(&app.config) && app.ipc.enabled() =>
-                    {
-                        // Alive as long as the connection, or until it says `finished`.
-                        let _: ZwlrForeignToplevelManagerV1 = bind!(toplevels::VERSION, ());
+                    "zwlr_foreign_toplevel_manager_v1" => {
+                        globals.registry = Some(registry.clone());
+                        globals.toplevels = Some((name, version));
+                        app.bind_toplevels(queue);
                     }
-                    "ext_workspace_manager_v1"
-                        if app.ipc.enabled()
-                            || app.config.panel.items.contains(&Item::Workspaces) =>
-                    {
-                        app.ext.manager = Some(bind!(workspaces::VERSION, ()));
+                    "ext_workspace_manager_v1" => {
+                        globals.registry = Some(registry.clone());
+                        globals.workspaces = Some((name, version));
+                        app.bind_workspaces(queue);
                     }
                     "wl_data_device_manager" => app.calendar.manager = Some(bind!(3, ())),
                     "xdg_wm_base" => globals.wm_base = Some(bind!(6, ())),
@@ -1166,6 +1270,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                     "wl_output" => {
                         app.outputs.push(Output {
                             name,
+                            connector: String::new(),
+                            description: String::new(),
+                            described: version < 2,
                             proxy: bind!(4, name),
                             scale: 1,
                             mode: None,
@@ -1296,7 +1403,12 @@ impl Dispatch<wl_output::WlOutput, u32> for App {
             wl_output::Event::Scale { factor } => {
                 output.scale = u32::try_from(factor).unwrap_or(1).clamp(1, 8);
             }
-            wl_output::Event::Done => app.dirty = true,
+            wl_output::Event::Name { name } => output.connector = name,
+            wl_output::Event::Description { description } => output.description = description,
+            wl_output::Event::Done => {
+                output.described = true;
+                app.dirty = true;
+            }
             _ => {}
         }
     }
@@ -1537,8 +1649,8 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     if button == BTN_LEFT {
                         app.calendar_click((serial, *seat), queue);
                     }
-                } else if let Some(((_, item), button)) = app.pointer.released(button) {
-                    app.click(item, button, (serial, *seat), queue);
+                } else if let Some((on, button)) = app.pointer.released(button) {
+                    app.click(on, button, (serial, *seat), queue);
                 }
                 app.dirty = true;
             }

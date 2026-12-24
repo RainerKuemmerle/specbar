@@ -21,10 +21,19 @@ impl BatteryState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
             battery: Battery::off(),
-            started: !config.panel.items.contains(&Item::Battery),
+            started: !config.shows(Item::Battery),
             alerts: Alerts::default(),
             reading: None,
         }
+    }
+
+    /// For another configuration that changes whether a battery is shown. What has been warned
+    /// of is kept; who is plugged in is not known once nothing watches.
+    pub(super) fn renew(&mut self, config: &Config) {
+        let mut alerts = std::mem::take(&mut self.alerts);
+        alerts.update(None, 0);
+        *self = Self::new(config);
+        self.alerts = alerts;
     }
 
     /// Only once there is a bar to show it on, as the tray.

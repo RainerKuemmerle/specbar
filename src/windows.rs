@@ -203,6 +203,10 @@ impl Windows {
         }
     }
 
+    pub fn ids(&self) -> Vec<u64> {
+        self.list.iter().map(|w| w.id).collect()
+    }
+
     pub fn remove(&mut self, id: u64) {
         self.list.retain(|w| w.id != id);
         for window in &mut self.list {

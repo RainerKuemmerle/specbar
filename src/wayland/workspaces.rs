@@ -17,6 +17,7 @@ pub const VERSION: u32 = 1;
 #[derive(Default)]
 pub struct ExtWorkspaces {
     pub manager: Option<Manager>,
+    groups: Vec<Group>,
     handles: Vec<(u64, Handle)>,
 }
 
@@ -26,6 +27,19 @@ impl ExtWorkspaces {
             .iter()
             .find(|(_, h)| h == of)
             .map(|(id, _)| *id)
+    }
+
+    /// Asks for no more workspaces, and lets go of those known.
+    pub fn stop(&mut self) {
+        if let Some(manager) = self.manager.take() {
+            manager.stop();
+        }
+        for (_, handle) in self.handles.drain(..) {
+            handle.destroy();
+        }
+        for group in self.groups.drain(..) {
+            group.destroy();
+        }
     }
 
     /// Switches to the workspace.
@@ -53,13 +67,25 @@ fn words(bytes: &[u8]) -> Vec<u32> {
 impl Dispatch<Manager, ()> for App {
     fn event(
         app: &mut Self,
-        _: &Manager,
+        proxy: &Manager,
         event: manager::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        // One that was stopped may still have events on the way.
+        if app.ext.manager.as_ref() != Some(proxy) {
+            match event {
+                manager::Event::Workspace { workspace } => workspace.destroy(),
+                manager::Event::WorkspaceGroup { workspace_group } => workspace_group.destroy(),
+                _ => {}
+            }
+            return;
+        }
         match event {
+            manager::Event::WorkspaceGroup { workspace_group } => {
+                app.ext.groups.push(workspace_group);
+            }
             manager::Event::Workspace { workspace } => match app.workspaces.add() {
                 Some(id) => app.ext.handles.push((id, workspace)),
                 None => workspace.destroy(),
@@ -70,6 +96,7 @@ impl Dispatch<Manager, ()> for App {
                     handle.destroy();
                 }
                 app.ext.manager = None;
+                app.ext.groups.clear();
                 app.workspaces.clear();
                 app.tasks_changed();
             }
@@ -86,14 +113,18 @@ impl Dispatch<Manager, ()> for App {
 
 impl Dispatch<Group, ()> for App {
     fn event(
-        _: &mut Self,
+        app: &mut Self,
         group: &Group,
         event: group::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let group::Event::Removed = event {
+        // Unless a stop has destroyed it already.
+        if let group::Event::Removed = event
+            && group.is_alive()
+        {
+            app.ext.groups.retain(|g| g != group);
             group.destroy();
         }
     }

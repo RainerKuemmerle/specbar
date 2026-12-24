@@ -101,8 +101,30 @@ pub struct Config {
     pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
-    /// The buttons of each box of `panel.items`.
+    /// The buttons of each box of `panel.items` and of the monitors' `items`.
     pub button_boxes: Vec<Vec<String>>,
+    /// `[[monitor]]`, in the order of the file.
+    pub monitors: Vec<Monitor>,
+}
+
+/// A `[[monitor]]` section: what one monitor does differently. It names the monitor by its
+/// connector, by a part of its description, or both, which then must both match.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monitor {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    /// The general panel with the section's changes; `None` for no bar.
+    pub panel: Option<Panel>,
+}
+
+impl Monitor {
+    fn matches(&self, name: &str, description: &str) -> bool {
+        self.name.as_deref().is_none_or(|wanted| wanted == name)
+            && self
+                .description
+                .as_deref()
+                .is_none_or(|part| description.contains(part))
+    }
 }
 
 /// What the cells of the workspace indicator say.
@@ -534,6 +556,7 @@ impl Default for Config {
         Self {
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
+            monitors: Vec::new(),
             panel: Panel {
                 position: Edge::Left,
                 size: 42,
@@ -753,6 +776,18 @@ struct File {
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     background: BTreeMap<String, FileBackground>,
+    monitor: Vec<Spanned<FileMonitor>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileMonitor {
+    name: Option<String>,
+    description: Option<String>,
+    bar: Option<bool>,
+    position: Option<Edge>,
+    size: Option<Bounded<1, 1000>>,
+    items: Option<Vec<Spanned<String>>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1298,14 +1333,14 @@ impl Config {
         if let Some(size) = panel.size {
             config.panel.size = size.0;
         }
-        if let Some(items) = panel.items {
-            config.panel.items = Vec::new();
-            for item in items {
+        // What an `items` key lists; its boxes of buttons are added to `boxes`.
+        let items = |key: &str, listed: Vec<Spanned<String>>, boxes: &mut Vec<Vec<String>>| {
+            let mut items = Vec::new();
+            for item in listed {
                 let (at, name) = (item.span().start, item.into_inner());
                 let found = if let Some(list) = name.strip_prefix(BUTTON) {
-                    let buttons = names("panel.items", at, list)?;
-                    config.button_boxes.push(buttons);
-                    Item::Buttons(config.button_boxes.len() - 1)
+                    boxes.push(names(key, at, list)?);
+                    Item::Buttons(boxes.len() - 1)
                 } else {
                     ITEMS
                         .iter()
@@ -1315,15 +1350,20 @@ impl Config {
                             let known: Vec<String> =
                                 ITEMS.iter().map(|i| format!("`{}`", i.0)).collect();
                             let what = format!(
-                                "panel.items: unknown item {name:?}, expected one of {} \
-                                 or `button:NAME`",
+                                "{key}: unknown item {name:?}, expected one of {} or \
+                                 `button:NAME`",
                                 known.join(", ")
                             );
                             invalid_at(text, at, what)
                         })?
                 };
-                config.panel.items.push(found);
+                items.push(found);
             }
+            Ok::<_, Invalid>(items)
+        };
+        let mut boxes = Vec::new();
+        if let Some(listed) = panel.items {
+            config.panel.items = items("panel.items", listed, &mut boxes)?;
         }
         if let Some(padding) = panel.padding {
             config.panel.padding = padding.map(|p| p.0);
@@ -1347,6 +1387,31 @@ impl Config {
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
         }
+
+        // After the general panel, which a section starts from.
+        for monitor in file.monitor {
+            let at = monitor.span().start;
+            let monitor = monitor.into_inner();
+            let given = |text: Option<String>| text.filter(|t| !t.is_empty());
+            let name = given(monitor.name);
+            let description = given(monitor.description);
+            if name.is_none() && description.is_none() {
+                let what = "monitor: expected a name or a description".to_owned();
+                return Err(invalid_at(text, at, what));
+            }
+            let mut panel = config.panel.clone();
+            panel.position = monitor.position.unwrap_or(panel.position);
+            panel.size = monitor.size.map_or(panel.size, |s| s.0);
+            if let Some(listed) = monitor.items {
+                panel.items = items("monitor.items", listed, &mut boxes)?;
+            }
+            config.monitors.push(Monitor {
+                name,
+                description,
+                panel: monitor.bar.unwrap_or(true).then_some(panel),
+            });
+        }
+        config.button_boxes = boxes;
 
         let battery = file.battery;
         let target = &mut config.battery;
@@ -1782,6 +1847,38 @@ impl Config {
         Ok(config)
     }
 
+    /// The first section that is about the monitor of this connector and description.
+    pub fn monitor_for(&self, name: &str, description: &str) -> Option<usize> {
+        self.monitors
+            .iter()
+            .position(|m| m.matches(name, description))
+    }
+
+    /// The general panel and those of the monitors.
+    pub fn panels(&self) -> impl Iterator<Item = &Panel> {
+        let own = self.monitors.iter().filter_map(|m| m.panel.as_ref());
+        std::iter::once(&self.panel).chain(own)
+    }
+
+    /// Whether some bar shows `item`.
+    pub fn shows(&self, item: Item) -> bool {
+        self.panels().any(|p| p.items.contains(&item))
+    }
+
+    /// The configuration as the bar of the section `monitor` sees it: with its panel.
+    pub fn for_monitor(&self, monitor: usize) -> Self {
+        let mut config = self.clone();
+        if let Some(Some(panel)) = config.monitors.get(monitor).map(|m| m.panel.clone()) {
+            config.panel = panel;
+        }
+        config
+    }
+
+    /// The file that [`Self::load`] reads.
+    pub fn file(explicit: Option<&Path>) -> Option<PathBuf> {
+        explicit.map(Path::to_owned).or_else(default_path)
+    }
+
     /// Loads `explicit`, or else the default file if there is one.
     pub fn load(explicit: Option<&Path>) -> Result<Self, String> {
         let (path, required) = match explicit {
@@ -1897,6 +1994,62 @@ mod tests {
 
     fn error(text: &str) -> String {
         Config::parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_monitor_section_starts_from_the_general_panel() {
+        let config = Config::parse(
+            r#"
+            [panel]
+            position = "top"
+            items = ["clock", "button:a"]
+            spacing = 7
+            [button.a]
+            glyph = "a"
+            command = "true"
+            [[monitor]]
+            name = "DP-1"
+            size = 30
+            items = ["button:a", "taskbar"]
+            [[monitor]]
+            description = "Dell U2720Q"
+            position = "left"
+            [[monitor]]
+            name = "HDMI-A-1"
+            description = "Acme"
+            bar = false
+            "#,
+        )
+        .unwrap();
+        assert_eq!(config.monitor_for("DP-1", "Dell U2720Q X (DP-1)"), Some(0));
+        assert_eq!(config.monitor_for("DP-2", "Dell U2720Q X (DP-2)"), Some(1));
+        assert_eq!(config.monitor_for("HDMI-A-1", "Acme 1"), Some(2));
+        assert_eq!(config.monitor_for("HDMI-A-1", "Other"), None);
+        assert_eq!(config.monitor_for("DP-3", ""), None);
+
+        let first = config.monitors[0].panel.as_ref().unwrap();
+        assert_eq!((first.position, first.size), (Edge::Top, 30));
+        assert_eq!(first.items, [Item::Buttons(1), Item::Taskbar]);
+        assert_eq!(first.spacing, 7);
+        let second = config.monitors[1].panel.as_ref().unwrap();
+        assert_eq!((second.position, second.size), (Edge::Left, 42));
+        assert_eq!(second.items, config.panel.items);
+        assert_eq!(config.monitors[2].panel, None);
+        assert_eq!(config.button_boxes, [["a"], ["a"]]);
+        assert!(config.shows(Item::Taskbar));
+        assert!(!config.shows(Item::Tray));
+        assert_eq!(&config.for_monitor(0).panel, first);
+    }
+
+    #[test]
+    fn a_monitor_section_needs_a_monitor_and_known_items() {
+        let what = error("[[monitor]]\nname = \"\"\nsize = 3");
+        assert!(what.contains("expected a name or a description"), "{what}");
+        let what = error("[[monitor]]\nname = \"a\"\nitems = [\"nope\"]");
+        assert!(
+            what.contains("line 3: monitor.items: unknown item"),
+            "{what}"
+        );
     }
 
     #[test]

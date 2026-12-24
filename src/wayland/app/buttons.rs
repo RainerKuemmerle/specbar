@@ -8,16 +8,16 @@ use crate::layout::{ItemId, Part};
 
 impl App {
     /// The name of the button that `item` is, among the launcher's icons or in a box.
-    pub(super) fn button_at(&self, item: ItemId) -> Option<&str> {
+    pub(super) fn button_at(&self, bar: u32, item: ItemId) -> Option<&str> {
         let Part::Entry(index) = item.part else {
             return None;
         };
-        match self.config.panel.items.get(item.module)? {
+        match self.item_of(bar, item)? {
             Item::Launcher => match self.entries.as_ref()?.launcher.get(index)? {
                 Cell::Button(name) => Some(name),
                 Cell::App(_) => None,
             },
-            Item::Buttons(n) => Some(self.config.button_boxes.get(*n)?.get(index)?),
+            Item::Buttons(n) => Some(self.config.button_boxes.get(n)?.get(index)?),
             _ => None,
         }
     }

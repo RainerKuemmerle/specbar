@@ -31,6 +31,17 @@ The exit status is 1, or 2 for wrong arguments.
 | `lost the Wayland connection: …` | The compositor ended, or reported a protocol error. In the second case please report the line |
 | `cannot set up the event loop: …` | A system error; the reason follows |
 
+## A change of the configuration does not show
+
+| Message | What to do |
+|---|---|
+| `FILE: …` as in [the table above](#it-does-not-start) | The saved file has a mistake: the bar keeps what it had. Correct it and save |
+| `cannot watch DIR: …` | That directory cannot be watched, for instance because it is not readable or `fs.inotify.max_user_watches` is used up. Restart specbar to apply changes made there |
+| `cannot watch the configuration: …; changes need a restart` | inotify failed, often `fs.inotify.max_user_instances` is used up |
+
+Nothing is said if the file says the same as before. A `[[monitor]]` section that matches no
+monitor is not an error: compare its `name` and `description` with what `wlr-randr` shows.
+
 ## No workspace boxes, only one list
 
 The boxes need three things:
@@ -131,7 +142,8 @@ Nothing at all is said or shown if `PULSE_SERVER` names only servers over TCP.
 There is no launcher until `launcher.apps` names desktop files; the default list is empty. A
 launcher that is missing entries usually has a wrong path there. A window with a generic icon has an application id that no
 desktop entry matches; adding `StartupWMClass=ID` to its entry helps. Desktop entries in
-`launcher.apps` are read once, so restart specbar after changing them.
+`launcher.apps` are read again only when the configuration changes, so save it or restart
+specbar after changing them.
 
 ## Fonts look wrong
 

@@ -1,0 +1,174 @@
+//! The configuration file changes: it is read again, and what differs is taken into use while the
+//! bar runs. Windows, tray items, what was warned of the battery and started programs stay.
+
+use std::path::PathBuf;
+use std::task::{Context, Poll};
+
+use wayland_client::QueueHandle;
+use zruntime::{Runtime, Shared};
+
+use super::{App, ipc_client, ipc_use, marks, sections, steps};
+use crate::config::{Config, Item};
+use crate::icons::Icons;
+use crate::pointer::{Pointer, Scroll};
+use crate::watch::Files;
+use crate::wayland::{toplevels, workspaces};
+use crate::{clock, config};
+
+/// The configuration file and what is watched of it.
+pub(super) struct Source {
+    /// The file that was named; `None` for the default one.
+    explicit: Option<PathBuf>,
+    /// `None` without a file to watch.
+    files: Option<Files>,
+    /// Read, and not yet taken into use.
+    read: Option<Config>,
+    /// The mistake that was last reported, not to be reported again.
+    broken: Option<String>,
+}
+
+impl Source {
+    pub(super) fn new(runtime: &Runtime<Shared>, explicit: Option<PathBuf>) -> Self {
+        // Further files, such as themes, are to be listed here.
+        let files = Config::file(explicit.as_deref()).map(|file| Files::new(runtime, vec![file]));
+        Self {
+            explicit,
+            files,
+            read: None,
+            broken: None,
+        }
+    }
+
+    /// Reads the file as at the start. One with a mistake leaves everything as it is.
+    pub(super) fn load(&mut self) {
+        match Config::load(self.explicit.as_deref()) {
+            Ok(config) => (self.read, self.broken) = (Some(config), None),
+            Err(message) => {
+                self.read = None;
+                if self.broken.as_ref() != Some(&message) {
+                    eprintln!("specbar: {message}");
+                    self.broken = Some(message);
+                }
+            }
+        }
+    }
+
+    pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(files) = &mut self.files else {
+            return Poll::Pending;
+        };
+        std::task::ready!(files.poll(cx));
+        self.load();
+        Poll::Ready(())
+    }
+
+    /// What has been read since the last call.
+    pub(super) fn changed(&mut self) -> Option<Config> {
+        self.read.take()
+    }
+}
+
+impl App {
+    /// Takes `config` into use. Does nothing if it says what the one in use says.
+    pub(super) fn apply(&mut self, config: config::Config, queue: &QueueHandle<Self>) {
+        if config == self.config {
+            return;
+        }
+        // Nothing that is open or under the pointer need exist in the new one.
+        self.close_menu();
+        self.close_calendar();
+        self.forget_tooltip();
+        self.pointer = Pointer::default();
+        self.scroll = Scroll::default();
+        self.asked.forget();
+
+        let old = std::mem::replace(&mut self.config, config);
+        self.sections = sections(&self.config);
+        if self.config.panel.icon_theme != old.panel.icon_theme {
+            self.icons = Icons::new(&self.config.panel.icon_theme);
+        }
+        self.entries = None;
+        self.metrics = Default::default();
+        self.battery_metrics = None;
+        self.volume_metrics = None;
+        self.indicator_metrics = None;
+        self.steps = steps(&self.config);
+        self.tooltip_step = clock::step_of(&self.config.clock.tooltip);
+        self.calendar.forget_names();
+        self.text.trim();
+
+        // What a module needs is started when it appears and stopped when it goes.
+        let toggled = |item| self.config.shows(item) != old.shows(item);
+        if toggled(Item::Tray) {
+            self.tray = super::TrayState::new(&self.config);
+        }
+        if toggled(Item::Volume) {
+            self.volume = super::VolumeState::new(&self.config);
+        }
+        if toggled(Item::Battery) {
+            self.battery.renew(&self.config);
+        }
+        if ipc_use(&self.config) != ipc_use(&old) {
+            self.ipc = ipc_client(&self.runtime, &self.config);
+            self.placement.reset(&mut self.windows);
+        }
+        self.bind_toplevels(queue);
+        self.bind_workspaces(queue);
+
+        if self.config.shows(Item::Taskbar) {
+            for id in self.windows.ids() {
+                self.find_icon(id);
+            }
+        }
+        self.picture_tray();
+        self.show_volume();
+        for output in &mut self.outputs {
+            output.closes = 0;
+            if let Some(bar) = &mut output.bar {
+                // The same scene may look different now.
+                bar.redraw();
+            }
+        }
+        self.tasks_changed();
+        self.dirty = true;
+    }
+
+    /// The list of windows is for the taskbar, and for the marks of the indicator.
+    pub(super) fn bind_toplevels(&mut self, queue: &QueueHandle<Self>) {
+        let wanted = self.config.shows(Item::Taskbar) || marks(&self.config) && self.ipc.enabled();
+        if !wanted {
+            if self.toplevels.manager.is_some() {
+                self.toplevels.stop();
+                self.windows.clear();
+            }
+            return;
+        }
+        if let (None, Some(registry), Some((name, version))) = (
+            &self.toplevels.manager,
+            &self.globals.registry,
+            self.globals.toplevels,
+        ) {
+            let version = version.min(toplevels::VERSION);
+            self.toplevels.manager = Some(registry.bind(name, version, queue, ()));
+        }
+    }
+
+    /// The workspaces are for the indicator, and for the IPC's boxes.
+    pub(super) fn bind_workspaces(&mut self, queue: &QueueHandle<Self>) {
+        if !(self.ipc.enabled() || self.config.shows(Item::Workspaces)) {
+            if self.ext.manager.is_some() {
+                self.ext.stop();
+                self.workspaces.clear();
+            }
+            return;
+        }
+        if let (None, Some(registry), Some((name, version))) = (
+            &self.ext.manager,
+            &self.globals.registry,
+            self.globals.workspaces,
+        ) {
+            let version = version.min(workspaces::VERSION);
+            self.ext.manager = Some(registry.bind(name, version, queue, ()));
+        }
+    }
+}

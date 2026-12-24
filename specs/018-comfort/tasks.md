@@ -1,15 +1,15 @@
 # Tasks: Comfort
 
 ## Phase 1: Watching and reloading (US1, the MVP)
-- [ ] T001 [US1] `src/watch.rs`: path walk to inotify watches, self events, settling; unit tests (in place, rename, delete and recreate, missing directory, swapped links and linked directories, quiet otherwise)
-- [ ] T002 [US1] `src/lib.rs`, `src/main.rs`: load again from the same path; broken file keeps the old settings, reported once
-- [ ] T003 [US1] `src/wayland/app/reload.rs`: apply a configuration (caches, popups, pointer, services, protocols, bars); `toplevels.rs`, `workspaces.rs`, `bar.rs`, `app.rs`
-- [ ] T004 [US1] `tests/reload.rs`: binary against the fake compositor: change, no change, broken and fixed, module added and removed, edge and size, hundreds of reloads
+- [X] T001 [US1] `src/watch.rs`: path walk to inotify watches, self events, settling; unit tests (in place, rename, delete and recreate, missing directory, swapped links and linked directories, quiet otherwise)
+- [X] T002 [US1] `src/lib.rs`, `src/main.rs`: load again from the same path; broken file keeps the old settings, reported once
+- [X] T003 [US1] `src/wayland/app/reload.rs`: apply a configuration (caches, popups, pointer, services, protocols, bars); `toplevels.rs`, `workspaces.rs`, `bar.rs`, `app.rs`
+- [X] T004 [US1] `tests/reload.rs`: binary against the fake compositor: change, no change, broken and fixed, module added and removed, edge and size, hundreds of reloads
 
 ## Phase 2: Per monitor (US2)
-- [ ] T005 [US2] `src/config.rs`: `[[monitor]]`, matching, errors; unit tests
-- [ ] T006 [US2] `src/wayland/app.rs`, `bar.rs`, `layout.rs`, `app/*.rs`: a panel per bar, output name and description, clock step over the shown edges
-- [ ] T007 [US2] `tests/monitors.rs`: two outputs with different sections and none, hotplug, reload
+- [X] T005 [US2] `src/config.rs`: `[[monitor]]`, matching, errors; unit tests
+- [X] T006 [US2] `src/wayland/app.rs`, `bar.rs`, `layout.rs`, `app/*.rs`: a panel per bar, output name and description, clock step over the shown edges
+- [X] T007 [US2] `tests/monitors.rs`: two outputs with different sections and none, hotplug, reload
 
 ## Phase 3: Restart (US3)
 - [ ] T008 [US3] `src/supervise.rs`, `src/main.rs`, `Cargo.toml`: supervisor and policy; unit tests

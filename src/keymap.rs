@@ -294,6 +294,7 @@ xkb_symbols {
     fn layout_modifiers_and_named_keys() {
         let mut keys = keymap(KEYMAP);
         assert_eq!(keys.press(A), typed("a"));
+        assert!(keys.repeats(A));
         assert_eq!(keys.press(ESC), Some(Key::Escape));
         assert_eq!(keys.press(UP), Some(Key::Up));
         assert_eq!(keys.press(42 - 8), None, "a modifier");

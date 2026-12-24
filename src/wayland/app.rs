@@ -1286,6 +1286,8 @@ impl event_loop::App for App {
             self.update_tooltip(queue);
         }
         self.set_alarm();
+        self.repeat.arm(&self.runtime);
+        self.app_menu.arm(&self.runtime);
         Ok(())
     }
 

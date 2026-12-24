@@ -73,14 +73,16 @@ impl AppMenuState {
         woken
     }
 
+    /// Lets the loop have a turn, after which icons are loaded. Only once all is drawn, as for
+    /// the keyboard's repeat.
+    pub(super) fn arm(&mut self, runtime: &Runtime<Shared>) {
+        if !self.missing.is_empty() && self.pause.is_none() && !self.due {
+            self.pause = Some(Box::pin(runtime.sleep(Duration::from_millis(1))));
+        }
+    }
+
     /// Takes the icons that are not loaded yet out of `scene`, to be loaded in the next turns.
-    pub(super) fn defer_icons(
-        &mut self,
-        scene: &mut Scene,
-        scale: u32,
-        icons: &Icons,
-        runtime: &Runtime<Shared>,
-    ) {
+    pub(super) fn defer_icons(&mut self, scene: &mut Scene, scale: u32, icons: &Icons) {
         scene.retain(|op| {
             let Op::Image {
                 rect,
@@ -98,9 +100,6 @@ impl AppMenuState {
             self.missing.push((name.to_string(), side, *adjust, *color));
             false
         });
-        if !self.missing.is_empty() && self.pause.is_none() {
-            self.pause = Some(Box::pin(runtime.sleep(Duration::from_millis(1))));
-        }
     }
 }
 

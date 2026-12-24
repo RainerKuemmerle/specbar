@@ -506,8 +506,7 @@ impl App {
         for level in &mut open.levels {
             let mut scene = level.view.scene.clone();
             if open.request.source == Source::Apps {
-                self.app_menu
-                    .defer_icons(&mut scene, scale, &self.icons, &self.runtime);
+                self.app_menu.defer_icons(&mut scene, scale, &self.icons);
             }
             level
                 .popup

@@ -59,24 +59,24 @@ pub async fn run(connection: &Connection, app: &mut impl App) -> Result<Infallib
 
         let mut readable = pin!(socket.ready(Interest::Readable));
         let mut writable = pin!(socket.ready(Interest::Writable));
-        let can_read = poll_fn(|cx| {
+        poll_fn(|cx| {
             if let Poll::Ready(result) = readable.as_mut().poll(cx) {
-                return Poll::Ready(result.map(|()| true));
+                return Poll::Ready(result);
             }
             if flush_blocked && let Poll::Ready(result) = writable.as_mut().poll(cx) {
-                return Poll::Ready(result.map(|()| false));
+                return Poll::Ready(result);
             }
-            app.poll(cx).map(|()| Ok(false))
+            app.poll(cx).map(|()| Ok(()))
         })
         .await
         .map_err(Error::Setup)?;
 
-        if can_read {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(cause) => return Err(lost(connection, cause)),
-            }
+        // Whatever woke the loop: a timer that is already due when it is first polled would
+        // otherwise keep the socket from ever being read. It does not block.
+        match guard.read() {
+            Ok(_) => {}
+            Err(WaylandError::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {}
+            Err(cause) => return Err(lost(connection, cause)),
         }
     }
 }

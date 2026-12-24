@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use wayland_client::protocol::wl_keyboard;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use zruntime::{Runtime, Shared};
 
 use super::App;
 use crate::keymap::{Key, Modifiers};
@@ -25,7 +26,9 @@ struct Held {
     code: u32,
     serial: u32,
     seat: u32,
-    next: Pin<Box<dyn Future<Output = ()>>>,
+    /// Until the first repeat, or the one after; `None` until it is armed.
+    next: Option<Pin<Box<dyn Future<Output = ()>>>>,
+    wait: Duration,
 }
 
 #[derive(Default)]
@@ -38,13 +41,13 @@ pub(super) struct Repeat {
 
 impl Repeat {
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
-        let Some(held) = &mut self.held else {
+        let Some(next) = self.held.as_mut().and_then(|h| h.next.as_mut()) else {
             return Poll::Pending;
         };
-        if self.due {
-            return Poll::Pending;
+        std::task::ready!(next.as_mut().poll(cx));
+        if let Some(held) = &mut self.held {
+            held.next = None;
         }
-        std::task::ready!(held.next.as_mut().poll(cx));
         self.due = true;
         Poll::Ready(())
     }
@@ -92,7 +95,8 @@ impl App {
                 code,
                 serial,
                 seat,
-                next: Box::pin(self.runtime.sleep(delay)),
+                next: None,
+                wait: delay,
             });
         }
         self.app_key(key, (serial, seat), queue);
@@ -107,12 +111,23 @@ impl App {
         let Some(held) = &mut self.repeat.held else {
             return;
         };
-        let pause = Duration::from_secs(1) / rate.unsigned_abs();
-        held.next = Box::pin(self.runtime.sleep(pause));
+        held.wait = Duration::from_secs(1) / rate.unsigned_abs();
         let (code, input) = (held.code, (held.serial, held.seat));
         match self.app_menu.keymap.press(code) {
             Some(key) if self.app_menu_open() => self.app_key(key, input, queue),
             _ => self.repeat.stop(),
+        }
+    }
+}
+
+impl Repeat {
+    /// Starts the wait for the next repeat. Only once all else is done: a wait that is over
+    /// before the loop sleeps would leave no turn for anything else.
+    pub(super) fn arm(&mut self, runtime: &Runtime<Shared>) {
+        if let Some(held) = &mut self.held
+            && held.next.is_none()
+        {
+            held.next = Some(Box::pin(runtime.sleep(held.wait)));
         }
     }
 }

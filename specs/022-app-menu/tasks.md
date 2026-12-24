@@ -23,6 +23,6 @@
 - [X] T012 `examples/vkeyboard.rs`: text, layouts and held keys for the rig
 - [X] T013 Rig checks and measurements in quickstart.md: looks on four edges, themes, scales, two outputs; times; wakeups; default bar unchanged; tray menus
 - [X] T014 `docs/`, `README.md`, `examples/config.toml`, `scripts/screenshots.sh`, `debian/control`, `.github/workflows/ci.yml`, `CLAUDE.md`
-- [ ] T015 fmt, clippy, tests five times with rounds in parallel, no leftovers
+- [X] T015 fmt, clippy, tests five times with rounds in parallel, no leftovers
 
 Order: 1 → 2 → 3, 4 (independent of each other) → 5.

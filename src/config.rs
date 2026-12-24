@@ -506,7 +506,7 @@ impl Default for Config {
                 tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
                 tooltip_zone: None,
                 names: None,
-                lines: vec![line("%d %b", 8.0), line("%H:%M", 10.0)],
+                lines: vec![line("%d %b", 8.0), line("%H:%M", 9.0)],
             },
             calendar: Calendar {
                 background: backgrounds.get("tooltip").copied(),

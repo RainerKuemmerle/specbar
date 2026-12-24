@@ -153,7 +153,7 @@ tooltip_timezone = "" # "" for `timezone`
 locale = ""           # of month and day names, such as "de_DE"; "" for English
 lines = [
     { format = "%d %b", font = "monospace 8" },
-    { format = "%H:%M", font = "monospace 10" },
+    { format = "%H:%M", font = "monospace 9" },
 ]
 
 [calendar] # opened by a click on the clock

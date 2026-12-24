@@ -352,7 +352,7 @@ your buttons (their `tooltip`), tray icons (the title and description the applic
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
 | `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
-| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 10" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
+| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
 
 The clock wakes once a minute, or once a second while a format with seconds is shown.
 

@@ -47,7 +47,7 @@ fn of(requests: &[Request], object: u32) -> Vec<(u16, Vec<u32>)> {
 }
 
 fn descriptors(session: &Session) -> usize {
-    std::fs::read_dir(format!("/proc/{}/fd", session.bar.0.id()))
+    std::fs::read_dir(format!("/proc/{}/fd", session.bar.pid()))
         .unwrap()
         .count()
 }

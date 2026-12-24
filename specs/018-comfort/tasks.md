@@ -12,8 +12,8 @@
 - [X] T007 [US2] `tests/monitors.rs`: two outputs with different sections and none, hotplug, reload
 
 ## Phase 3: Restart (US3)
-- [ ] T008 [US3] `src/supervise.rs`, `src/main.rs`, `Cargo.toml`: supervisor and policy; unit tests
-- [ ] T009 [US3] `tests/restart.rs`: killed bar returns, launched programs survive, gives up, no restart for config and usage errors, signals, lost compositor; `tests/idle.rs` counts both processes
+- [X] T008 [US3] `src/supervise.rs`, `src/main.rs`, `Cargo.toml`: supervisor and policy; unit tests
+- [X] T009 [US3] `tests/restart.rs`: killed bar returns, launched programs survive, gives up, no restart for config and usage errors, signals, lost compositor; `tests/idle.rs` counts both processes
 
 ## Phase 4: Package (US4)
 - [ ] T010 [P] [US4] `debian/` (control, rules, changelog, copyright, manual page, licence collection), `.gitignore`

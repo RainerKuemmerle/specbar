@@ -121,6 +121,15 @@ impl Drop for Fake {
 pub struct Bar(pub Child);
 
 impl Bar {
+    /// The process that is the bar: the one child of the supervisor, which is what was started.
+    pub fn pid(&self) -> u32 {
+        let id = self.0.id();
+        let path = format!("/proc/{id}/task/{id}/children");
+        let children = std::fs::read_to_string(path).unwrap();
+        let child = children.split_whitespace().next();
+        child.expect("no bar process").parse().unwrap()
+    }
+
     pub fn signal(&self, name: &str) {
         let status = Command::new("kill")
             .args(["-s", name, &self.0.id().to_string()])

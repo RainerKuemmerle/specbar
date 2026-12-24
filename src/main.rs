@@ -2,9 +2,15 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use specbar::Config;
+use specbar::{Config, supervise};
 
 fn main() -> ExitCode {
+    // What was started supervises; the bar is a child of it. Without that, this one is the bar.
+    if !supervise::is_bar()
+        && let Some(status) = supervise::run()
+    {
+        return ExitCode::from(status);
+    }
     let path = match config_argument(std::env::args_os().skip(1)) {
         Ok(path) => path,
         Err(message) => {

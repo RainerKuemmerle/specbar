@@ -45,7 +45,7 @@ impl Setup {
         let mut ipc = Ipc {
             listener,
             peer: None,
-            pid: s.bar.0.id(),
+            pid: s.bar.pid(),
         };
         let workspaces = s.workspaces(&NAMES);
         s.drain();

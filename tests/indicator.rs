@@ -151,7 +151,7 @@ fn windows_mark_their_workspace() {
     let mut ipc = Ipc {
         listener,
         peer: None,
-        pid: s.bar.0.id(),
+        pid: s.bar.pid(),
     };
     s.workspaces(&NAMES);
     s.drain();

@@ -170,7 +170,7 @@ impl Session {
 
     /// The application has been waited for, and the bar ends cleanly.
     fn finish(self) {
-        let parent = self.bar.0.id().to_string();
+        let parent = self.bar.pid().to_string();
         let children = || {
             std::fs::read_dir("/proc")
                 .unwrap()

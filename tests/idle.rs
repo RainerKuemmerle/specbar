@@ -27,8 +27,9 @@ fn an_idle_bar_does_not_wake_up() {
     let fake = Fake::new();
     let (bar, _peer) = fake.connected();
     std::thread::sleep(Duration::from_millis(300));
-    let before = threads_and_sleeps(bar.0.id());
+    // The supervisor that was started, and the bar.
+    let both = [bar.0.id(), bar.pid()].map(threads_and_sleeps);
     std::thread::sleep(Duration::from_secs(2));
-    assert_eq!(threads_and_sleeps(bar.0.id()), before);
-    assert_eq!(before.0, 1, "threads");
+    assert_eq!([bar.0.id(), bar.pid()].map(threads_and_sleeps), both);
+    assert_eq!(both.map(|b| b.0), [1, 1], "threads");
 }

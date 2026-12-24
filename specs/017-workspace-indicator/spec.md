@@ -65,7 +65,8 @@ With `mark_occupied` and the labwc IPC, cells of workspaces with windows carry a
   false` turns it off.
 - **FR-008**: `mark_occupied` (default false) draws a mark in `mark_color` on each workspace with
   a window, minimized ones too. Windows on all workspaces do not count, nor do windows the IPC has
-  not placed. Without the IPC there is no mark and nothing else changes.
+  not placed. Without the IPC there is no mark and nothing else changes. Without a
+  taskbar, the message about a lost IPC speaks of the marks.
 - **FR-009**: Backgrounds: `background` for the module, `cell_background` (a new built-in `cell`,
   visible without a label and under the pointer) and `current_background`, each with normal,
   hover and pressed paint.

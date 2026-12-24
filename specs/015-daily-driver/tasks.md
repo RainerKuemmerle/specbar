@@ -22,4 +22,4 @@
 - [X] T013 [US5] Clean clone, follow README and guides as stranger and as maintainer; fix
 - [X] T014 [US5] `docs/switching.md`
 - [X] T015 README status and all screenshots
-- [ ] T016 Full suite at least 5 times, some in parallel; no process left
+- [X] T016 Full suite at least 5 times, some in parallel; no process left

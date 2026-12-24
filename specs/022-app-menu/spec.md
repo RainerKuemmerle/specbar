@@ -40,7 +40,8 @@ output; configuration reload, monitor removal or a change on disk while open.
   than the room scrolls with the wheel, its arrows and the keys, and stays on the output.
 - **FR-007** Typing replaces the categories by the matching applications: every word typed is in
   the name, generic name or keywords, case ignored. Matches at the start of the name come first.
-  The menu keeps its size while searching. Session entries are not found by typing.
+  At most 200 matches are listed. The menu keeps its size while searching. Session entries are
+  not found by typing.
 - **FR-008** Keys: Up, Down, Page Up, Page Down, Home, End move; Enter starts or opens; Right
   opens; Left closes a submenu; Backspace deletes; Ctrl+U clears; Escape closes a submenu, else
   clears the search, else closes the menu. Characters come from the user's keyboard layout,

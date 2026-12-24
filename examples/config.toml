@@ -1,4 +1,5 @@
-# specbar configuration: these are the built-in defaults, which look like the reference tint2rc.
+# specbar configuration: these are the built-in defaults, which look like a tint2 panel.
+# For a fuller setup, with launcher entries, buttons, volume and a German calendar, see tint2.toml.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
 # Every key is explained in docs/configuration.md.
 # Lengths are logical pixels.
@@ -17,11 +18,9 @@ hover_icon_asb = [100, 0, 10]
 pressed_icon_asb = [100, 0, 25]
 
 [launcher]
-apps = [ # desktop files; `~` is the home directory
-    "/usr/share/applications/firefox.desktop",
-    "/usr/share/applications/org.gnome.Nautilus.desktop",
-    "~/.local/share/applications/editor.desktop",
-]
+# Desktop files of your applications; `~` is the home directory. None, so there is no box:
+# apps = ["/usr/share/applications/firefox.desktop", "~/.local/share/applications/mine.desktop"]
+apps = []
 icon_size = 24
 background = "box"
 icon_background = "item"
@@ -41,8 +40,9 @@ icon_asb = [100, 0, 0]
 [battery] # the laptop battery, from UPower; nothing is shown without one
 background = "active"
 padding = [1, 1] # inside the border
-font = "UbuntuMono Nerd Font Mono 15"
-# glyphs from empty to full, for equal steps of the level
+font = "monospace 15"
+# Glyphs from empty to full, for equal steps of the level: those of a Nerd Font. Where no
+# installed font has one, specbar draws a battery or a speaker of its own.
 icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]
 charging_icon = "\U000F0084"
 plugged_icon = "\uF1E6" # on mains, but neither charging nor full
@@ -62,7 +62,7 @@ command = "" # left click
 [volume] # of the default output; only with "volume" in panel.items
 background = "box"
 padding = [1, 1] # inside the border
-font = "UbuntuMono Nerd Font Mono 20"
+font = "monospace 20"
 icons = ["\U000F057F", "\U000F0580", "\U000F057E"] # quiet to loud, for equal steps up to 100 %
 muted_icon = "\U000F0581"
 bluetooth_icon = "\U000F0970" # a bluetooth output that is not muted; "" for the level's
@@ -72,14 +72,14 @@ step = 5   # percent per notch of the wheel
 max = 100  # scrolling up stops here
 tooltip = true
 percentage = false # the number under the icon
-percentage_font = "UbuntuMono Nerd Font Mono 8"
+percentage_font = "monospace 8"
 command = "pavucontrol" # left click; "" for none
 
 [menu] # menus of tray icons
 background = "tooltip"
 item_background = "item" # the entry under the pointer, in its hover colours
 padding = [3, 3]         # inside the border
-font = "Liberation Sans 10"
+font = "sans-serif 10"
 color = "#e7e7e7 80"
 disabled_color = "#e7e7e7 35" # disabled entries and separators
 submenu_delay = 200           # milliseconds
@@ -87,7 +87,7 @@ submenu_delay = 200           # milliseconds
 [tooltip]
 background = "tooltip"
 padding = [3, 3] # inside the border
-font = "Liberation Sans 10"
+font = "sans-serif 10"
 color = "#e7e7e7 80"
 show_delay = 0 # milliseconds
 hide_delay = 0
@@ -152,16 +152,16 @@ timezone = ""         # such as "America/New_York"; "" for the system's
 tooltip_timezone = "" # "" for `timezone`
 locale = ""           # of month and day names, such as "de_DE"; "" for English
 lines = [
-    { format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" },
-    { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" },
+    { format = "%d %b", font = "monospace 8" },
+    { format = "%H:%M", font = "monospace 10" },
 ]
 
 [calendar] # opened by a click on the clock
 background = "tooltip"
 padding = [6, 6] # inside the border
-font = "UbuntuMono Nerd Font Mono 10"         # the days, week numbers and further clocks
-header_font = "UbuntuMono Nerd Font Mono 10"  # month and year
-weekday_font = "UbuntuMono Nerd Font Mono 10" # the row of weekday names
+font = "monospace 10"         # the days, week numbers and further clocks
+header_font = "monospace 10"  # month and year
+weekday_font = "monospace 10" # the row of weekday names
 color = "#e7e7e7 80"
 dimmed_color = "#e7e7e7 35" # days of the neighbouring months
 weekend = ["saturday", "sunday"]
@@ -176,7 +176,7 @@ grid_color = "#808080 35"
 week_numbers = "iso"   # "iso", "us", "first-full-week" or "off"
 first_weekday = "auto" # the locale's, or "monday" and so on
 weekdays = "short"     # "short", "single", "long" or "none"
-date_format = "%d.%m.%Y" # of a clicked day, for the clipboard
+date_format = "%Y-%m-%d" # of a clicked day, for the clipboard
 locale = ""   # "" for clock.locale, or else the system's
 timezone = "" # "" for clock.timezone
 clocks = []   # further clocks below the month, see below

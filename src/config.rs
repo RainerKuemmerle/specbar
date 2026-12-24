@@ -440,7 +440,7 @@ impl Default for Config {
         let line = |format: &str, size| Line {
             format: format.to_owned(),
             font: Font {
-                family: "UbuntuMono Nerd Font Mono".to_owned(),
+                family: "monospace".to_owned(),
                 size,
             },
             zone: None,
@@ -467,13 +467,8 @@ impl Default for Config {
                 pressed_icon_asb: Asb::new(100, 0, 25),
             },
             launcher: Launcher {
-                apps: [
-                    "/usr/share/applications/firefox.desktop",
-                    "/usr/share/applications/org.gnome.Nautilus.desktop",
-                    "~/.local/share/applications/editor.desktop",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                // Nobody's applications: the box appears once some are named.
+                apps: Vec::new(),
                 icon_size: 24,
                 background: box_,
                 icon_background: item,
@@ -533,7 +528,7 @@ impl Default for Config {
                 week_numbers: Some(Numbering::Iso),
                 first_weekday: None,
                 weekdays: Weekdays::Short,
-                date_format: "%d.%m.%Y".to_owned(),
+                date_format: "%Y-%m-%d".to_owned(),
                 names: None,
                 zone: None,
                 clocks: Vec::new(),
@@ -551,7 +546,7 @@ impl Default for Config {
                 item_background: item,
                 padding: [3, 3],
                 font: Font {
-                    family: "Liberation Sans".to_owned(),
+                    family: "sans-serif".to_owned(),
                     size: 10.0,
                 },
                 color: Color::rgb(0xe7e7e7, 80),
@@ -562,7 +557,7 @@ impl Default for Config {
                 background: backgrounds.get("active").copied(),
                 padding: [1, 1],
                 font: Font {
-                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    family: "monospace".to_owned(),
                     size: 15.0,
                 },
                 icons: [
@@ -599,7 +594,7 @@ impl Default for Config {
                 background: box_,
                 padding: [1, 1],
                 font: Font {
-                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    family: "monospace".to_owned(),
                     size: 20.0,
                 },
                 icons: ["\u{f057f}", "\u{f0580}", "\u{f057e}"]
@@ -614,7 +609,7 @@ impl Default for Config {
                 tooltip: true,
                 percentage: false,
                 percentage_font: Font {
-                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    family: "monospace".to_owned(),
                     size: 8.0,
                 },
                 command: Some("pavucontrol".to_owned()),
@@ -623,7 +618,7 @@ impl Default for Config {
                 background: backgrounds.remove("tooltip"),
                 padding: [3, 3],
                 font: Font {
-                    family: "Liberation Sans".to_owned(),
+                    family: "sans-serif".to_owned(),
                     size: 10.0,
                 },
                 color: Color::rgb(0xe7e7e7, 80),
@@ -703,7 +698,7 @@ impl FileButton {
             (None, Some(text)) if !text.trim().is_empty() => ButtonFace::Glyph {
                 text,
                 font: self.font.unwrap_or_else(|| Font {
-                    family: "UbuntuMono Nerd Font Mono".to_owned(),
+                    family: "monospace".to_owned(),
                     size: 20.0,
                 }),
                 color: self.color.unwrap_or(Color::rgb(0xe7e7e7, 80)),

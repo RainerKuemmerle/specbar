@@ -1,5 +1,6 @@
 //! Fonts: lookup by family, line metrics and glyph images.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use cosmic_text::{
@@ -20,6 +21,9 @@ pub struct Text {
     fonts: Option<Fonts>,
     /// Families already reported as missing.
     missing: Vec<String>,
+    covered: HashMap<(String, String), bool>,
+    /// Which icon font has a string of private use characters.
+    icon_families: HashMap<String, Option<String>>,
 }
 
 struct Fonts {
@@ -62,6 +66,62 @@ pub enum GlyphImage<'a> {
 /// Glyph images kept for reuse. Window titles can name any number of them.
 const MAX_CACHED_GLYPHS: usize = 1024;
 
+/// Whether `line` consists of characters whose meaning each font chooses.
+fn is_private(line: &str) -> bool {
+    !line.is_empty()
+        && line
+            .chars()
+            .all(|c| matches!(c, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{10fffd}'))
+}
+
+/// Fonts looked for, in this order, behind the generic families.
+const MONOSPACE: [&str; 4] = [
+    "DejaVu Sans Mono",
+    "Noto Sans Mono",
+    "Liberation Mono",
+    "Ubuntu Mono",
+];
+const SANS: [&str; 4] = ["DejaVu Sans", "Noto Sans", "Liberation Sans", "Ubuntu"];
+const SERIF: [&str; 3] = ["DejaVu Serif", "Noto Serif", "Liberation Serif"];
+
+/// `fontdb` names fonts for the generic families that need not be installed. Each gets the first
+/// installed of a short list, else any face of its kind, else any face.
+fn bind_generic(db: &mut fontdb::Database) {
+    let pick = |db: &fontdb::Database, names: &[&str], monospaced: bool| {
+        let has = |name: &str| {
+            db.faces()
+                .any(|face| face.families.iter().any(|(family, _)| family == name))
+        };
+        names
+            .iter()
+            .find(|name| has(name))
+            .map(|name| (*name).to_owned())
+            .or_else(|| {
+                // The first by name, so that the choice does not change with the order of files.
+                db.faces()
+                    .filter(|face| face.monospaced == monospaced)
+                    .filter_map(|face| face.families.first())
+                    .map(|(family, _)| family.clone())
+                    .min()
+            })
+            .or_else(|| {
+                db.faces()
+                    .filter_map(|face| face.families.first())
+                    .map(|(family, _)| family.clone())
+                    .min()
+            })
+    };
+    if let Some(family) = pick(db, &MONOSPACE, true) {
+        db.set_monospace_family(family);
+    }
+    if let Some(family) = pick(db, &SANS, false) {
+        db.set_sans_serif_family(family);
+    }
+    if let Some(family) = pick(db, &SERIF, false) {
+        db.set_serif_family(family);
+    }
+}
+
 fn load() -> Fonts {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
@@ -71,7 +131,7 @@ fn load() -> Fonts {
             db.load_fonts_dir(home.join(dir));
         }
     }
-    db.set_monospace_family("DejaVu Sans Mono");
+    bind_generic(&mut db);
     let locale = std::env::var("LANG").unwrap_or_default();
     let locale = locale
         .split('.')
@@ -100,6 +160,12 @@ impl Text {
 
     /// The family to ask for: `font`'s, or monospace if there is none of that name.
     fn family<'f>(&mut self, font: &'f Font) -> Family<'f> {
+        match font.family.as_str() {
+            "monospace" => return Family::Monospace,
+            "sans-serif" => return Family::SansSerif,
+            "serif" => return Family::Serif,
+            _ => {}
+        }
         let known = self
             .fonts()
             .system
@@ -117,6 +183,84 @@ impl Text {
             self.missing.push(font.family.clone());
         }
         Family::Monospace
+    }
+
+    /// Whether there is a font to draw `line` with, asked for in `font`: fonts are searched for
+    /// each character. A character of the private use areas means what its font says, so for
+    /// those only the font asked for and icon fonts count.
+    pub fn covers(&mut self, line: &str, font: &Font) -> bool {
+        if is_private(line) {
+            let family = self.family(font);
+            return self.has(family, line) || self.icon_family(line).is_some();
+        }
+        let key = (font.family.clone(), line.to_owned());
+        if let Some(&known) = self.covered.get(&key) {
+            return known;
+        }
+        let family = self.family(font);
+        let system = &mut self.fonts().system;
+        let mut buffer = Buffer::new(system, Metrics::new(16.0, 32.0));
+        buffer.set_size(None, None);
+        let attrs = Attrs::new().family(family);
+        buffer.set_text(line, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(system, false);
+        let covered = buffer
+            .layout_runs()
+            .all(|run| run.glyphs.iter().all(|glyph| glyph.glyph_id != 0));
+        // Asked only of the configured glyphs.
+        self.covered.insert(key, covered);
+        covered
+    }
+
+    /// Whether the face of `family` itself has every character of `line`.
+    fn has(&mut self, family: Family<'_>, line: &str) -> bool {
+        let system = &mut self.fonts().system;
+        let query = fontdb::Query {
+            families: &[family],
+            ..Default::default()
+        };
+        let Some(id) = system.db().query(&query) else {
+            return false;
+        };
+        system
+            .get_font(id, fontdb::Weight::NORMAL)
+            .is_some_and(|font| {
+                let map = font.as_swash().charmap();
+                line.chars().all(|c| map.map(c) != 0)
+            })
+    }
+
+    /// The installed icon font that has `line`, of private use characters.
+    fn icon_family(&mut self, line: &str) -> Option<String> {
+        if let Some(known) = self.icon_families.get(line) {
+            return known.clone();
+        }
+        let mut names: Vec<String> = self
+            .fonts()
+            .system
+            .db()
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .filter(|name| name.contains("Nerd Font") || name.contains("Awesome"))
+            .collect();
+        // Symbols alone first, then the single-width ones, then by name.
+        names.sort_by_key(|name| {
+            (
+                !name.starts_with("Symbols"),
+                !name.ends_with("Mono"),
+                name.clone(),
+            )
+        });
+        names.dedup();
+        let found = names
+            .into_iter()
+            .find(|name| self.has(Family::Name(name), line));
+        // A title could be of such characters, too.
+        if self.icon_families.len() >= MAX_CACHED_GLYPHS {
+            self.icon_families.clear();
+        }
+        self.icon_families.insert(line.to_owned(), found.clone());
+        found
     }
 
     /// Breaks `text` into lines of at most `width` physical pixels, at words where possible and
@@ -190,7 +334,17 @@ impl Text {
         size: f32,
         mut draw: impl FnMut(Glyph<'_>),
     ) -> i32 {
-        let family = self.family(font);
+        let mut family = self.family(font);
+        // A glyph that the font asked for lacks comes from an icon font, not from any that
+        // happens to use the same private code.
+        let substitute = if is_private(text) && !self.has(family, text) {
+            self.icon_family(text)
+        } else {
+            None
+        };
+        if let Some(name) = &substitute {
+            family = Family::Name(name);
+        }
         let Fonts { system, cache } = self.fonts();
         let mut buffer = Buffer::new(system, Metrics::new(size, size * 2.0));
         buffer.set_size(None, None);
@@ -236,6 +390,67 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generic_families_get_installed_fonts_without_a_complaint() {
+        let mut text = Text::default();
+        for family in ["monospace", "sans-serif", "serif"] {
+            let font = Font {
+                family: family.to_owned(),
+                size: 10.0,
+            };
+            assert!(text.line_metrics(&font).height > 0);
+        }
+        assert!(text.missing.is_empty(), "{:?}", text.missing);
+    }
+
+    #[test]
+    fn the_generic_family_is_the_first_installed_of_the_list_or_any() {
+        let mut db = fontdb::Database::new();
+        bind_generic(&mut db);
+        // Nothing installed: nothing to name, and no panic.
+        db.load_system_fonts();
+        if db.faces().next().is_none() {
+            return;
+        }
+        bind_generic(&mut db);
+        for family in [
+            fontdb::Family::Monospace,
+            fontdb::Family::SansSerif,
+            fontdb::Family::Serif,
+        ] {
+            let name = db.family_name(&family).to_owned();
+            let installed = db
+                .faces()
+                .any(|face| face.families.iter().any(|(f, _)| *f == name));
+            assert!(installed, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_character_that_no_font_has_is_not_covered() {
+        let mut text = Text::default();
+        let font = Font {
+            family: "monospace".to_owned(),
+            size: 10.0,
+        };
+        if text.fonts().system.db().faces().next().is_none() {
+            return;
+        }
+        assert!(text.covers("A1", &font));
+        assert!(text.covers("", &font));
+        // The last character of the supplementary private use area B.
+        assert!(!text.covers("\u{10fffd}", &font));
+    }
+
+    #[test]
+    fn private_use_characters_are_told_from_text() {
+        assert!(is_private("\u{f008e}"));
+        assert!(is_private("\u{e000}\u{f1e6}"));
+        for text in ["", "A", "\u{f008e} 1"] {
+            assert!(!is_private(text), "{text:?}");
+        }
+    }
 
     #[test]
     fn points_are_converted_at_96_dpi() {

@@ -7,6 +7,7 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 use crate::icons::Icons;
 use crate::scene::{Align, Op, Picture, Rect};
 use crate::style::Color;
+use crate::symbols;
 use crate::text::{GlyphImage, Text, pixels};
 
 /// Scales are in 120ths, as `wp_fractional_scale_v1` gives them.
@@ -128,6 +129,14 @@ pub fn paint(
                         Picture::Png(data) => icons.png(data, side, *adjust),
                     },
                 );
+            }
+            Op::Symbol {
+                rect,
+                symbol,
+                color,
+            } => {
+                let r = scale_rect(*rect, scale);
+                symbols::draw(&mut pixmap, (r.x, r.y, r.width, r.height), *symbol, *color);
             }
             Op::Text {
                 rect,

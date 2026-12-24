@@ -8,7 +8,8 @@ use zruntime::{Runtime, Shared};
 
 use super::{App, BTN_LEFT, BTN_MIDDLE};
 use crate::config::{self, Config, Item};
-use crate::layout::VolumeFace;
+use crate::layout::{Mark, VolumeFace};
+use crate::symbols::Symbol;
 use crate::volume::Sink;
 use crate::volume::client::{Client, Timing, server_address};
 
@@ -16,7 +17,7 @@ pub(super) struct VolumeState {
     /// Nothing more to start: it runs, or is not wanted.
     started: bool,
     client: Client,
-    shown: Option<VolumeFace>,
+    shown: Option<(VolumeFace, Symbol)>,
 }
 
 impl VolumeState {
@@ -40,12 +41,25 @@ impl VolumeState {
         self.client.poll(cx)
     }
 
-    pub(super) fn shown(&self) -> Option<&VolumeFace> {
-        self.shown.as_ref()
+    /// The face with the configured glyph, and the symbol that says the same.
+    pub(super) fn shown(&self) -> Option<(VolumeFace, Symbol)> {
+        self.shown.clone()
     }
 
     pub(super) fn tooltip(&self) -> Option<String> {
         Some(self.client.sink()?.tooltip())
+    }
+}
+
+/// What is drawn for `sink` where no font has its glyph.
+fn symbol(config: &config::Volume, sink: &Sink) -> Symbol {
+    if sink.muted {
+        Symbol::Muted
+    } else if sink.bluetooth && !config.bluetooth_icon.is_empty() {
+        Symbol::Headphones
+    } else {
+        // At most 2, so it fits.
+        Symbol::Speaker((sink.percent() * 3 / 100).min(2) as u8 + 1)
     }
 }
 
@@ -62,7 +76,7 @@ fn face(config: &config::Volume, sink: &Sink) -> VolumeFace {
         config.icons.get(step).map_or("", String::as_str)
     };
     VolumeFace {
-        glyph: glyph.to_owned(),
+        mark: Mark::Glyph(glyph.to_owned()),
         color: if sink.muted {
             config.muted_color
         } else {
@@ -82,7 +96,8 @@ impl App {
             return;
         }
         let sink = self.volume.client.sink();
-        let shown = sink.map(|sink| face(&self.config.volume, &sink));
+        let config = &self.config.volume;
+        let shown = sink.map(|sink| (face(config, &sink), symbol(config, &sink)));
         if shown != self.volume.shown {
             self.volume.shown = shown;
             self.dirty = true;
@@ -142,17 +157,30 @@ mod tests {
             (150, 2),
         ] {
             sink.volumes = vec![NORM * percent / 100 + 1];
-            assert_eq!(face(&config, &sink).glyph, config.icons[icon], "{percent}");
+            assert_eq!(
+                face(&config, &sink).mark,
+                Mark::Glyph(config.icons[icon].clone()),
+                "{percent}"
+            );
         }
         sink.bluetooth = true;
-        assert_eq!(face(&config, &sink).glyph, config.bluetooth_icon);
+        assert_eq!(
+            face(&config, &sink).mark,
+            Mark::Glyph(config.bluetooth_icon.clone())
+        );
         sink.muted = true;
-        assert_eq!(face(&config, &sink).glyph, config.muted_icon);
+        assert_eq!(
+            face(&config, &sink).mark,
+            Mark::Glyph(config.muted_icon.clone())
+        );
         assert_eq!(face(&config, &sink).color, config.muted_color);
         assert_eq!(face(&config, &sink).percentage, None);
         config.percentage = true;
         assert_eq!(face(&config, &sink).percentage.as_deref(), Some("150%"));
         (config.bluetooth_icon, sink.muted) = (String::new(), false);
-        assert_eq!(face(&config, &sink).glyph, config.icons[2]);
+        assert_eq!(
+            face(&config, &sink).mark,
+            Mark::Glyph(config.icons[2].clone())
+        );
     }
 }

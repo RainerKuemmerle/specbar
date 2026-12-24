@@ -10,9 +10,12 @@ specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is us
   start. See [troubleshooting](troubleshooting.md).
 - Lengths are logical pixels; the output's scale is applied on top.
 
-The defaults imitate one particular tint2 setup, so a few of them (the launcher's applications,
-the fonts) may not suit you. [examples/config.toml](../examples/config.toml) lists
-all defaults in one file.
+The defaults look like a tint2 panel and need nothing from your home directory: the launcher is
+empty until you name applications, and the fonts are generic.
+[examples/config.toml](../examples/config.toml) lists all defaults in one file.
+[examples/tint2.toml](../examples/tint2.toml) is a fuller setup, after one user's tint2 and
+waybar: launcher entries, a start and a screenshot button, volume, a German calendar. It asks for
+*UbuntuMono Nerd Font Mono* and *Liberation Sans*.
 
 ## A small example
 
@@ -36,8 +39,9 @@ locale = "de_DE"
 Without one the colour is opaque. `"#000000 0"` is fully transparent.
 
 **Fonts** are a family name and a size in points, at 96 dpi: `"Liberation Sans 10"`. The size
-is between 1 and 200. If no installed font has the family name, specbar says so once and uses a
-monospace font.
+is between 1 and 200. `monospace`, `sans-serif` and `serif` stand for an installed font of that
+kind (DejaVu, else Noto, Liberation or Ubuntu, else any), and are the defaults. If no installed
+font has the family name, specbar says so once and uses a monospace font.
 
 **Backgrounds** are referred to by name. `"none"` draws nothing. See
 [`[background.NAME]`](#backgroundname).
@@ -70,7 +74,7 @@ One icon per application. A left click starts it; its tooltip is the application
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `apps` | list of files | `["/usr/share/applications/firefox.desktop", "/usr/share/applications/org.gnome.Nautilus.desktop", "~/.local/share/applications/editor.desktop"]` | `["~/.local/share/applications/foot.desktop"]` | Desktop entry files, in this order, and `"button:NAME"` for a [button](#buttonname) among them. A leading `~/` is your home directory. `[]` for no launcher |
+| `apps` | list of files | `[]` | `["/usr/share/applications/firefox.desktop", "~/.local/share/applications/foot.desktop"]` | Desktop entry files, in this order, and `"button:NAME"` for a [button](#buttonname) among them. A leading `~/` is your home directory. With none there is no launcher box |
 | `icon_size` | integer, 1 to 256 | `24` | `32` | Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns |
 | `background` | background name | `"box"` | `"none"` | Behind the launcher |
 | `icon_background` | background name | `"item"` | `"none"` | Behind each icon, with its hover and pressed colours |
@@ -116,7 +120,7 @@ command = "screenshot.sh"
 |---|---|---|---|---|
 | `icon` | theme name or path | required | `"camera-photo"` | The picture: an icon of `panel.icon_theme` or a PNG or SVG file. Give this or `glyph` |
 | `glyph` | up to 8 characters | required | `"?"` | The picture as text. Give this or `icon` |
-| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
+| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
 | `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffa500"` | Of the glyph |
 | `command` | string | required | `"fuzzel"` | Run on a left click |
 | `middle_command` | string | `""` | `"foot"` | Run on a middle click |
@@ -126,8 +130,9 @@ command = "screenshot.sh"
 | `tooltip` | string | `""` | `"Start menu"` | The text of its tooltip |
 
 Commands are run by `sh -c` and on their own. A program started by a click gets an activation
-token, so that its window gets the focus; the wheel cannot give one. The default glyph font needs
-a [Nerd Font](https://www.nerdfonts.com/).
+token, so that its window gets the focus; the wheel cannot give one. Characters from the icon
+sets of a [Nerd Font](https://www.nerdfonts.com/) need such a font to be installed; a button has
+no drawn substitute.
 
 ## `[taskbar]`
 
@@ -225,7 +230,7 @@ menu works by keyboard.
 | `background` | background name | `"tooltip"` | `"box"` | Behind each menu |
 | `item_background` | background name | `"item"` | `"none"` | Behind the entry under the pointer, in its hover colours |
 | `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the background's border |
-| `font` | [font](#values) | `"Liberation Sans 10"` | `"Noto Sans 11"` | Font of the entries |
+| `font` | [font](#values) | `"sans-serif 10"` | `"Noto Sans 11"` | Font of the entries |
 | `color` | [colour](#values) | `"#e7e7e7 80"` | `"#ffffff"` | Text and marks |
 | `disabled_color` | [colour](#values) | `"#e7e7e7 35"` | `"#888888"` | Disabled entries, and separators |
 | `submenu_delay` | milliseconds, 0 to 5000 | `200` | `400` | How long the pointer rests before a submenu opens |
@@ -240,14 +245,16 @@ devices do not count, and several laptop batteries are shown as one.
 
 The icon is one of `icons` by level, `charging_icon` while charging, or `plugged_icon` on mains
 when neither charging nor full. A discharging battery turns `warning_color` at `warning` percent
-and below, `critical_color` at `critical`. The default glyphs need a
-[Nerd Font](https://www.nerdfonts.com/). The tooltip gives percentage, state and time.
+and below, `critical_color` at `critical`. The default glyphs are those of a
+[Nerd Font](https://www.nerdfonts.com/); where no installed font has one, specbar draws a battery
+(filled to the level), a bolt while charging or a plug instead, in the same colour and size. The
+tooltip gives percentage, state and time.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `background` | background name | `"active"` | `"box"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 15"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace 15"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
 | `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
 | `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
@@ -295,14 +302,15 @@ and `client.conf` is not read.
 
 Scrolling up stops at `max`. A volume that something else set above `max` is not lowered by
 scrolling up. The percentage is that of the loudest channel. The tooltip gives the device's name,
-the percentage and whether it is muted, and stays while you scroll. The default glyphs need a
-[Nerd Font](https://www.nerdfonts.com/).
+the percentage and whether it is muted, and stays while you scroll. The default glyphs are those
+of a [Nerd Font](https://www.nerdfonts.com/); where no installed font has one, specbar draws a
+speaker with one to three waves, a crossed one while muted, or headphones for bluetooth.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"active"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"UbuntuMono Nerd Font Mono 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
 | `icons` | 1 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
 | `muted_icon` | up to 8 characters | `"\U000F0581"` | `"x"` | While muted |
 | `bluetooth_icon` | up to 8 characters | `"\U000F0970"` | `""` | A bluetooth output that is not muted; `""` for the level's icon |
@@ -312,7 +320,7 @@ the percentage and whether it is muted, and stays while you scroll. The default 
 | `max` | percent, 1 to 150 | `100` | `150` | Where scrolling up stops |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `percentage` | boolean | `false` | `true` | Show the number under the icon |
-| `percentage_font` | [font](#values) | `"UbuntuMono Nerd Font Mono 8"` | `"Ubuntu Mono 7"` | Font of the number |
+| `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
 | `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
 
 ## `[tooltip]`
@@ -326,7 +334,7 @@ your buttons (their `tooltip`), tray icons (the title and description the applic
 |---|---|---|---|---|
 | `background` | background name | `"tooltip"` | `"box"` | Behind the text |
 | `padding` | `[x, y]`, 0 to 1000 | `[3, 3]` | `[6, 4]` | Space inside the border |
-| `font` | font | `"Liberation Sans 10"` | `"Noto Sans 11"` | Font of the text |
+| `font` | font | `"sans-serif 10"` | `"Noto Sans 11"` | Font of the text |
 | `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Colour of the text |
 | `show_delay` | milliseconds, 0 to 60000 | `0` | `400` | Before the first tooltip appears |
 | `hide_delay` | milliseconds, 0 to 60000 | `0` | `200` | Before it goes once the pointer has left |
@@ -344,7 +352,7 @@ your buttons (their `tooltip`), tray icons (the title and description the applic
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
 | `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
-| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "UbuntuMono Nerd Font Mono 8" }, { format = "%H:%M", font = "UbuntuMono Nerd Font Mono 10" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
+| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 10" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock shows. `+N` uses the first line's font |
 
 The clock wakes once a minute, or once a second while a format with seconds is shown.
 
@@ -385,9 +393,9 @@ numbers. It closes on Escape, on a click elsewhere or on the clock again.
 |---|---|---|---|---|
 | `background` | background name | `"tooltip"` | `"box"` | Behind the calendar |
 | `padding` | `[x, y]`, 0 to 1000 | `[6, 6]` | `[4, 4]` | Space inside the border |
-| `font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 11"` | Days, week numbers and further clocks |
-| `header_font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 11"` | Month and year |
-| `weekday_font` | font | `"UbuntuMono Nerd Font Mono 10"` | `"Ubuntu Mono 9"` | The row of weekday names |
+| `font` | font | `"monospace 10"` | `"Ubuntu Mono 11"` | Days, week numbers and further clocks |
+| `header_font` | font | `"monospace 10"` | `"Ubuntu Mono 11"` | Month and year |
+| `weekday_font` | font | `"monospace 10"` | `"Ubuntu Mono 9"` | The row of weekday names |
 | `color` | colour | `"#e7e7e7 80"` | `"#ffffff"` | Text |
 | `dimmed_color` | colour | `"#e7e7e7 35"` | `"#808080"` | Days of the neighbouring months |
 | `weekend` | list of days | `["saturday", "sunday"]` | `["friday", "saturday"]` | Which days are the weekend; English names in lower case |
@@ -402,7 +410,7 @@ numbers. It closes on Escape, on a click elsewhere or on the clock again.
 | `week_numbers` | string | `"iso"` | `"off"` | `"iso"`, `"us"`, `"first-full-week"` or `"off"`, see [week numbers](#week-numbers) |
 | `first_weekday` | string | `"auto"` | `"sunday"` | First column: `"auto"` for the locale's, or an English day name in lower case |
 | `weekdays` | string | `"short"` | `"single"` | Weekday names: `"short"` (Mo), `"single"` (M), `"long"` (Montag) or `"none"` |
-| `date_format` | time format | `"%d.%m.%Y"` | `"%Y-%m-%d"` | What a click on a day copies |
+| `date_format` | time format | `"%Y-%m-%d"` | `"%d.%m.%Y"` | What a click on a day copies |
 | `locale` | locale | `""` | `"de_DE"` | Of the calendar; `""` for `clock.locale`, or else the system's |
 | `timezone` | time zone | `""` | `"Europe/Berlin"` | Which day is today; `""` for `clock.timezone` |
 | `clocks` | up to 8 clocks | `[]` | `[{ label = "Tokyo", timezone = "Asia/Tokyo" }]` | [Further clocks](#calendarclocks) below the month |

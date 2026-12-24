@@ -69,7 +69,7 @@ use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::ipc::client::{Client, Timing, Update};
 use crate::launcher;
-use crate::layout::{self, Content, Face, ItemId, Part};
+use crate::layout::{self, Content, Face, ItemId, Mark, Part};
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::spawn::Children;
@@ -429,16 +429,32 @@ impl App {
                 .map(|l| self.text.line_metrics(&l.font))
                 .collect()
         });
-        let battery = self.battery.shown(&self.config.battery);
+        // The configured glyph, unless no installed font has it.
+        let mut mark = |glyph: &str, font, symbol| {
+            if self.text.covers(glyph, font) {
+                Mark::Glyph(glyph.to_owned())
+            } else {
+                Mark::Symbol(symbol)
+            }
+        };
+        let battery = self
+            .battery
+            .shown(&self.config.battery)
+            .map(|(glyph, symbol, color)| (mark(glyph, &self.config.battery.font, symbol), color));
+        let volume = self.volume.shown().map(|(mut face, symbol)| {
+            if let Mark::Glyph(glyph) = &face.mark {
+                face.mark = mark(glyph, &self.config.volume.font, symbol);
+            }
+            face
+        });
         // Its font is read only once there is a battery.
-        let battery_metrics = match battery {
+        let battery_metrics = match &battery {
             Some(_) => *self
                 .battery_metrics
                 .get_or_insert_with(|| self.text.line_metrics(&self.config.battery.font)),
             None => LineMetrics::default(),
         };
-        let volume = self.volume.shown();
-        let volume_metrics = match volume {
+        let volume_metrics = match &volume {
             Some(_) => *self.volume_metrics.get_or_insert_with(|| {
                 let config = &self.config.volume;
                 [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
@@ -451,7 +467,7 @@ impl App {
         let content = Content {
             battery,
             battery_metrics,
-            volume,
+            volume: volume.as_ref(),
             volume_metrics,
             launcher: &entries.faces,
             buttons: &entries.boxes,

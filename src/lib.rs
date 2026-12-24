@@ -26,6 +26,7 @@ pub mod pointer;
 pub mod scene;
 pub mod spawn;
 pub mod style;
+pub mod symbols;
 pub mod text;
 pub mod timer;
 pub mod tooltip;

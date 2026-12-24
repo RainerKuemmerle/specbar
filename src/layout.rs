@@ -8,6 +8,7 @@ use crate::config::{Config, Font, Item};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, Color, State};
+use crate::symbols::Symbol;
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
 
@@ -68,10 +69,17 @@ pub enum Face {
     },
 }
 
+/// What a module's icon is: the configured glyph, or the bar's own symbol where no font has it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mark {
+    Glyph(String),
+    Symbol(Symbol),
+}
+
 /// What the volume module shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeFace {
-    pub glyph: String,
+    pub mark: Mark,
     pub color: Color,
     /// The number under the glyph, if it is shown.
     pub percentage: Option<String>,
@@ -92,8 +100,8 @@ pub struct Content<'a> {
     pub boxes: Option<&'a [TaskBox]>,
     /// The tray's icons; `None` while there is no tray at all.
     pub tray: Option<&'a [TrayIcon]>,
-    /// The battery's glyph and its colour; `None` without a battery.
-    pub battery: Option<(&'a str, Color)>,
+    /// The battery's icon and its colour; `None` without a battery.
+    pub battery: Option<(Mark, Color)>,
     /// Of the battery's font.
     pub battery_metrics: LineMetrics,
     /// `None` without a sound server or an output.
@@ -677,20 +685,20 @@ fn draw_battery(
     state: State,
 ) {
     let battery = &config.battery;
-    let Some((glyph, color)) = content.battery else {
+    let Some((mark, color)) = &content.battery else {
         return;
     };
     push_box(scene, battery.background, rect, state);
     let border = border_of(battery.background);
     let [x, y] = battery.padding.map(|p| p as i32);
-    scene.push(Op::Text {
-        rect: rect.inset(border + x, border + y),
-        text: glyph.to_owned(),
-        font: battery.font.clone(),
-        color,
-        align: Align::Center,
-        baseline: content.battery_metrics.ascent,
-    });
+    let inner = rect.inset(border + x, border + y);
+    scene.push(mark_op(
+        mark,
+        inner,
+        &battery.font,
+        *color,
+        content.battery_metrics,
+    ));
 }
 
 fn volume_length(config: &Config, content: &Content<'_>) -> i32 {
@@ -719,32 +727,43 @@ fn draw_volume(
     let [x, y] = volume.padding.map(|p| p as i32);
     let inner = rect.inset(border + x, border + y);
     let [glyph, percentage] = content.volume_metrics;
-    let lines = [
-        (Some(&face.glyph), &volume.font, glyph),
-        (
-            face.percentage.as_ref(),
-            &volume.percentage_font,
-            percentage,
-        ),
-    ];
-    let mut top = inner.y;
-    for (text, font, metrics) in lines {
-        let Some(text) = text else {
-            continue;
-        };
+    let top = Rect {
+        height: glyph.height,
+        ..inner
+    };
+    scene.push(mark_op(&face.mark, top, &volume.font, face.color, glyph));
+    if let Some(text) = &face.percentage {
         scene.push(Op::Text {
             rect: Rect {
-                y: top,
-                height: metrics.height,
+                y: inner.y + glyph.height,
+                height: percentage.height,
                 ..inner
             },
             text: text.clone(),
-            font: font.clone(),
+            font: volume.percentage_font.clone(),
             color: face.color,
             align: Align::Center,
-            baseline: metrics.ascent,
+            baseline: percentage.ascent,
         });
-        top += metrics.height;
+    }
+}
+
+/// A glyph on its line, or a symbol in the same place.
+fn mark_op(mark: &Mark, rect: Rect, font: &Font, color: Color, metrics: LineMetrics) -> Op {
+    match mark {
+        Mark::Glyph(text) => Op::Text {
+            rect,
+            text: text.clone(),
+            font: font.clone(),
+            color,
+            align: Align::Center,
+            baseline: metrics.ascent,
+        },
+        Mark::Symbol(symbol) => Op::Symbol {
+            rect,
+            symbol: *symbol,
+            color,
+        },
     }
 }
 
@@ -1315,7 +1334,7 @@ mod tests {
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].rect.y, 0, "no gap for no battery");
         let with = Content {
-            battery: Some(("B", Color::rgb(0x00ff00, 100))),
+            battery: Some((Mark::Glyph("B".into()), Color::rgb(0x00ff00, 100))),
             ..content
         };
         let (with_scene, targets) = layout(&config, &with, (42, 100), |_| State::Normal);

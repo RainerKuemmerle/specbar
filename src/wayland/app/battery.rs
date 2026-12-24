@@ -7,6 +7,7 @@ use super::App;
 use crate::battery::{self, Alert, Alerts, Battery, Reading, Status, Timing};
 use crate::config::{self, Config, Item};
 use crate::style::Color;
+use crate::symbols::Symbol;
 
 pub(super) struct BatteryState {
     /// Nothing more to start: it runs, or is not wanted.
@@ -34,12 +35,27 @@ impl BatteryState {
         }
     }
 
-    pub(super) fn shown<'a>(&self, config: &'a config::Battery) -> Option<(&'a str, Color)> {
-        self.reading.map(|reading| glyph(config, reading))
+    /// The configured glyph and its colour, and the symbol that says the same.
+    pub(super) fn shown<'a>(
+        &self,
+        config: &'a config::Battery,
+    ) -> Option<(&'a str, Symbol, Color)> {
+        let reading = self.reading?;
+        let (glyph, color) = glyph(config, reading);
+        Some((glyph, symbol(reading), color))
     }
 
     pub(super) fn tooltip(&self) -> Option<String> {
         Some(self.reading?.tooltip())
+    }
+}
+
+/// What is drawn for `reading` where no font has its glyph.
+fn symbol(reading: Reading) -> Symbol {
+    match reading.status {
+        Status::Charging => Symbol::Charging,
+        Status::Plugged => Symbol::Plugged,
+        Status::Discharging | Status::Full => Symbol::Battery(reading.percent),
     }
 }
 

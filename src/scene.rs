@@ -6,6 +6,7 @@ use std::rc::Rc;
 use crate::asb::Asb;
 use crate::config::Font;
 use crate::style::{Color, Paint};
+use crate::symbols::Symbol;
 use crate::tray::Image;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,6 +80,12 @@ pub enum Op {
         picture: Picture,
         adjust: [Asb; 2],
         /// Of a symbolic icon.
+        color: Color,
+    },
+    /// A symbol of the bar's own, in the middle of `rect`.
+    Symbol {
+        rect: Rect,
+        symbol: Symbol,
         color: Color,
     },
     /// One line of text in `rect`, clipped to it.

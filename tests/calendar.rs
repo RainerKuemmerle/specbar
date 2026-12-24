@@ -108,9 +108,12 @@ impl Test {
 
     fn click_at_clock(&mut self) -> Vec<Request> {
         self.session.over_y(CLOCK);
+        // The tooltip comes up before the click, as it can on a busy machine.
+        let mut requests = self.session.drain();
         self.session.button(LEFT, true);
         self.session.button(LEFT, false);
-        self.session.drain()
+        requests.extend(self.session.drain());
+        requests
     }
 
     /// The calendar that `requests` ask for, if any.
@@ -122,11 +125,16 @@ impl Test {
                 .map(|r| r.2.clone())
         };
         let session = &self.session;
-        let xdg = find(session.wm_base, 2)?;
-        let get = find(xdg[0], 2)?;
+        // A tooltip is a popup too: the calendar is the one that grabs.
+        let (xdg, get) = requests
+            .iter()
+            .filter(|r| (r.0, r.1) == (session.wm_base, 2))
+            .filter_map(|r| Some((r.2.clone(), find(r.2[0], 2)?)))
+            .find(|(_, get)| find(get[0], 1).is_some())?;
         let positioner = get[2];
         let size = find(positioner, 1)?;
-        assert_eq!(find(session.layer_surface, 5)?, [get[0]]);
+        let parented = |r: &Request| (r.0, r.1) == (session.layer_surface, 5) && r.2 == [get[0]];
+        assert!(requests.iter().any(parented));
         // Top right of the clock, sliding both ways to stay on the output.
         assert_eq!(find(positioner, 3)?, [7]);
         assert_eq!(find(positioner, 4)?, [8]);

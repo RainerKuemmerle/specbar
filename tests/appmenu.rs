@@ -273,13 +273,22 @@ fn arrows_open_categories_and_run_the_session_commands() {
 #[test]
 fn a_held_key_repeats() {
     let mut menu = Menu::start("");
-    menu.open();
+    let popup = menu.open();
     // 100 a second after 1 ms: faster than anything is drawn, and still the release is read.
     let keyboard = menu.keyboard;
     event(&mut menu.session.peer, keyboard, 5, &[100, 1]);
     menu.press(&[Q, Q, Q, Q, Q, Q]);
     menu.key(BACKSPACE, true);
-    std::thread::sleep(Duration::from_millis(600));
+    // Held until the menu has been left alone for a second, as nothing is left to delete: a
+    // fixed time is too short for a bar on a busy machine.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut quiet = 0;
+    while quiet < 5 {
+        let asked = menu.session.drain();
+        let drawn = asked.iter().any(|r| (r.0, r.1) == (popup.surface, 6));
+        quiet = if drawn { 0 } else { quiet + 1 };
+        assert!(Instant::now() < deadline, "still drawing");
+    }
     menu.key(BACKSPACE, false);
     // With one `q` left there would be no match.
     menu.press(&[A, L, ENTER]);

@@ -14,9 +14,9 @@ specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is us
 The defaults look like a tint2 panel and need nothing from your home directory: the launcher is
 empty until you name applications, and the fonts are generic.
 [examples/config.toml](../examples/config.toml) lists all defaults in one file.
-[examples/tint2.toml](../examples/tint2.toml) is a fuller setup, after one user's tint2 and
-waybar: launcher entries, a start and a screenshot button, volume, a German calendar. It asks for
-*UbuntuMono Nerd Font Mono* and *Liberation Sans*.
+[examples/tint2.toml](../examples/tint2.toml) is a complete example in the style of a tint2 bar:
+launcher entries, a start and a screenshot button, volume, a German calendar. Its comments say
+which programs and fonts it expects.
 
 ## A small example
 
@@ -41,10 +41,10 @@ Save the file and the bar follows, within about a second. Nothing is polled: spe
 changes by the kernel.
 
 - A save with a mistake changes nothing. The mistake is named once on standard error (in the log,
-  if you [start it from labwc](switching.md#3-make-it-start-with-the-session)); the bar itself
+  if you [start it from labwc](switching.md#4-make-specbar-start-with-the-session)); the bar itself
   shows no sign. Save a correct file and it applies.
-- A file, or a directory on the way to it, may be a symbolic link that is swapped, as
-  dotfile tools do.
+- The file, or a directory on the way to it, may be a symbolic link: it counts when the link
+  is pointed somewhere else.
 - A file that is created later counts, also in a directory that did not exist yet. A removed
   default file means the defaults; a file given with `-c` that is removed changes nothing and is
   reported.
@@ -174,7 +174,7 @@ tooltip = "Start menu"
 
 [button.screenshot]
 glyph = "\U000F027C"
-command = "screenshot.sh"
+command = "grim ~/screenshot.png"
 ```
 
 | Key | Type | Default | Example | Meaning |

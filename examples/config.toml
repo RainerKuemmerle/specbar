@@ -53,7 +53,7 @@ font = "monospace 15"
 icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]
 charging_icon = "\U000F0084"
 plugged_icon = "\uF1E6" # on mains, but neither charging nor full
-color = "#008000" # waybar's green
+color = "#008000" # green
 warning_color = "#ffa500" # discharging at or below `warning` percent
 critical_color = "#ff0000"
 warning = 10
@@ -140,21 +140,21 @@ mouse_scroll_down = "iconify"
 # A background is a fill and a border, "#rrggbb opacity", for three pointer states.
 # `hover` takes what it does not set from the normal state, `pressed` from `hover`.
 # A table replaces the built-in background of the same name.
-[background.box] # tint2 background 1
+[background.box] # launcher, clock, task list
 fill = "#181818 85"
 border = "#303030 85"
 border_width = 1
 pressed = { fill = "#303030 85", border = "#606060 85" }
 
-[background.active] # 2
+[background.active] # the current workspace's box
 fill = "#404040 85"
 border = "#808080 85"
 
-[background.task-active] # 3
+[background.task-active] # the focused window
 fill = "#cfcfcf 50"
 border = "#e7e7e7 50"
 
-[background.item] # 5
+[background.item] # launcher icons and tasks under the pointer
 fill = "#cfcfcf 0"
 border = "#e7e7e7 0"
 hover = { fill = "#cfcfcf 30", border = "#e7e7e7 30" }
@@ -166,7 +166,7 @@ border = "#e7e7e7 15"
 hover = { fill = "#cfcfcf 15", border = "#e7e7e7 30" }
 pressed = { fill = "#cfcfcf 70", border = "#e7e7e7 70" }
 
-[background.tooltip] # 6
+[background.tooltip] # tooltips, menus, calendar
 fill = "#181818 85"
 border = "#303030 85"
 

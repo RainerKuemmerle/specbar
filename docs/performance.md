@@ -8,8 +8,8 @@ software rendering. Read them as sizes, not as benchmarks.
 One 1280x800 output, three windows, 200 seconds with no input and no event but the clock's
 minute, after 30 seconds to settle. specbar ran a release build with the whole of
 [examples/tint2.toml](../examples/tint2.toml) (commands replaced by `true`), two tray items, a
-made-up battery and a private PulseAudio with a null sink. waybar 0.16.0 ran with its owner's
-configuration against the same services, tint2 17.0.1 with the reference settings under
+made-up battery and a private PulseAudio with a null sink. waybar 0.16.0 ran with a configuration
+of its own, against the same services, tint2 17.0.1 with the reference settings under
 Xwayland.
 
 | | wakeups | CPU time | RSS | PSS | private memory | threads |

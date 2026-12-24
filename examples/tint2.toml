@@ -1,8 +1,12 @@
-# specbar as one user's tint2 had it (panel_items = LTSBC), with what their waybar added: the
-# volume, a start button, a screenshot button and a German calendar.
-# Copy to ~/.config/specbar/config.toml and change what is yours. Only what differs from the
-# built-in defaults is here; the colours, backgrounds and sizes of tint2 are the defaults.
-# Needs the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans".
+# A complete example in the style of a tint2 bar: launcher, taskbar, tray, battery, volume, clock
+# with a German calendar, and buttons for a start menu and screenshots. Only what differs from
+# the built-in defaults is here. No guide needs this file.
+# Copy to ~/.config/specbar/config.toml and change:
+#   - launcher.apps: the desktop files of your applications
+#   - button.start: runs "fuzzel"; button.screenshot: runs a script of your own at the path given
+#   - locale, date_format and weekdays if you do not want German
+# It expects the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans", and for a click on the
+# volume "pavucontrol".
 
 [panel]
 items = ["launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", "clock"]
@@ -32,7 +36,7 @@ tooltip = "Screenshot"
 font = "UbuntuMono Nerd Font Mono 15"
 
 [volume]
-percentage = true # the number, as waybar showed it
+percentage = true # show the number
 font = "UbuntuMono Nerd Font Mono 20"
 percentage_font = "UbuntuMono Nerd Font Mono 8"
 

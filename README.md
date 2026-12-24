@@ -60,7 +60,7 @@ the fonts of the tint2 look; the defaults use your generic fonts.
 
 ## Status
 
-Young. It has everything its reference setup needs, but **it has not been used as a daily bar**:
+Young. **It has not been used as a daily bar**:
 try it beside your bar first ([switching](docs/switching.md)).
 
 - **Missing:** themes, and a sign on the bar itself that the saved configuration has a mistake
@@ -137,6 +137,7 @@ is then `/usr/bin/specbar`, so use that path below. `DEB_BUILD_OPTIONS=nocheck` 
 Add to `~/.config/labwc/autostart`:
 
 ```sh
+mkdir -p "$HOME/.cache"
 "$HOME/.cargo/bin/specbar" >"$HOME/.cache/specbar.log" 2>&1 &
 ```
 
@@ -172,8 +173,9 @@ size = 36
 ```
 
 [examples/config.toml](examples/config.toml) has every default.
-[examples/tint2.toml](examples/tint2.toml) is a fuller setup after one user's tint2 and waybar:
-launcher, start and screenshot buttons, volume, a German calendar. specbar reads the file when it
+[examples/tint2.toml](examples/tint2.toml) is a complete example in the style of a tint2 bar:
+launcher, start and screenshot buttons, volume, a German calendar; its comments say which
+programs and fonts it expects. specbar reads the file when it
 starts and again [whenever it changes](docs/configuration.md#changing-it-while-specbar-runs).
 [Switching](docs/switching.md) says how to try it beside your bar.
 

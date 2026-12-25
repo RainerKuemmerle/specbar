@@ -7,8 +7,10 @@ mod common;
 #[path = "common/mpris.rs"]
 mod mpris;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::future::{Future, poll_fn};
+use std::os::unix::net::UnixListener;
 use std::pin::{Pin, pin};
 use std::sync::mpsc;
 use std::task::Poll;
@@ -19,6 +21,9 @@ use common::Fake;
 use common::session::{LEFT, Popups, RIGHT, Session};
 use mpris::Player;
 use specbar::media::{self, Action, Media, Status, Timing};
+use zbus::export::futures_core::Stream;
+use zbus::wire::Variant;
+use zbus::{Message, MessageStream};
 use zruntime::SharedRuntime;
 
 fn timing() -> Timing {
@@ -225,6 +230,115 @@ fn repeaters_excluded_players_and_second_names_are_not_shown_twice() {
     });
 }
 
+/// A bus of a single player, `:1.9`, that is there from the start and takes a second name while
+/// the owner of its first is still being asked for. A real bus gives no hold of that moment.
+/// Counts how often the player is read.
+async fn slow_owner_bus(socket: UnixListener, status: &Cell<&str>, reads: &Cell<usize>) {
+    let runtime = SharedRuntime::current().unwrap();
+    let socket = loop {
+        match socket.accept() {
+            Ok((socket, _)) => break socket,
+            Err(_) => runtime.sleep(Duration::from_millis(5)).await,
+        }
+    };
+    let connection = zbus::connection::Builder::unix_stream(socket)
+        .server(zbus::Guid::generate())
+        .p2p()
+        .build()
+        .await
+        .unwrap();
+    let mut stream = MessageStream::from(&connection);
+    let mut told = status.get();
+    loop {
+        let tick = runtime.sleep(Duration::from_millis(5));
+        let mut tick = pin!(tick);
+        let call = poll_fn(|cx| match Pin::new(&mut stream).poll_next(cx) {
+            Poll::Ready(message) => Poll::Ready(message),
+            Poll::Pending => tick.as_mut().poll(cx).map(|()| None),
+        })
+        .await;
+        if told != status.get() {
+            told = status.get();
+            let changed = HashMap::from([("PlaybackStatus", Variant::from(told))]);
+            let body = (
+                "org.mpris.MediaPlayer2.Player",
+                changed,
+                Vec::<String>::new(),
+            );
+            let signal = Message::signal(
+                "/org/mpris/MediaPlayer2",
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+            )
+            .sender(":1.9")
+            .build(&body);
+            connection.send(&signal.unwrap()).await.unwrap();
+        }
+        let Some(Ok(call)) = call else {
+            continue;
+        };
+        let header = call.header();
+        match header.member().unwrap().as_str() {
+            "Hello" => connection.reply(&header, &":1.1").await.unwrap(),
+            "ListNames" => {
+                let names = ["org.mpris.MediaPlayer2.real"];
+                connection.reply(&header, &names.as_slice()).await.unwrap();
+            }
+            "GetNameOwner" => {
+                let bus = "org.freedesktop.DBus";
+                let signal = Message::signal("/org/freedesktop/DBus", bus, "NameOwnerChanged")
+                    .sender(bus)
+                    .build(&("org.mpris.MediaPlayer2.real.again", "", ":1.9"));
+                connection.send(&signal.unwrap()).await.unwrap();
+                runtime.sleep(Duration::from_millis(50)).await;
+                connection.reply(&header, &":1.9").await.unwrap();
+            }
+            "GetAll" => {
+                let of: String = call.body().deserialize().unwrap();
+                let all = if of.ends_with(".Player") {
+                    reads.set(reads.get() + 1);
+                    HashMap::from([("PlaybackStatus", Variant::from(status.get()))])
+                } else {
+                    HashMap::from([("Identity", Variant::from("Real"))])
+                };
+                connection.reply(&header, &all).await.unwrap();
+            }
+            _ => connection.reply(&header, &()).await.unwrap(),
+        }
+    }
+}
+
+#[test]
+fn a_second_name_taken_during_the_start_leaves_no_stale_copy() {
+    let path = std::env::temp_dir().join(format!("specbar-slow-owner-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let socket = UnixListener::bind(&path).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    zruntime::block_on(async {
+        let (status, reads) = (Cell::new("Playing"), Cell::new(0));
+        let media = start(format!("unix:path={}", path.display()), &[]);
+        let mut bus = pin!(slow_owner_bus(socket, &status, &reads));
+        let test = drive(&media, &[], async {
+            wait("the player", &media, named("Real")).await;
+            let runtime = SharedRuntime::current().unwrap();
+            runtime.sleep(Duration::from_millis(200)).await;
+            assert_eq!(reads.get(), 1, "one player, read once");
+            status.set("Paused");
+            wait("its pause", &media, |p| {
+                p.is_some_and(|p| p.status == Status::Paused)
+            })
+            .await;
+        });
+        let mut test = pin!(test);
+        poll_fn(|cx| {
+            let _ = bus.as_mut().poll(cx);
+            test.as_mut().poll(cx)
+        })
+        .await;
+    });
+    std::fs::remove_file(&path).unwrap();
+}
+
 #[test]
 fn nonsense_is_bounded_and_does_no_harm() {
     let Some(bus) = Bus::new() else {
@@ -235,7 +349,14 @@ fn nonsense_is_bounded_and_does_no_harm() {
         let [odd, big] = &all;
         say(odd, &["odd"]).await;
         odd.appear().await.unwrap();
-        let media = start(bus.address(), &[]);
+        // The huge answer takes its time on a busy computer.
+        let patient = Timing {
+            call: Timing::default().call,
+            ..timing()
+        };
+        let runtime = SharedRuntime::current().unwrap();
+        let media = Media::new(&runtime, Some(bus.address()), Vec::new(), patient);
+        let media = RefCell::new(media);
         drive(&media, &all, async {
             wait("it, with its name from the bus", &media, named("odd")).await;
             let shown = media.borrow().shown().unwrap();

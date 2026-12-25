@@ -136,7 +136,7 @@ struct Entry {
     /// It said so while being read: what that read found may be the old one.
     renamed: bool,
     reading: bool,
-    /// Changed while being read, or not read at all yet.
+    /// Changed while being read, or not read at all yet: see [`Session::read_new`].
     stale: bool,
     failures: u8,
 }
@@ -316,9 +316,22 @@ impl Session<'_> {
         let Some(entry) = self.entry(id) else {
             return;
         };
-        entry.owner = Some(owner.clone());
-        // Another name of one that is listed waits, in case that one goes.
-        if self.primary(&owner) == Some(id) {
+        entry.owner = Some(owner);
+        self.read_new();
+    }
+
+    /// Reads the players not read yet. While the owner of a name is unknown none is: it could be
+    /// another name of a listed player, which would then be shown twice, once out of date.
+    /// Another name of one that is listed waits, in case that one goes.
+    fn read_new(&mut self) {
+        if self.entries.iter().any(|e| e.owner.is_none()) {
+            return;
+        }
+        let new = |e: &&Entry| {
+            e.stale && !e.reading && e.owner.as_deref().and_then(|o| self.primary(o)) == Some(e.id)
+        };
+        let ids: Vec<u64> = self.entries.iter().filter(new).map(|e| e.id).collect();
+        for id in ids {
             self.read(id, Duration::ZERO);
         }
     }
@@ -327,12 +340,8 @@ impl Session<'_> {
         let Some(index) = self.entries.iter().position(|e| e.id == id) else {
             return;
         };
-        let entry = self.entries.remove(index);
-        if let Some(next) = entry.owner.and_then(|owner| self.primary(&owner))
-            && self.entry(next).is_some_and(|e| e.player.is_none())
-        {
-            self.read(next, Duration::ZERO);
-        }
+        self.entries.remove(index);
+        self.read_new();
     }
 
     /// Reads a player after `delay`; one read per player at a time.

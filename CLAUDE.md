@@ -51,6 +51,8 @@ specbar is two processes: `$!` is the one that waits, the bar is its child
 `notify-send` on a low battery: put a stub of it first in `PATH`, or D-Bus activation starts a
 notification daemon on the rig's bus.
 
+The rig's language is `C.UTF-8`; export `LANG=de_DE.UTF-8` in SCRIPT, or set `language`.
+
 The rig's `XDG_CONFIG_HOME` is empty, so that no configuration of the desktop's user is read;
 `RIG_CONFIG_HOME` names another. Never run the rig's labwc in a new PID namespace (`bwrap
 --unshare-pid` around the whole rig): it takes the desktop's X server for gone and removes its
@@ -150,6 +152,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   size) and is listed in the guide; popups keep their sizes. A bar is drawn with the `Config` of
   its section (`App::sections`), never with `self.config`'s sizes
 - `src/style.rs`: colours, backgrounds, pointer states
+- `src/i18n.rs`: the bar's own words. A new text that a user sees is a `Key` there and an entry
+  in every `translations/*.toml` (`en.toml` says where it appears; `tests/translations.rs`
+  checks them), never a literal in a module; take `&Words`. An example script's words are the
+  entries `script_…`. `build.rs` lists the files
 - `src/theme.rs`: the palette, the built-in themes and theme files; nothing after `config.rs`
   knows of them. A new default colour is a role there, never a literal in `config.rs`
 - `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;

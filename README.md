@@ -86,6 +86,10 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   command of your choice instead.
 - **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume, the
   media player and the clock.
+- **Your language:** the bar's own words in English, German, French, Spanish, Italian,
+  Portuguese, Dutch or Polish, by the session's locale or
+  [`language`](docs/configuration.md#language). All but English are machine-made
+  ([translating](docs/translating.md)).
 - **Themes** and a palette of named colours, see above.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
   the bar follows; no restart.
@@ -124,8 +128,11 @@ try it beside your bar first ([switching](docs/switching.md)).
   keyboard: its own switching keys only through a test build with a made-up keyboard.
   The application menu was tried with made-up applications and stand-in commands, never with a
   real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
-  keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, the
-  category names are in English, and the search does not ignore accents.
+  keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, and
+  the search does not ignore accents.
+  **All translations are machine-made.** German waits for the maintainer's review, and no native
+  speaker has checked French, Spanish, Italian, Portuguese, Dutch or Polish. They were looked at
+  in headless screenshots only.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
@@ -262,6 +269,7 @@ starts and again [whenever it changes](docs/configuration.md#changing-it-while-s
 
 - [Configuration](docs/configuration.md): every key, with default and example
 - [Switching from another bar](docs/switching.md)
+- [Translating](docs/translating.md): the languages, and how to add or correct one
 - [Coming from tint2](docs/from-tint2.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Performance](docs/performance.md): wakeups and memory, beside waybar and tint2

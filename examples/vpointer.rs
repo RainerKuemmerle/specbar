@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // As a compositor stamps events: the bar tells wheel gestures apart by it, also across
         // runs of this.
         let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
-        let time = (now.tv_sec * 1000 + i64::from(now.tv_nsec) / 1_000_000) as u32;
+        let time = (now.tv_sec * 1000 + now.tv_nsec / 1_000_000) as u32;
         match command.as_str() {
             "move" => {
                 let (x, y) = (number(&mut args)?, number(&mut args)?);

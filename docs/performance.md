@@ -85,6 +85,10 @@ was in other use too, so small differences mean nothing.
 Clicks were answered as fast as when idle in all of these but the first, where the rig cannot
 click. Idle, old and new build side by side for 180 seconds: 5 and 6 wakeups, 3.6 and 3.7 ms.
 
+Opening the application menu took 736 ms of processor time the first time and about 500 ms each
+time after that, during which the bar stood still. It now takes about 130 ms the first time and
+4 to 5 ms when opened again within a minute.
+
 An SVG icon that a program names by its path is drawn by a process of its own, which takes about
 7 ms instead of 3, once for each icon and size.
 

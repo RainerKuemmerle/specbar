@@ -22,6 +22,7 @@ so plan and tasks are this one file.
    icon directory of the item's own up to 4000. Ten titles a second took 37 % of a processor.
    *Fix:* what was found is kept (`themed::Found`). The first attempt, commit b5401eb, kept only the
    second kind and its message gives that the whole blame; measuring again showed no gain.
+   Finding 6 then moved the answer about the theme to `Icons::has`.
 3. **A player shown twice** (race). One that takes a second name while the bar starts left a copy
    that no longer followed it. Found by a failed test run. Fixed in 2d52987, with a test.
 4. **A file could become a FIFO between the look and the opening** (security), which waits for a
@@ -29,6 +30,12 @@ so plan and tasks are this one file.
    *Fix:* opened without waiting and looked at again.
 5. **A full layout for every motion of the pointer** (CPU), also within one item. Now only when the
    item under it changes.
+
+6. **The application menu took half a second to open, every time** (CPU). Found when the maintainer
+   asked whether icons are cached. The pictures were, but not whether the theme has an icon: some
+   115,000 looks at files per opening, most in directories that do not exist.
+   *Fix:* `Themes` knows for a minute which directories there are, and `Icons::has` remembers its
+   answers as long. A newly installed icon in a new directory may therefore show a minute late.
 
 ## Looked at and left
 

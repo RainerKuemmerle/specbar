@@ -592,7 +592,15 @@ fn open(key: u64, id: i32) -> tray::Command {
 fn menus_are_read_told_and_watched() {
     let Some(bus) = Bus::new() else { return };
     zruntime::block_on(async {
-        let tray = tray(&bus);
+        // The bar's own patience with a call and a menu: a huge one takes half of `timing()`'s
+        // in a debug build, and more than all of it on a busy machine.
+        let patient = Timing {
+            call: Timing::default().call,
+            menu: Timing::default().menu,
+            ..timing()
+        };
+        let runtime = SharedRuntime::current().unwrap();
+        let tray = RefCell::new(Tray::new(&runtime, Some(bus.address()), patient));
         drive(&[&tray], async {
             ready(&tray).await;
             let with_menu = |title: &str, kind: &str| Spec {

@@ -1781,6 +1781,8 @@ impl Config {
                 ("critical", "critical"),
                 // Of a value that is old.
                 ("stale", "dimmed"),
+                // Of less weight, but to be read.
+                ("dimmed", "subtext"),
             ]
             .map(|(class, role)| (class.to_owned(), palette.role(role)))
             .into();

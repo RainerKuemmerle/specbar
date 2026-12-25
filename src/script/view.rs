@@ -29,7 +29,7 @@ const LARGE: f32 = 1.7;
 const INLINE_GLYPH: f32 = 1.1;
 const GLYPH: f32 = 1.8;
 const LARGE_GLYPH: f32 = 2.6;
-/// A class for text of less weight, besides those of the script's `states`.
+/// The class of the footer: text of less weight, among the script's `states`.
 const DIMMED: &str = "dimmed";
 
 /// The tables of the configuration that say how it looks.
@@ -107,14 +107,9 @@ impl Painter<'_, '_> {
 
     fn color(&self, class: Option<&str>) -> Color {
         let menu = self.looks.menu;
-        match class {
-            Some(class) => match self.looks.states.get(class) {
-                Some(color) => *color,
-                None if class == DIMMED => menu.disabled_color,
-                None => menu.color,
-            },
-            None => menu.color,
-        }
+        class
+            .and_then(|class| self.looks.states.get(class))
+            .map_or(menu.color, |color| *color)
     }
 
     fn shape(&mut self, cell: &Cell) -> Shaped {
@@ -401,8 +396,9 @@ pub fn view(looks: Looks<'_>, panel: &Panel, room: i32, scale: u32, fonts: &mut 
             painter.separator(border + x, top, width - 2 * (border + x));
             top += SEPARATOR;
         }
+        let color = painter.color(Some(DIMMED));
         for text in &footer {
-            centred(&mut painter, text, menu.disabled_color, whole(top, line));
+            centred(&mut painter, text, color, whole(top, line));
             top += line;
         }
     }
@@ -494,9 +490,9 @@ mod tests {
         let config = Config::parse("[script.a]\nexec = \"c\"").unwrap();
         let states = &config.scripts["a"].states;
         assert_eq!(find(&view, "w").1, states["warning"]);
-        assert_eq!(find(&view, "d").1, config.menu.disabled_color);
+        assert_eq!(find(&view, "d").1, config.scripts["a"].states["dimmed"]);
         assert_eq!(find(&view, "o").1, config.menu.color);
-        assert_eq!(find(&view, "f").1, config.menu.disabled_color);
+        assert_eq!(find(&view, "f").1, config.scripts["a"].states["dimmed"]);
         assert_eq!(find(&view, "t").1, config.menu.color);
     }
 

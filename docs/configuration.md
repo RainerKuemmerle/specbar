@@ -322,7 +322,7 @@ is a further one there.
 | `max_lines` | integer, 1 to 8 | `3` | `2` | Lines of text in a vertical bar |
 | `max_length` | characters, 1 to 256 | `40` | `20` | Of the text in a horizontal bar |
 | `tooltip` | string | `""` | `"Processor"` | Where the output gives none |
-| `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning`, `critical` and `stale` (dimmed, for a value that is old) |
+| `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning`, `critical`, `stale` (faint, for a value that is old) and `dimmed` (for text of less weight, also the footer of a [panel](#a-panel-on-a-click)) |
 | `command` | string | `""` | `"foot htop"` | Left click, run by `sh -c`. Without it, a left click opens the output's [panel](#a-panel-on-a-click), if it has one |
 | `middle_command` | string | `""` | `"true"` | Middle click |
 | `right_command` | string | `""` | `"true"` | Right click |
@@ -395,7 +395,7 @@ A **cell** is a string, a number or an object:
 |---|---|
 | `text` | A string or a number, up to 64 characters |
 | `glyph` | Up to 8 characters that stand for a picture, before the text, in the family of `glyph_font`. A glyph without a text is drawn larger |
-| `class` | A colour of the script's `states`, `good`, `warning`, `critical` or `stale`; or `dimmed` for text of less weight |
+| `class` | A colour of the script's `states`, also `good`, `warning`, `critical`, `stale`, or `dimmed` for text of less weight |
 | `align` | `"left"` (default), `"center"` or `"right"` |
 | `large` | `true` for a larger cell |
 

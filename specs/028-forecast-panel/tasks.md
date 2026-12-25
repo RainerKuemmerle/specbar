@@ -15,16 +15,16 @@ Design: [plan.md](plan.md), contract: [data-model.md](data-model.md).
 
 ## US1, US3: open on a click, unchanged without (P1)
 
-- [ ] T003 [US1] Popup in `src/wayland/app/script_panel.rs`: open, pointer, close (second click,
+- [x] T003 [US1] Popup in `src/wayland/app/script_panel.rs`: open, pointer, close (second click,
   outside, Escape, popup_done, output or bar gone, reload, other popups); wire in
   `src/wayland/app.rs`, `keyboard.rs`, `menu.rs`, `reload.rs`, `tooltips.rs` (FR-005)
-- [ ] T004 [US3] Click rule in `src/wayland/app/scripts.rs`: `command` wins (FR-003, FR-004)
-- [ ] T005 [US1] `tests/script_panel.rs`: opening, closing each way, `command`, no panel, all edges,
+- [x] T004 [US3] Click rule in `src/wayland/app/scripts.rs`: `command` wins (FR-003, FR-004)
+- [x] T005 [US1] `tests/script_panel.rs`: opening, closing each way, `command`, no panel, all edges,
   only one popup
 
 ## US4: stays true while open (P2)
 
-- [ ] T006 [US4] Follow new output: redraw, reposition, close when the content or item goes
+- [x] T006 [US4] Follow new output: redraw, reposition, close when the content or item goes
   (`script_panel.rs`); tests in `tests/script_panel.rs` (FR-006)
 
 ## US1: the weather (P1)

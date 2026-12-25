@@ -54,6 +54,7 @@ mod media;
 mod menu;
 mod power;
 mod reload;
+mod script_panel;
 mod scripts;
 mod tooltips;
 mod tray;
@@ -69,6 +70,7 @@ use self::media::MediaState;
 use self::menu::Menus;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
+use self::script_panel::ScriptPanelState;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
 use self::volume::VolumeState;
@@ -359,6 +361,7 @@ pub struct App {
     app_menu: AppMenuState,
     repeat: Repeat,
     calendar: CalendarState,
+    script_panel: ScriptPanelState,
     runtime: Runtime<Shared>,
     text: Text,
     metrics: [Option<Vec<LineMetrics>>; 2],
@@ -479,6 +482,7 @@ impl App {
             steps: steps(&config),
             tooltip_step: clock::step_of(&config.clock.tooltip),
             calendar: CalendarState::new(runtime),
+            script_panel: ScriptPanelState::default(),
             tooltips: Tooltips::default(),
             menus: Menus::default(),
             app_menu: AppMenuState::default(),
@@ -571,6 +575,9 @@ impl App {
             }
             if self.panel.on(bar) {
                 self.close_volume_panel();
+            }
+            if self.script_panel.on(bar) {
+                self.close_script_panel();
             }
             if let Some(output) = self.outputs.iter_mut().find(|o| o.name == name) {
                 output.bar = None;
@@ -1362,6 +1369,7 @@ impl event_loop::App for App {
         self.update_menu(queue);
         self.update_calendar(changed, queue);
         self.update_volume_panel(queue);
+        self.update_script_panel(queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -1536,6 +1544,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 {
                     app.close_volume_panel();
                 }
+                if app.outputs.iter().any(|o| {
+                    o.name == name && o.bar.as_ref().is_some_and(|b| app.script_panel.on(b.id))
+                }) {
+                    app.close_script_panel();
+                }
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
                     if seat.name != name {
@@ -1682,6 +1695,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 if app.panel.on(*id) {
                     app.close_volume_panel();
                 }
+                if app.script_panel.on(*id) {
+                    app.close_script_panel();
+                }
                 let Some(output) = app
                     .outputs
                     .iter_mut()
@@ -1824,6 +1840,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.set_cursor(pointer, serial, scale, queue);
                     return;
                 }
+                if app.script_panel_enter(&surface) {
+                    let scale = app.script_panel.scale().div_ceil(crate::paint::UNSCALED);
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 if app.panel_enter(&surface, surface_x, surface_y) {
                     let scale = app.panel.scale().div_ceil(crate::paint::UNSCALED);
                     app.set_cursor(pointer, serial, scale, queue);
@@ -1868,6 +1889,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.menu_leave();
                 app.calendar_leave();
                 app.panel_leave();
+                app.script_panel.under = false;
                 app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
@@ -1887,6 +1909,10 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     } else if !app.calendar.under && app.calendar.is_open() {
                         // As with a menu: it closes, and nothing else.
                         app.close_calendar();
+                    } else if app.script_panel.under {
+                        // Nothing in it is to be clicked.
+                    } else if app.script_panel.is_open() {
+                        app.close_script_panel();
                     } else if app.panel.under {
                         app.panel_button(button, true, (serial, *seat), queue);
                     } else if app.panel.is_open() {
@@ -1982,6 +2008,7 @@ impl App {
             .chain(self.menus.popups())
             .chain(self.calendar.popup())
             .chain(self.panel.popup())
+            .chain(self.script_panel.popup())
             .find(|p| p.id == id)
     }
 }
@@ -2026,6 +2053,7 @@ impl Dispatch<XdgPopup, u32> for App {
             xdg_popup::Event::PopupDone if app.menus.has(*id) => app.close_menu(),
             xdg_popup::Event::PopupDone if app.calendar.has(*id) => app.close_calendar(),
             xdg_popup::Event::PopupDone if app.panel.has(*id) => app.close_volume_panel(),
+            xdg_popup::Event::PopupDone if app.script_panel.has(*id) => app.close_script_panel(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
                 // Closed by the compositor: not to be opened again before the pointer moves.
                 app.tooltips.dismissed = true;

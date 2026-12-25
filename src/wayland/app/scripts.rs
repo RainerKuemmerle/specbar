@@ -238,6 +238,10 @@ impl App {
         let Some(table) = self.config.scripts.get(&name) else {
             return;
         };
+        // Without a command of its own, a left click opens what the output hands over.
+        if button == BTN_LEFT && table.command.is_none() {
+            return self.open_script_panel(item, &name, input, queue);
+        }
         let command = match button {
             BTN_LEFT => &table.command,
             BTN_MIDDLE => &table.middle_command,

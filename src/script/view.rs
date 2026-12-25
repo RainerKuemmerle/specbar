@@ -508,7 +508,7 @@ mod tests {
             );
         }
         // Eight columns of nothing but glyphs still end inside.
-        let glyphs = vec![r#"{"glyph":"wwwwwwww","text":"x"}"#; 8].join(",");
+        let glyphs = [r#"{"glyph":"wwwwwwww","text":"x"}"#; 8].join(",");
         let view = of(&format!(r#"{{"rows":[[{glyphs}]]}}"#), 800);
         for (_, rect, _) in texts(&view) {
             assert!(rect.width >= 0 && rect.x + rect.width <= view.size.0);

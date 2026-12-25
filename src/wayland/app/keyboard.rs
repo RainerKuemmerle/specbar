@@ -61,7 +61,9 @@ impl Repeat {
 impl App {
     /// Steps back from what has the keyboard: the innermost submenu, then the menu.
     fn escape(&mut self) {
-        if self.panel.is_open() {
+        if self.script_panel.is_open() {
+            self.close_script_panel();
+        } else if self.panel.is_open() {
             self.close_volume_panel();
         } else if self.calendar.is_open() {
             self.close_calendar();

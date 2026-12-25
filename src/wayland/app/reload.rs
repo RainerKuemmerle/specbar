@@ -89,6 +89,7 @@ impl App {
         self.close_menu();
         self.close_calendar();
         self.close_volume_panel();
+        self.close_script_panel();
         self.forget_tooltip();
         self.pointer = Pointer::default();
         self.scroll = Scroll::default();

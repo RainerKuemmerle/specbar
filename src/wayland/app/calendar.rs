@@ -196,6 +196,7 @@ impl App {
         self.close_calendar();
         self.close_menu();
         self.close_volume_panel();
+        self.close_script_panel();
         let Some(id) = self.pointer_bar else {
             return;
         };

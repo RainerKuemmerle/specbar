@@ -317,6 +317,7 @@ click, and specbar has no input methods.
 
 | Message | What to do |
 |---|---|
+| `no font is installed, so nothing written is shown: …` | Install a font, such as the package `fonts-dejavu-core`, and start specbar again. Until then icons and drawn symbols are all that is shown |
 | `no font of family "NAME", using a monospace font` | Install the font, or name an installed one in the key that names it. `fc-list : family` lists the families |
 
 The defaults ask for `monospace` and `sans-serif`, which resolve to installed fonts.

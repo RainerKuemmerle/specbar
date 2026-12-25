@@ -133,6 +133,12 @@ fn load() -> Fonts {
             db.load_fonts_dir(home.join(dir));
         }
     }
+    if db.is_empty() {
+        eprintln!(
+            "specbar: no font is installed, so nothing written is shown: install one, such as \
+             DejaVu, and start specbar again"
+        );
+    }
     bind_generic(&mut db);
     let locale = std::env::var("LANG").unwrap_or_default();
     let locale = locale
@@ -151,6 +157,11 @@ impl Text {
         self.fonts.get_or_insert_with(load)
     }
 
+    /// Whether there is no font at all, with which cosmic-text would panic.
+    fn fontless(&mut self) -> bool {
+        self.fonts().system.db().is_empty()
+    }
+
     /// Drops the glyph images once there are many, after text of arbitrary content.
     pub fn trim(&mut self) {
         if let Some(fonts) = &mut self.fonts
@@ -167,6 +178,10 @@ impl Text {
             "sans-serif" => return Family::SansSerif,
             "serif" => return Family::Serif,
             _ => {}
+        }
+        // That has been said.
+        if self.fontless() {
+            return Family::Monospace;
         }
         let known = self
             .fonts()
@@ -191,6 +206,9 @@ impl Text {
     /// each character. A character of the private use areas means what its font says, so for
     /// those only the font asked for and icon fonts count.
     pub fn covers(&mut self, line: &str, font: &Font) -> bool {
+        if self.fontless() {
+            return false;
+        }
         if is_private(line) {
             let family = self.family(font);
             return self.has(family, line) || self.icon_family(line).is_some();
@@ -268,6 +286,9 @@ impl Text {
     /// Breaks `text` into lines of at most `width` physical pixels, at words where possible and
     /// at its newlines.
     pub fn wrap(&mut self, text: &str, font: &Font, size: f32, width: f32) -> Vec<Line> {
+        if self.fontless() {
+            return Vec::new();
+        }
         let family = self.family(font);
         let system = &mut self.fonts().system;
         let mut buffer = Buffer::new(system, Metrics::new(size, size * 2.0));
@@ -355,6 +376,9 @@ impl Text {
         size: f32,
         mut draw: impl FnMut(Glyph<'_>),
     ) -> i32 {
+        if self.fontless() {
+            return 0;
+        }
         let mut family = self.family(font);
         // A glyph that the font asked for lacks comes from an icon font, not from any that
         // happens to use the same private code.
@@ -411,6 +435,32 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_any_font_nothing_is_drawn_and_nothing_fails() {
+        let db = fontdb::Database::new();
+        let mut text = Text {
+            fonts: Some(Fonts {
+                system: FontSystem::new_with_locale_and_db("en".to_owned(), db),
+                cache: SwashCache::new(),
+            }),
+            ..Text::default()
+        };
+        for family in ["monospace", "sans-serif", "Not installed"] {
+            let font = Font {
+                family: family.to_owned(),
+                size: 10.0,
+            };
+            assert_eq!(text.glyphs("12:30 \u{f240}", &font, 13.0, |_| panic!()), 0);
+            assert_eq!(text.advance("12:30", &font, 120), 0);
+            assert!(
+                text.wrap("a tooltip\nof two lines", &font, 13.0, 50.0)
+                    .is_empty()
+            );
+            assert!(!text.covers("a", &font) && !text.covers("\u{f240}", &font));
+            assert!(text.line_metrics(&font).height > 0);
+        }
+    }
 
     #[test]
     fn generic_families_get_installed_fonts_without_a_complaint() {

@@ -9,6 +9,7 @@ Build-Depends:
  libxkbcommon-dev,
  python3,
  dbus <!nocheck>,
+ fonts-dejavu-core <!nocheck>,
  jq <!nocheck>,
  tzdata <!nocheck>,
 Standards-Version: 4.7.2

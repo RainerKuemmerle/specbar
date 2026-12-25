@@ -297,7 +297,8 @@ checks in a headless compositor are the main evidence that it works. Read the co
 rely on it.
 
 **Contributions** are held to the same constitution and checks, whoever or whatever writes them:
-`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass.
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass. The
+tests need `dbus-daemon`, `jq` and a font, such as DejaVu.
 labwc does not accept AI-generated contributions, so nothing from this project, including what
 concerns the fork, should be submitted there.
 

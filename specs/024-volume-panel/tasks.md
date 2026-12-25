@@ -44,7 +44,7 @@
 - [X] T014 Wakeups and memory, closed, in a release build; `quickstart.md`
 - [X] T015 README, `docs/configuration.md`, `docs/troubleshooting.md`, CLAUDE.md layout,
       `scripts/screenshots.sh` and images
-- [ ] T016 fmt, clippy, full test runs repeatedly, no processes or files left
+- [X] T016 fmt, clippy, full test runs repeatedly, no processes or files left
 
 ## Dependencies
 

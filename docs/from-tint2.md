@@ -40,7 +40,9 @@ running while you do: it follows every save, and names a mistake on standard err
 The last word of `panel_position` (`horizontal` or `vertical`) and one of the first two give
 `panel.position`: `top` or `bottom` for a horizontal panel, `left` or `right` for a vertical one.
 The thickness, `panel.size`, is the second number of `panel_size` for a horizontal panel and the
-**first** for a vertical one. specbar's bar always covers the whole edge.
+**first** for a vertical one. specbar's bar always covers the whole edge. Icons, text and
+spacing that you do not set [follow `size`](configuration.md#sizes-that-follow-the-bar); what
+you translate from your `tint2rc` stays as you write it.
 
 ### 3. Colours (backgrounds)
 
@@ -74,7 +76,8 @@ used (`launcher_icon_theme`, or your desktop's theme if tint2 took it from there
 `time1_format` and `time2_format` are the lines of the clock: `clock.lines` in a vertical bar,
 `clock.horizontal_lines` in a horizontal one. The formats are written the same way. A font is a
 family and a size, such as `"sans-serif 9"`: write `sans-serif` for tint2's `sans`, and drop
-words such as `bold`, which specbar does not take. A left click opens specbar's calendar; if you
+words such as `bold`, which specbar does not take. Without the size (`"sans-serif"`) the font
+follows the bar. A left click opens specbar's calendar; if you
 ran another program with `clock_lclick_command`, put it in `clock.command`.
 
 ### 6. Battery, tray, tasks, tooltips and buttons

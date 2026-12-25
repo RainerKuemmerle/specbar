@@ -88,6 +88,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Themes** and a palette of named colours, see above.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
   the bar follows; no restart.
+- **One number for a thicker or thinner bar:** icons, text, cells and spacing
+  [follow `size`](docs/configuration.md#sizes-that-follow-the-bar); a size that you set stays.
 - **Per monitor:** another edge, size or set of modules, or no bar
   ([`[[monitor]]`](docs/configuration.md#monitor)).
 - **Starts again after a crash**, and gives up if it keeps crashing.
@@ -99,8 +101,11 @@ Young. **It has not been used as a daily bar**:
 try it beside your bar first ([switching](docs/switching.md)).
 
 - **Missing:** a sign on the bar itself that the saved configuration has a mistake
-  (it is only named on standard error). Icon and font sizes do not follow the bar's thickness:
-  they have keys of their own.
+  (it is only named on standard error).
+  Sizes that follow `size` were looked at from 24 to 72 with the default fonts, in headless
+  screenshots, not on a real screen or with other fonts than DejaVu and Ubuntu Mono; below 24
+  text may be cut. A thick bar with many modules needs a long edge: what does not fit is cut off
+  at the end.
   The themes were checked by screenshots and by calculating contrast, not on a real screen.
   The script module was tried with its examples and test scripts, not with other people's.
   The notification, disk and update scripts were run from a bar in the headless rig with made-up
@@ -235,6 +240,14 @@ For another edge, set `position` and, if 42 px is not what you want, `size`:
 position = "top" # "left", "right", "top" or "bottom"
 size = 36
 ```
+
+`size` is enough: icons, text and spacing follow it
+([details](docs/configuration.md#sizes-that-follow-the-bar)).
+
+<img src="docs/images/sizes.png" width="148" alt="the same bar three times side by side, 30, 42 and 52 thick: icons and clock text grow with it">
+
+30, 42 and 52 thick from one configuration. In the thickest, the four windows of the first
+workspace no longer fit at full size, so their icons shrink, as in any full task list.
 
 [examples/config.toml](examples/config.toml) has every default.
 [examples/tint2.toml](examples/tint2.toml) is a complete example in the style of a tint2 bar:

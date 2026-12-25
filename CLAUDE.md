@@ -144,6 +144,11 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
 - `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
   format in `docs/configuration.md`
+- `src/sizes.rs`: the one rule for sizes that follow `panel.size`, and fitting a clock line to a
+  narrow bar. A new length or font on the bar gets its default through `Sizes` in
+  `Config::themed`, is commented out in `examples/config.toml` (a font there is given without a
+  size) and is listed in the guide; popups keep their sizes. A bar is drawn with the `Config` of
+  its section (`App::sections`), never with `self.config`'s sizes
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/theme.rs`: the palette, the built-in themes and theme files; nothing after `config.rs`
   knows of them. A new default colour is a role there, never a literal in `config.rs`

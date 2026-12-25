@@ -216,6 +216,22 @@ echo "Inst shell [5.1] (5.2 Example:stable [all])"'
     sleep 1.5
 }
 
+# The same bar 30, 42 and 52 thick, side by side: fonts given without a size, so that everything
+# follows.
+sizes_shot() {
+    for size in 30 42 52; do
+        sed -e 's/\(font = "[^"]*\) [0-9]*"/\1"/g' -e "s/^\[panel\]$/[panel]\nsize = $size/" \
+            "$SHOTS/plain.toml" >"$config"
+        sleep 1.5
+        shot "bar$size" "${size}x800+0+0"
+    done
+    magick "$SHOTS/bar30.png" \( "$SHOTS/bar42.png" -splice 24x0 \) \
+        \( "$SHOTS/bar52.png" -splice 24x0 \) -background none +append -strip \
+        -define png:exclude-chunks=date,time -define png:compression-level=9 "$SHOTS/sizes.png"
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+}
+
 # A bar with three tray items, which register once: a new bar needs new ones.
 start_bar() {
     # A made-up backlight, never the machine's.
@@ -403,6 +419,8 @@ SCRIPTS
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 
+    # Before the media picture, whose bar has no tray: its items would not come back.
+    sizes_shot
     weather_shot
     media_shot
 
@@ -686,14 +704,14 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=190 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=210 \
     RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts weather media power app-menu keyboard-layout forecast; do
+    theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

@@ -129,6 +129,7 @@ script_weather_rain_chance = "Probabilità di pioggia: {chances}"
 script_weather_rain = "pioggia {percent}%"
 script_weather_sunrise = "alba {time}"
 script_weather_sunset = "tramonto {time}"
+script_weather_day = "{day}: {weather}"
 script_weather_range = "da {min} a {max}"
 script_weather_today = "Oggi"
 script_weather_not_updated = { one = "Non aggiornato da {count} minuto", other = "Non aggiornato da {count} minuti" }

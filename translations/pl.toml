@@ -129,6 +129,7 @@ script_weather_rain_chance = "Szansa opadów: {chances}"
 script_weather_rain = "deszcz {percent}%"
 script_weather_sunrise = "wschód słońca {time}"
 script_weather_sunset = "zachód słońca {time}"
+script_weather_day = "{day}: {weather}"
 script_weather_range = "od {min} do {max}"
 script_weather_today = "Dziś"
 script_weather_not_updated = { one = "Brak aktualizacji od {count} minuty", few = "Brak aktualizacji od {count} minut", many = "Brak aktualizacji od {count} minut" }

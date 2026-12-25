@@ -129,6 +129,7 @@ script_weather_rain_chance = "Kans op regen: {chances}"
 script_weather_rain = "regen {percent}%"
 script_weather_sunrise = "zon op {time}"
 script_weather_sunset = "zon onder {time}"
+script_weather_day = "{day}: {weather}"
 script_weather_range = "{min} tot {max}"
 script_weather_today = "Vandaag"
 script_weather_not_updated = { one = "Al {count} minuut niet bijgewerkt", other = "Al {count} minuten niet bijgewerkt" }

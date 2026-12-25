@@ -130,6 +130,7 @@ script_weather_rain_chance = { where = "weather.sh: tooltip", text = "Chance of 
 script_weather_rain = { where = "weather.sh: tooltip, in the line of a coming day", text = "rain {percent} %" }
 script_weather_sunrise = { where = "weather.sh: tooltip; capitalised if first", text = "sunrise {time}" }
 script_weather_sunset = { where = "weather.sh: tooltip", text = "sunset {time}" }
+script_weather_day = { where = "weather.sh: tooltip, the line of a coming day", text = "{day}: {weather}" }
 script_weather_range = { where = "weather.sh: tooltip, lowest to highest of a coming day", text = "{min} to {max}" }
 script_weather_today = { where = "weather.sh: panel, the first of the coming days", text = "Today" }
 script_weather_not_updated = { where = "weather.sh: old data, tooltip and panel", one = "Not updated for {count} minute", other = "Not updated for {count} minutes" }

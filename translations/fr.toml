@@ -129,6 +129,7 @@ script_weather_rain_chance = "Risque de pluie\u00a0: {chances}"
 script_weather_rain = "pluie {percent}\u202f%"
 script_weather_sunrise = "lever du soleil {time}"
 script_weather_sunset = "coucher du soleil {time}"
+script_weather_day = "{day}\u00a0: {weather}"
 script_weather_range = "{min} à {max}"
 script_weather_today = "Auj."
 script_weather_not_updated = { one = "Pas d’actualisation depuis {count} minute", other = "Pas d’actualisation depuis {count} minutes" }

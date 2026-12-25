@@ -308,7 +308,8 @@ else
                     (.p | line(whole as $p | t("rain"; "rain {percent} %"; {percent: $p})))
                 ] as $parts
                 | select($parts != [])
-                | "\(.d | weekday): \($parts | join(", "))"),
+                | (.d | weekday) as $name
+                | t("day"; "{day}: {weather}"; {day: $name, weather: ($parts | join(", "))})),
             (if $age > 1800 then old($age) else empty end),
             footer
         ] | join("\n")),

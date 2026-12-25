@@ -548,6 +548,18 @@ CONFIG
     "$repo/target/debug/examples/vpointer" move 500 400 down sleep 100 up
     sleep 0.3
 
+    # The same menu in another language, taken up by the running bar.
+    sed -i '1s/^/language = "de"\n/' "$config"
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 21 20 sleep 100 down sleep 100 up sleep 600 \
+        move 100 47 sleep 6000 &
+    pointer=$!
+    sleep 5.5
+    shot translated 540x312+0+0
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 400 down sleep 100 up
+    sleep 0.3
+
     # The test windows and the bar go; the nested compositor covers the rest.
     kill "$bar"
     wait "$bar" || true
@@ -600,14 +612,18 @@ prepare() {
     # Applications of its own for the application menu, and the icons of its categories.
     mkdir -p "$home/menu-data/applications" "$home/menu-data/icons"
     ln -s /usr/share/icons/Adwaita "$home/menu-data/icons/Adwaita"
-    for entry in "Editor:Text Editor:Utility" "Notes:Notes:Utility" "Terminal:Terminal:System" \
-        "Web:Web Browser:Network" "Files:Files:System" "Editor:Code Editor:Development" \
-        "Files:Document Viewer:Office" "Notes:Spreadsheet:Office"; do
+    for entry in "Editor:Text Editor:Utility:Texteditor" "Notes:Notes:Utility:Notizen" \
+        "Terminal:Terminal:System:Terminal" "Web:Web Browser:Network:Webbrowser" \
+        "Files:Files:System:Dateien" "Editor:Code Editor:Development:Quelltexteditor" \
+        "Files:Document Viewer:Office:Dokumentenbetrachter" \
+        "Notes:Spreadsheet:Office:Tabellenkalkulation"; do
         icon=${entry%%:*}
         rest=${entry#*:}
-        printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nCategories=%s;\nExec=true\n' \
-            "${rest%:*}" "$home/icons/$icon.svg" "${rest#*:}" \
-            >"$home/menu-data/applications/$(echo "${rest%:*}" | tr ' ' '-').desktop"
+        name=${rest%%:*}
+        rest=${rest#*:}
+        printf '[Desktop Entry]\nType=Application\nName=%s\nName[de]=%s\nIcon=%s\nCategories=%s;\nExec=true\n' \
+            "$name" "${rest#*:}" "$home/icons/$icon.svg" "${rest%:*}" \
+            >"$home/menu-data/applications/$(echo "$name" | tr ' ' '-').desktop"
     done
 
     cat >"$home/.config/specbar/config.toml" <<CONFIG
@@ -726,7 +742,7 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=210 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=240 \
     RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
@@ -734,7 +750,7 @@ mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn; do
+    battery-drawn translated; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

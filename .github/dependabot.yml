@@ -1,0 +1,40 @@
+# Pull requests for newer crates and actions. Nothing is merged by itself: the CI tests each one
+# and builds the packages with it. Alerts and fixes for known holes are switched on in the
+# repository's settings ("Dependabot security updates"), and do not wait for the days below.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # A bad release is usually found and withdrawn within days.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      # What should not change anything, in one pull request. A new major version (or 0.x) comes
+      # alone, except where crates belong together.
+      compatible:
+        update-types: [minor, patch]
+      dbus:
+        patterns: ["zbus*", "zvariant*", "zruntime*"]
+        update-types: [major]
+      wayland:
+        patterns: ["wayland-*"]
+        update-types: [major]
+      drawing:
+        patterns: ["resvg", "usvg", "tiny-skia*", "roxmltree", "cosmic-text"]
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]

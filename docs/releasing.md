@@ -46,3 +46,11 @@ version.
   it needs only podman or docker.
 - These packages have versions such as `0.2.0+ubuntu26.04`, which apt takes for newer than the
   `0.2.0` that the release script builds.
+
+## Newer dependencies
+
+Dependabot (`.github/dependabot.yml`) opens pull requests for newer crates and actions once a week.
+The CI tests each and builds the packages with it; merging is up to you. Look closer at the ones
+that change drawing (`cosmic-text`, `resvg`, `tiny-skia`): the tests hardly see a glyph that moved
+by a pixel, `scripts/screenshots.sh` shows it. Switch on "Dependabot alerts" and "Dependabot
+security updates" in the repository's settings.

@@ -783,9 +783,6 @@ impl Config {
         let lengths = |[x, y]: [u32; 2]| [sizes.length(x), sizes.length(y)];
         // Brightening would fade the dark marks of a light theme.
         let lift: i8 = if palette.light { -1 } else { 1 };
-        let mut backgrounds = builtin_backgrounds(palette);
-        let box_ = backgrounds.remove("box");
-        let item = backgrounds.remove("item");
         let mono = |points| Font {
             family: "monospace".to_owned(),
             size: points,
@@ -799,7 +796,8 @@ impl Config {
             fit: true,
         };
         let calendar_font = mono(10.0);
-        Self {
+        // The backgrounds are set below, by name.
+        let mut config = Self {
             language: String::new(),
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
@@ -828,24 +826,24 @@ impl Config {
                 // Nobody's applications: the box appears once some are named.
                 apps: Vec::new(),
                 icon_size: sizes.icon(24),
-                background: box_,
-                icon_background: item,
+                background: None,
+                icon_background: None,
                 padding: lengths([5, 5]),
                 spacing: length(1),
                 icon_asb: Asb::IDENTITY,
                 terminal: vec!["x-terminal-emulator".to_owned(), "-e".to_owned()],
             },
             taskbar: Taskbar {
-                background: box_,
+                background: None,
                 padding: [0, 0],
                 spacing: length(1),
                 task_size: sizes.icon(34),
                 task_min_size: sizes.icon(18),
                 task_padding: length(4),
-                task_background: item,
-                active_background: backgrounds.remove("task-active"),
-                minimized_background: item,
-                current_background: backgrounds.get("active").copied(),
+                task_background: None,
+                active_background: None,
+                minimized_background: None,
+                current_background: None,
                 icon_asb: Asb::new(90, 0, 0),
                 active_icon_asb: Asb::IDENTITY,
                 minimized_icon_asb: Asb::new(35, 0, 0),
@@ -856,7 +854,7 @@ impl Config {
                 mouse_scroll_down: Action::Iconify,
             },
             clock: Clock {
-                background: box_,
+                background: None,
                 padding: lengths([1, 1]),
                 spacing: 0,
                 color: role("text"),
@@ -868,7 +866,7 @@ impl Config {
                 horizontal_lines: vec![line("%d %b  %H:%M", 9.0)],
             },
             calendar: Calendar {
-                background: backgrounds.get("tooltip").copied(),
+                background: None,
                 padding: [6, 6],
                 font: calendar_font.clone(),
                 header_font: calendar_font.clone(),
@@ -878,10 +876,10 @@ impl Config {
                 weekend_color: role("weekend"),
                 week_color: role("subtext"),
                 weekend: vec![Weekday::Saturday, Weekday::Sunday],
-                header_background: backgrounds.get("active").copied(),
-                label_background: backgrounds.get("active").copied(),
-                today_background: builtin_backgrounds(palette).remove("task-active"),
-                hover_background: item,
+                header_background: None,
+                label_background: None,
+                today_background: None,
+                hover_background: None,
                 grid: true,
                 grid_color: role("grid"),
                 week_numbers: Some(Numbering::Iso),
@@ -893,7 +891,7 @@ impl Config {
                 clocks: Vec::new(),
             },
             tray: Tray {
-                background: box_,
+                background: None,
                 icon_background: None,
                 padding: lengths([5, 5]),
                 spacing: length(1),
@@ -901,8 +899,8 @@ impl Config {
                 icon_asb: Asb::IDENTITY,
             },
             menu: Menu {
-                background: backgrounds.get("tooltip").copied(),
-                item_background: item,
+                background: None,
+                item_background: None,
                 padding: [3, 3],
                 font: Font {
                     family: "sans-serif".to_owned(),
@@ -921,7 +919,7 @@ impl Config {
                 shutdown_command: None,
             },
             battery: Battery {
-                background: box_,
+                background: None,
                 padding: lengths([1, 1]),
                 font: on_bar(15.0),
                 icons: [
@@ -956,7 +954,7 @@ impl Config {
                 command: None,
             },
             volume: Volume {
-                background: box_,
+                background: None,
                 padding: lengths([1, 1]),
                 font: on_bar(20.0),
                 panel_points: PANEL_POINTS,
@@ -978,7 +976,7 @@ impl Config {
                 track_color: role("grid"),
             },
             microphone_in_use: Microphone {
-                background: box_,
+                background: None,
                 padding: lengths([1, 1]),
                 font: on_bar(20.0),
                 panel_points: PANEL_POINTS,
@@ -989,7 +987,7 @@ impl Config {
                 tooltip: true,
             },
             brightness: Brightness {
-                background: box_,
+                background: None,
                 padding: lengths([1, 1]),
                 font: on_bar(20.0),
                 icons: ["\u{f00de}", "\u{f00df}", "\u{f00e0}"]
@@ -1005,7 +1003,7 @@ impl Config {
                 command: None,
             },
             keyboard_layout: KeyboardLayout {
-                background: box_,
+                background: None,
                 padding: lengths([1, 3]),
                 font: on_bar(9.0),
                 color: role("text"),
@@ -1013,7 +1011,7 @@ impl Config {
                 names: BTreeMap::new(),
             },
             media: Media {
-                background: box_,
+                background: None,
                 padding: lengths([1, 3]),
                 font: on_bar(9.0),
                 glyph_font: on_bar(15.0),
@@ -1026,8 +1024,8 @@ impl Config {
                 exclude: Vec::new(),
             },
             keep_awake: KeepAwake {
-                background: box_,
-                active_background: backgrounds.get("active").copied(),
+                background: None,
+                active_background: None,
                 padding: lengths([1, 1]),
                 font: on_bar(20.0),
                 icon: "\u{f06ca}".to_owned(),
@@ -1037,9 +1035,9 @@ impl Config {
                 tooltip: true,
             },
             workspaces: Indicator {
-                background: box_,
-                cell_background: backgrounds.remove("cell"),
-                current_background: backgrounds.get("active").copied(),
+                background: None,
+                cell_background: None,
+                current_background: None,
                 padding: lengths([3, 3]),
                 spacing: length(1),
                 cell_size: lengths([24, 20]),
@@ -1053,7 +1051,7 @@ impl Config {
                 mark_color: role("text"),
             },
             tooltip: Tooltip {
-                background: backgrounds.remove("tooltip"),
+                background: None,
                 padding: [3, 3],
                 font: Font {
                     family: "sans-serif".to_owned(),
@@ -1063,7 +1061,43 @@ impl Config {
                 show_delay: 0,
                 hide_delay: 0,
             },
-        }
+        };
+        config.set_default_backgrounds(&builtin_backgrounds(palette));
+        config
+    }
+
+    /// Which background each part of the bar has without a key of its own: the only list of
+    /// them, for the built-in defaults and again once a file has redefined some of `named`.
+    fn set_default_backgrounds(&mut self, named: &BTreeMap<String, Background>) {
+        let get = |name| named.get(name).copied();
+        self.clock.background = get("box");
+        self.launcher.background = get("box");
+        self.taskbar.background = get("box");
+        self.tray.background = get("box");
+        self.battery.background = get("box");
+        self.volume.background = get("box");
+        self.microphone_in_use.background = get("box");
+        self.brightness.background = get("box");
+        self.keep_awake.background = get("box");
+        self.keyboard_layout.background = get("box");
+        self.media.background = get("box");
+        self.workspaces.background = get("box");
+        self.launcher.icon_background = get("item");
+        self.taskbar.task_background = get("item");
+        self.taskbar.minimized_background = get("item");
+        self.menu.item_background = get("item");
+        self.calendar.hover_background = get("item");
+        self.taskbar.current_background = get("active");
+        self.keep_awake.active_background = get("active");
+        self.calendar.header_background = get("active");
+        self.calendar.label_background = get("active");
+        self.workspaces.current_background = get("active");
+        self.taskbar.active_background = get("task-active");
+        self.calendar.today_background = get("task-active");
+        self.workspaces.cell_background = get("cell");
+        self.tooltip.background = get("tooltip");
+        self.menu.background = get("tooltip");
+        self.calendar.background = get("tooltip");
     }
 }
 
@@ -1756,7 +1790,7 @@ impl Config {
             }
             Ok::<_, Invalid>(())
         };
-        // The defaults refer to "box", which the file may redefine.
+        // The defaults refer to these names, which the file may redefine.
         for (name, background) in file.background {
             let background = background.resolve(|key, value| {
                 let mut found = Color::TRANSPARENT;
@@ -1765,31 +1799,7 @@ impl Config {
             })?;
             backgrounds.insert(name, background);
         }
-        config.clock.background = backgrounds.get("box").copied();
-        config.launcher.background = backgrounds.get("box").copied();
-        config.launcher.icon_background = backgrounds.get("item").copied();
-        config.taskbar.background = backgrounds.get("box").copied();
-        config.taskbar.task_background = backgrounds.get("item").copied();
-        config.taskbar.active_background = backgrounds.get("task-active").copied();
-        config.taskbar.minimized_background = backgrounds.get("item").copied();
-        config.taskbar.current_background = backgrounds.get("active").copied();
-        config.tooltip.background = backgrounds.get("tooltip").copied();
-        config.tray.background = backgrounds.get("box").copied();
-        config.menu.background = backgrounds.get("tooltip").copied();
-        config.menu.item_background = backgrounds.get("item").copied();
-        config.battery.background = backgrounds.get("box").copied();
-        config.volume.background = backgrounds.get("box").copied();
-        config.microphone_in_use.background = backgrounds.get("box").copied();
-        config.brightness.background = backgrounds.get("box").copied();
-        config.keep_awake.background = backgrounds.get("box").copied();
-        config.keyboard_layout.background = backgrounds.get("box").copied();
-        config.media.background = backgrounds.get("box").copied();
-        config.keep_awake.active_background = backgrounds.get("active").copied();
-        config.calendar.background = backgrounds.get("tooltip").copied();
-        config.calendar.header_background = backgrounds.get("active").copied();
-        config.calendar.label_background = backgrounds.get("active").copied();
-        config.calendar.today_background = backgrounds.get("task-active").copied();
-        config.calendar.hover_background = backgrounds.get("item").copied();
+        config.set_default_backgrounds(&backgrounds);
 
         let lookup = |key: &str, name: Spanned<String>| {
             if name.get_ref() == "none" {
@@ -2988,6 +2998,28 @@ mod tests {
 
     fn error(text: &str) -> String {
         Config::parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn every_default_follows_a_redefined_background() {
+        // Of each name, the parts that have it by default: all of them change, and no other.
+        let parts = |config: &Config| {
+            let text = format!("{config:?}");
+            text.matches("border_width: 77").count()
+        };
+        let mut total = 0;
+        for name in builtin_backgrounds(&Palette::default()).keys() {
+            let file = format!("[background.{name}]\nborder_width = 77\n");
+            let found = parts(&Config::parse(&file).unwrap());
+            assert!(found > 0, "nothing has the background {name}");
+            total += found;
+        }
+        let all = format!("{:?}", Config::default());
+        assert_eq!(total, all.matches("border_width: ").count());
+
+        let file = "[background.cell]\nborder_width = 77\n";
+        let cell = Config::parse(file).unwrap().workspaces.cell_background;
+        assert_eq!(cell.unwrap().border_width, 77);
     }
 
     #[test]

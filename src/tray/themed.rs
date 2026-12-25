@@ -11,8 +11,6 @@ const MAX_ENTRIES: usize = 4000;
 const SCALABLE: u32 = u32::MAX;
 /// How long a name without a file is not looked for again: it may be written any time.
 const ABSENT: Duration = Duration::from_secs(2);
-/// The same for the icon theme, which takes thousands of looks and seldom changes.
-const NOT_IN_THEME: Duration = Duration::from_secs(60);
 
 /// Directory, name and size.
 type Key = (String, String, u32);
@@ -23,26 +21,12 @@ type Key = (String, String, u32);
 pub struct Found {
     now: HashMap<Key, (Option<PathBuf>, Instant)>,
     before: HashMap<Key, (Option<PathBuf>, Instant)>,
-    /// Whether the theme has an icon of this name.
-    theme_now: HashMap<String, (bool, Instant)>,
-    theme_before: HashMap<String, (bool, Instant)>,
 }
 
 impl Found {
     /// Begins a round over all items. What the last one did not ask for is forgotten.
     pub fn round(&mut self) {
         self.before = std::mem::take(&mut self.now);
-        self.theme_before = std::mem::take(&mut self.theme_now);
-    }
-
-    /// Whether the theme has `name`, as `look` says or said before.
-    pub fn in_theme(&mut self, name: &str, look: impl FnOnce(&str) -> bool) -> bool {
-        let known = self.theme_now.get(name).copied();
-        let known = known.or_else(|| self.theme_before.remove(name));
-        let known = known.filter(|(has, at)| *has || at.elapsed() < NOT_IN_THEME);
-        let entry = known.unwrap_or_else(|| (look(name), Instant::now()));
-        self.theme_now.insert(name.to_owned(), entry);
-        entry.0
     }
 
     /// As [`find`], or what it gave before.
@@ -164,27 +148,6 @@ mod tests {
         found.round();
         assert!(found.find(root, "b", 24).is_some());
         assert_eq!(found.now.len(), 1);
-    }
-
-    #[test]
-    fn the_theme_is_asked_once_for_a_name_while_it_is_shown() {
-        let mut found = Found::default();
-        let asked = std::cell::Cell::new(0);
-        let look = |name: &str| {
-            asked.set(asked.get() + 1);
-            name == "there"
-        };
-        for _ in 0..5 {
-            found.round();
-            assert!(found.in_theme("there", look));
-            assert!(!found.in_theme("missing", look));
-            assert!(!found.in_theme("missing", look));
-        }
-        assert_eq!(asked.get(), 2);
-        found.round();
-        found.round();
-        assert!(!found.in_theme("missing", look));
-        assert_eq!(asked.get(), 3);
     }
 
     #[test]

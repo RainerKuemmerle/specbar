@@ -5,8 +5,9 @@ mod decode;
 pub mod helper;
 pub mod theme;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use tiny_skia::Pixmap;
 
@@ -20,6 +21,7 @@ use theme::{Dirs, Themes};
 const MAX_PIXELS: u32 = 512;
 /// How many images are kept; the least recently used goes first.
 const MAX_CACHED: usize = 256;
+const KNOWN: Duration = Duration::from_secs(60);
 /// The theme icon shown for what has none.
 const FALLBACK: &str = "application-x-executable";
 
@@ -45,6 +47,8 @@ pub struct Icons {
     /// Draws the SVG files that a program named by their path: they may come from anyone, while
     /// those of the theme directories were installed. `None` in tests, whose program is no helper.
     helper: Option<Helper>,
+    /// What [`Self::has`] found, and when.
+    known: HashMap<String, (bool, Instant)>,
 }
 
 impl Icons {
@@ -56,6 +60,7 @@ impl Icons {
             cache: Vec::new(),
             missing: HashSet::new(),
             helper: Some(Helper::default()),
+            known: HashMap::new(),
         }
     }
 
@@ -157,9 +162,22 @@ impl Icons {
         premultiplied(rgba, px).map(Rc::new)
     }
 
-    /// Whether there is a file for the theme icon `name`.
+    /// Whether there is a file for the theme icon `name`, or was within the last minute: a tray
+    /// item asks at each of its changes, and the application menu for many names as it opens.
     pub fn has(&mut self, name: &str) -> bool {
-        !name.contains('/') && self.themes().find(name, 32).is_some()
+        if name.contains('/') {
+            return false;
+        }
+        let known = self.known.get(name);
+        if let Some((has, _)) = known.filter(|(_, since)| since.elapsed() < KNOWN) {
+            return *has;
+        }
+        let has = self.themes().find(name, 32).is_some();
+        if self.known.len() >= MAX_CACHED {
+            self.known.clear();
+        }
+        self.known.insert(name.to_owned(), (has, Instant::now()));
+        has
     }
 
     fn themes(&mut self) -> &Themes {
@@ -283,6 +301,22 @@ mod tests {
             first(&icons.get("missing", 8, NONE, INK).unwrap()),
             [0, 9, 0, 255]
         );
+    }
+
+    #[test]
+    fn whether_the_theme_has_an_icon_is_remembered_for_a_while() {
+        let temp = Temp::new("known");
+        let mut icons = Icons::with_dirs("none", temp.dirs());
+        assert!(!icons.has("a"));
+        png(&temp, "pixmaps/a.png", [9, 9, 9, 255]);
+        assert!(!icons.has("a"));
+        // As if the time had passed.
+        icons.known.clear();
+        assert!(icons.has("a"));
+        for n in 0..2 * MAX_CACHED {
+            icons.has(&n.to_string());
+        }
+        assert!(icons.known.len() <= MAX_CACHED);
     }
 
     #[test]

@@ -3,14 +3,19 @@
 //! One difference: without a file of the wanted size, a larger one is preferred over a smaller
 //! one that would be closer, as it scales better.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Larger index files and longer lists than these are not believed.
 const MAX_INDEX: u64 = 1 << 20;
 const MAX_DIRS: usize = 1000;
 const MAX_THEMES: usize = 16;
+
+/// How long it is believed which directories there are. A new one is seen after this.
+const DIRECTORIES: Duration = Duration::from_secs(60);
 
 /// What can be decoded, in order of preference.
 const EXTENSIONS: [&str; 2] = ["png", "svg"];
@@ -111,6 +116,38 @@ struct Theme {
 pub struct Themes {
     dirs: Dirs,
     chain: Vec<Theme>,
+    present: RefCell<Present>,
+}
+
+/// Which directories of the chain there are. A theme names hundreds, each of which may be below
+/// every base, and most are not: looking for a file in all of them takes thousands of looks.
+#[derive(Default)]
+struct Present {
+    since: Option<Instant>,
+    /// For each theme the numbers of the subdirectory and of the base it is below, in order.
+    themes: Vec<Vec<(usize, usize)>>,
+}
+
+impl Present {
+    fn refresh(&mut self, dirs: &Dirs, chain: &[Theme]) {
+        if self.since.is_some_and(|s| s.elapsed() < DIRECTORIES) {
+            return;
+        }
+        self.themes = chain
+            .iter()
+            .map(|theme| {
+                let roots = dirs.icons.iter().map(|base| base.join(&theme.name));
+                let roots: Vec<_> = roots.enumerate().filter(|(_, r)| r.is_dir()).collect();
+                let mut found = Vec::new();
+                for (number, subdir) in theme.subdirs.iter().enumerate() {
+                    let there = roots.iter().filter(|(_, r)| r.join(&subdir.path).is_dir());
+                    found.extend(there.map(|(base, _)| (number, *base)));
+                }
+                found
+            })
+            .collect();
+        self.since = Some(Instant::now());
+    }
 }
 
 /// The end of the name of an icon that takes the colour of the text around it.
@@ -153,7 +190,11 @@ impl Themes {
             }
         }
         chain.extend(load_theme(&dirs, "hicolor").map(|(theme, _)| theme));
-        Self { dirs, chain }
+        Self {
+            dirs,
+            chain,
+            present: RefCell::default(),
+        }
     }
 
     /// The file for an icon name or absolute path, best suited to `px` device pixels. A name that
@@ -178,19 +219,19 @@ impl Themes {
         }
         let files = EXTENSIONS.map(|e| format!("{name}.{e}"));
         let in_dir = |dir: PathBuf| files.iter().map(move |f| dir.join(f)).find(|f| f.is_file());
-        for theme in &self.chain {
+        let mut present = self.present.borrow_mut();
+        present.refresh(&self.dirs, &self.chain);
+        for (theme, directories) in self.chain.iter().zip(&present.themes) {
             let mut best: Option<((u8, u32), PathBuf)> = None;
-            for subdir in &theme.subdirs {
+            for &(subdir, base) in directories {
+                let subdir = &theme.subdirs[subdir];
                 let rank = subdir.rank(px);
+                // Also of the same directory below an earlier base, which wins.
                 if best.as_ref().is_some_and(|(other, _)| *other <= rank) {
                     continue;
                 }
-                let found = self
-                    .dirs
-                    .icons
-                    .iter()
-                    .find_map(|base| in_dir(base.join(&theme.name).join(&subdir.path)));
-                if let Some(file) = found {
+                let base = &self.dirs.icons[base];
+                if let Some(file) = in_dir(base.join(&theme.name).join(&subdir.path)) {
                     best = Some((rank, file));
                 }
             }
@@ -348,6 +389,23 @@ pub(crate) mod tests {
                 .unwrap()
                 .to_owned(),
         )
+    }
+
+    #[test]
+    fn a_new_directory_is_seen_after_a_while_and_a_new_file_at_once() {
+        let temp = Temp::new("present");
+        temp.write("icons/hicolor/index.theme", HICOLOR);
+        temp.write("more/hicolor/24x24/a.png", "x");
+        let themes = Themes::load(temp.dirs(), "none");
+        let at = |name| find(&themes, &temp, name, 24);
+        assert_eq!(at("a").as_deref(), Some("more/hicolor/24x24/a.png"));
+        temp.write("more/hicolor/24x24/b.png", "x");
+        assert_eq!(at("b").as_deref(), Some("more/hicolor/24x24/b.png"));
+        temp.write("icons/hicolor/24x24/a.png", "x");
+        assert_eq!(at("a").as_deref(), Some("more/hicolor/24x24/a.png"));
+        // As if the time had passed.
+        themes.present.borrow_mut().since = None;
+        assert_eq!(at("a").as_deref(), Some("icons/hicolor/24x24/a.png"));
     }
 
     #[test]

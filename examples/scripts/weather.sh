@@ -1,0 +1,280 @@
+#!/bin/sh
+# The weather for a [script.NAME] of specbar with an `interval` of 60:
+#
+#     weather.sh LATITUDE LONGITUDE      for instance: weather.sh 51.48 0.00
+#
+# Weather data by Open-Meteo.com (https://open-meteo.com/), under CC BY 4.0. Their free service is
+# for non-commercial use only and needs no account or key.
+#
+# Only the coordinates, rounded to two decimals (about 1 km), and the units are sent. Without
+# coordinates nothing is sent. The service is asked at most once in 15 minutes; a run in between
+# shows what is kept in $XDG_CACHE_HOME/specbar (~/.cache/specbar). An attempt that never reached
+# the service, for want of a network, is repeated after 2 minutes.
+#
+#   TEMPERATURE=F        Fahrenheit in place of Celsius
+#   WIND=ms or WIND=mph  in place of km/h
+#   SYMBOLS=unicode      Unicode's symbols in place of those of a Nerd Font
+#
+# Needs curl and jq.
+export LC_ALL=C
+set -u
+
+# Says why there is nothing to show. The text is fixed: nothing from outside goes into it.
+problem() {
+    printf '{"text":"?","class":"warning","tooltip":"weather.sh: %s"}\n' "$1"
+    exit 0
+}
+
+# `$1` with two decimals, if it is a number from -`$2` to `$2`.
+coordinate() {
+    awk -v v="$1" -v max="$2" 'BEGIN {
+        if (v !~ /^-?[0-9]+([.][0-9]+)?$/ || v + 0 < -max || v + 0 > max) exit 1
+        s = sprintf("%.2f", v)
+        print (s == "-0.00" ? "0.00" : s)
+    }'
+}
+
+usage='give latitude and longitude, as in: weather.sh 51.48 0.00. Nothing has been sent'
+[ $# -eq 2 ] || problem "$usage"
+lat=$(coordinate "$1" 90) || problem "$usage"
+lon=$(coordinate "$2" 180) || problem "$usage"
+case ${TEMPERATURE:-C} in
+C | c | celsius) temperature=celsius degrees='°C' ;;
+F | f | fahrenheit) temperature=fahrenheit degrees='°F' ;;
+*) problem 'TEMPERATURE is C or F' ;;
+esac
+case ${WIND:-kmh} in
+kmh) wind=kmh speed='km/h' ;;
+ms) wind=ms speed='m/s' ;;
+mph) wind=mph speed='mph' ;;
+*) problem 'WIND is kmh, ms or mph' ;;
+esac
+symbols=${SYMBOLS:-nerd}
+case $symbols in
+nerd | unicode) ;;
+*) problem 'SYMBOLS is nerd or unicode' ;;
+esac
+command -v curl >/dev/null || problem 'curl is not installed'
+command -v jq >/dev/null || problem 'jq is not installed'
+
+umask 077
+cache=${XDG_CACHE_HOME:-}
+case $cache in
+/*) ;;
+*) cache=${HOME:-}/.cache ;;
+esac
+cache=$cache/specbar
+# Without a place to note when it asked, it must not ask.
+mkdir -p "$cache" 2>/dev/null
+[ -d "$cache" ] && [ -w "$cache" ] || problem 'cannot write to its cache directory, so asks for nothing'
+key=$cache/weather-${lat}_$lon-$temperature-$wind
+now=${WEATHER_NOW:-$(date +%s)}
+
+# Turns the service's answer into the record that is kept: every value checked, anything else
+# left out. An answer without the temperature or the weather is no answer.
+read_answer='
+def number($min; $max): if type == "number" and . >= $min and . <= $max then . else null end;
+def object: if type == "object" then . else {} end;
+def list: if type == "array" then . else [] end;
+def text($form): if type == "string" and test("\\A" + $form + "\\z") then . else null end;
+def date: text("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+def time: text("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}");
+def degrees: number(-150; 200);
+def code: number(0; 99) | if . == null then . else floor end;
+(if length == 1 then .[0] | object else error("not one answer") end)
+| (.current | object) as $c | (.hourly | object) as $h | (.daily | object) as $d
+| ($h.time | list) as $ht | ($h.precipitation_probability | list) as $hp
+| ($d.time | list) as $dt
+| {
+    at: $now,
+    offset: (.utc_offset_seconds | number(-86400; 86400)),
+    temp: ($c.temperature_2m | degrees),
+    feels: ($c.apparent_temperature | degrees),
+    humidity: ($c.relative_humidity_2m | number(0; 100)),
+    wind: ($c.wind_speed_10m | number(0; 1000)),
+    code: ($c.weather_code | code),
+    day: ($c.is_day != 0),
+    hours: [range(0; [$ht | length, 24] | min) as $i
+        | {t: ($ht[$i] | time), p: ($hp[$i] | number(0; 100))}],
+    days: [range(0; [$dt | length, 7] | min) as $i | {
+        d: ($dt[$i] | date),
+        code: ($d.weather_code | list | .[$i] | code),
+        max: ($d.temperature_2m_max | list | .[$i] | degrees),
+        min: ($d.temperature_2m_min | list | .[$i] | degrees),
+        p: ($d.precipitation_probability_max | list | .[$i] | number(0; 100)),
+        rise: ($d.sunrise | list | .[$i] | time),
+        set: ($d.sunset | list | .[$i] | time)
+    }]
+}
+| if .offset == null or .temp == null or .code == null then error("values are missing") else . end
+'
+
+# Turns the record, or null, into the line for the bar.
+show='
+# The names of the WMO weather codes, as Open-Meteo lists them.
+def words: {
+    "0": "Clear sky", "1": "Mostly clear", "2": "Partly cloudy", "3": "Overcast",
+    "45": "Fog", "48": "Freezing fog",
+    "51": "Light drizzle", "53": "Drizzle", "55": "Heavy drizzle",
+    "56": "Light freezing drizzle", "57": "Freezing drizzle",
+    "61": "Light rain", "63": "Rain", "65": "Heavy rain",
+    "66": "Light freezing rain", "67": "Freezing rain",
+    "71": "Light snow", "73": "Snow", "75": "Heavy snow", "77": "Snow grains",
+    "80": "Light rain showers", "81": "Rain showers", "82": "Violent rain showers",
+    "85": "Light snow showers", "86": "Heavy snow showers",
+    "95": "Thunderstorm", "96": "Thunderstorm with hail", "97": "Heavy thunderstorm",
+    "99": "Thunderstorm with heavy hail"
+}[tostring] // "Weather code \(.)";
+def look($day):
+    if . <= 1 then (if $day then "sun" else "night" end)
+    elif . == 2 then (if $day then "partly" else "partly_night" end)
+    elif . == 45 or . == 48 then "fog"
+    elif . >= 51 and . <= 57 then "drizzle"
+    elif (. >= 61 and . <= 67) or (. >= 80 and . <= 82) then "rain"
+    elif (. >= 71 and . <= 77) or . == 85 or . == 86 then "snow"
+    elif . >= 95 then "thunder"
+    else "cloud"
+    end;
+def symbol: {
+    nerd: {
+        sun: "\udb81\udd99", night: "\udb81\udd94", partly: "\udb81\udd95",
+        partly_night: "\udb83\udf31", cloud: "\udb81\udd90", fog: "\udb81\udd91",
+        drizzle: "\udb81\udd97", rain: "\udb81\udd96", snow: "\udb81\udd98",
+        thunder: "\udb81\udd93", none: "\udb83\udf2f"
+    },
+    unicode: {
+        sun: "\u2600", night: "\u263e", partly: "\u26c5", partly_night: "\u263e\u2601",
+        cloud: "\u2601", fog: "\ud83c\udf2b", drizzle: "\ud83c\udf26", rain: "\ud83c\udf27",
+        snow: "\u2744", thunder: "\u26c8", none: "\u2601"
+    }
+}[$symbols][.];
+def whole: round + 0;
+def deg: "\(whole) \($degrees)";
+# `. as a line`, or no line if the value is not there.
+def line(f): if . == null then empty else f end;
+
+if . == null or $now - .at > 10800 or .at - $now > 300 then {
+    text: "–",
+    glyph: ("none" | symbol),
+    class: "stale",
+    tooltip: ("No weather: " + ({
+        offline: "the weather service cannot be reached",
+        refused: "the weather service refused the request",
+        failed: "the request failed"
+    }[$kind] // "nothing has been fetched yet") + ".")
+}
+else
+    . as $w
+    | ($now - .at) as $age
+    # The date and time at the place.
+    | ($now + .offset | strftime("%Y-%m-%dT%H:%M")) as $local
+    | $local[:10] as $today
+    | ([.days[] | select(.d == $today)] | first) as $day
+    | ([.hours[] | select(.t != null and .t[:13] == $local[:13])] | first) as $hour
+    | [
+        ($hour.p | line("\(whole) % now")),
+        ($day.p | line("up to \(whole) % today"))
+    ] as $rain
+    | [
+        ($day.rise | line("sunrise \(.[11:])")),
+        ($day.set | line("sunset \(.[11:])"))
+    ] as $sun
+    | {
+        text: "\(.temp | whole)°",
+        glyph: (.code as $code | .day as $light | $code | look($light) | symbol),
+        class: (if $age > 1800 then "stale" else "" end),
+        tooltip: ([
+            "\(.code | words), \(.temp | deg)",
+            (.feels | line("Feels like \(deg)")),
+            (.wind | line("Wind \(whole) \($speed)")),
+            (.humidity | line("Humidity \(whole) %")),
+            (if $rain == [] then empty else "Chance of rain: \($rain | join(", "))" end),
+            (if $sun == [] then empty
+             else $sun | join(", ") | (.[:1] | ascii_upcase) + .[1:] end),
+            ([$w.days[] | select(.d != null and .d > $today)][:3][]
+                | [
+                    (.code | line(words)),
+                    (if .min == null or .max == null then empty
+                     else "\(.min | whole) to \(.max | deg)" end),
+                    (.p | line("rain \(whole) %"))
+                ] as $parts
+                | select($parts != [])
+                | .d as $date
+                | (try ($date + "T12:00:00Z" | fromdateiso8601 | strftime("%a")) catch $date) as $name
+                | "\($name): \($parts | join(", "))"),
+            (if $age > 1800 then "Not updated for \($age / 60 | floor) minutes" else empty end),
+            "Weather data by Open-Meteo.com (CC BY 4.0)"
+        ] | join("\n"))
+    }
+end
+'
+
+# One run at a time asks; the others show what is kept.
+ask=yes
+if command -v flock >/dev/null && (: >>"$key.lock") 2>/dev/null; then
+    exec 9>>"$key.lock"
+    flock -n 9 || ask=
+fi
+
+# `asked` is when the service was last asked, and `kind` how that went.
+asked= kind=
+[ ! -r "$key.tried" ] || read -r asked kind <"$key.tried"
+case $asked in
+'' | 0* | *[!0-9]* | ?????????????*) asked= ;;
+esac
+case $kind in
+ok | offline | refused | failed) ;;
+*) kind=failed ;;
+esac
+[ -n "$asked" ] || kind=
+
+# A time in the future means that the clock has been set back.
+if [ -n "$asked" ] && [ "$asked" -le "$now" ]; then
+    pause=900
+    [ "$kind" != offline ] || pause=120
+    [ $((now - asked)) -ge "$pause" ] || ask=
+fi
+
+# Noted before asking, so that a run which is killed counts too.
+if [ -n "$ask" ] && printf '%s failed\n' "$now" >"$key.tried"; then
+    url="https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon"
+    url="$url&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
+    url="$url&hourly=precipitation_probability&forecast_hours=6"
+    url="$url&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5"
+    url="$url&temperature_unit=$temperature&wind_speed_unit=$wind&timezone=auto"
+    # One byte more than is accepted, to tell a long answer from one that just fits.
+    {
+        curl -q -s --proto =https --connect-timeout 4 --max-time 6 \
+            -w '%{stderr}%{http_code}' "$url" 2>"$key.status"
+        echo $? >"$key.exit"
+    } | head -c 65537 >"$key.answer"
+    code=1 status=
+    read -r code <"$key.exit"
+    read -r status <"$key.status"
+    kind=failed
+    case $code in
+    5 | 6 | 7) kind=offline ;;
+    0)
+        case $status in
+        200)
+            if [ "$(wc -c <"$key.answer")" -le 65536 ] &&
+                jq -c -s --argjson now "$now" "$read_answer" "$key.answer" >"$key.record" 2>/dev/null &&
+                mv "$key.record" "$key.json"; then
+                kind=ok
+            fi
+            ;;
+        429) ;;
+        4??) kind=refused ;;
+        esac
+        ;;
+    esac
+    printf '%s %s\n' "$now" "$kind" >"$key.tried"
+    rm -f "$key.answer" "$key.status" "$key.exit" "$key.record"
+fi
+
+render() {
+    jq -c --argjson now "$now" --arg kind "$kind" --arg degrees "$degrees" --arg speed "$speed" \
+        --arg symbols "$symbols" "$show" 2>/dev/null
+}
+# What is kept may be unreadable: then as if there were nothing.
+{ [ -r "$key.json" ] && render <"$key.json" | grep .; } || echo null | render

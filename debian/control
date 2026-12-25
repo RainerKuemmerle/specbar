@@ -9,6 +9,7 @@ Build-Depends:
  libxkbcommon-dev,
  python3,
  dbus <!nocheck>,
+ jq <!nocheck>,
  tzdata <!nocheck>,
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
@@ -23,6 +24,8 @@ Recommends:
  upower,
  libnotify-bin,
 Suggests:
+ curl,
+ jq,
  pavucontrol,
  pipewire-pulse | pulseaudio,
  labwc,

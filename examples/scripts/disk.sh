@@ -23,6 +23,30 @@ number() {
     esac
 }
 
+# The bar hands over these words in its user's language; on its own the script speaks English.
+word() { # NAME ENGLISH: sets `w`
+    eval "w=\${SPECBAR_TR_$1:-}"
+    [ -n "$w" ] || w=$2
+}
+fill() { # NAME VALUE: puts VALUE in place of {NAME} in `w`
+    case $w in
+    *"{$1}"*) w=${w%%"{$1}"*}$2${w#*"{$1}"} ;;
+    esac
+}
+# For inside a JSON string.
+json() {
+    case $1 in
+    *[\\\"]*) printf '%s' "$1" | sed 's/[\\"]/\\&/g' ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+word decimal .
+point=$w
+word disk_unreadable '{path}: cannot be read'
+unreadable_line=$(json "$w")
+word disk_line '{path}: {used} % used, {free} GiB free'
+used_line=$(json "$w")
+
 [ $# -gt 0 ] || set -- /
 worst=-1 level=0 unreadable= lines=
 for spec; do
@@ -44,12 +68,19 @@ for spec; do
     name=$(escape "$path")
     if [ -z "$found" ]; then
         unreadable=yes
-        lines="$lines${lines:+\\n}$name: cannot be read"
+        w=$unreadable_line
+        fill path "$name"
+        lines="$lines${lines:+\\n}$w"
         continue
     fi
     used=${found% *}
     free=$(awk -v k="${found#* }" 'BEGIN { printf "%.1f", k / 1048576 }')
-    lines="$lines${lines:+\\n}$name: $used % used, $free GiB free"
+    w=$used_line
+    fill used "$used"
+    fill free "${free%.*}$point${free#*.}"
+    # Last, as a path may hold anything.
+    fill path "$name"
+    lines="$lines${lines:+\\n}$w"
     [ "$used" -ge "$warning" ] || continue
     [ "$used" -le "$worst" ] || worst=$used
     [ "$level" -ge 1 ] || level=1

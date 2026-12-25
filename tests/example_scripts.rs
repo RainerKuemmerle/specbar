@@ -9,6 +9,9 @@ use std::process::Command;
 
 use specbar::script::Output;
 
+#[path = "common/words.rs"]
+mod words;
+
 const TOOLS: [&str; 5] = ["sh", "awk", "sed", "tr", "cat"];
 
 fn which(name: &str) -> PathBuf {
@@ -21,6 +24,8 @@ fn which(name: &str) -> PathBuf {
 /// A `PATH` of one test's own.
 struct Rig {
     dir: PathBuf,
+    /// What the bar would tell the script.
+    told: Vec<(String, String)>,
 }
 
 impl Drop for Rig {
@@ -38,7 +43,10 @@ impl Rig {
         for tool in TOOLS {
             symlink(which(tool), dir.join("bin").join(tool)).unwrap();
         }
-        Self { dir }
+        Self {
+            dir,
+            told: Vec::new(),
+        }
     }
 
     /// A program of the test's, in place of the real one.
@@ -63,6 +71,9 @@ impl Rig {
             .env_clear()
             .env("PATH", self.dir.join("bin"))
             .env("FAKE", &self.dir)
+            .env("PROC", &self.dir)
+            .env("SENSOR", self.dir.join("sensor"))
+            .envs(self.told.iter().map(|(name, value)| (name, value)))
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -236,4 +247,119 @@ cat "$FAKE/pending""#,
     rig.stub("apt-get", "exit 100");
     let failed = rig.one("updates.sh", &[]);
     assert!(failed.tooltip.unwrap().contains("cannot tell"));
+}
+
+/// Every example that can be run to an end, once, with what `rig` tells.
+fn said(rig: &Rig) -> Vec<String> {
+    let mut all = vec![
+        rig.one("memory.sh", &[]),
+        rig.one("temperature.sh", &[]),
+        rig.one("disk.sh", &["/", "/nearly", "/nowhere"]),
+        rig.one("updates.sh", &[]),
+    ];
+    all.extend(rig.run("notifications.sh", &[]));
+    all.into_iter().filter_map(|o| o.tooltip).collect()
+}
+
+fn everything(name: &str, updates: usize) -> Rig {
+    let rig = Rig::new(name);
+    rig.file(
+        "meminfo",
+        "MemTotal: 16000000 kB\nMemAvailable: 4000000 kB\n",
+    );
+    rig.file("sensor", "51000\n");
+    rig.stub("df", DF);
+    let pending: String = (0..updates)
+        .map(|i| format!("Inst p{i} [1] (2 Example:1/stable-security [all])\n"))
+        .collect();
+    rig.file("pending", &pending);
+    rig.stub("apt-get", "cat \"$FAKE/pending\"");
+    rig.file("monitor", MONITOR);
+    rig.stub("gdbus", GDBUS);
+    rig.stub(
+        "dunstctl",
+        "case $1 in is-paused) echo true ;; count) echo 2 ;; esac",
+    );
+    rig
+}
+
+#[test]
+fn the_scripts_english_is_that_of_the_translation_file() {
+    let mut rig = everything("english", 12);
+    let alone = said(&rig);
+    rig.told = words::english_handed_over();
+    assert_eq!(said(&rig), alone);
+    rig.told = words::told("en");
+    assert_eq!(said(&rig), alone);
+}
+
+#[test]
+fn the_scripts_say_it_in_the_bars_language() {
+    let mut rig = everything("german", 1);
+    rig.told = words::told("de");
+    let german = said(&rig);
+    assert_eq!(german[0], "Arbeitsspeicher 11,4 von 15,2 GiB");
+    assert_eq!(german[1], "Temperatur 51\u{a0}°C");
+    assert!(
+        german[2].starts_with("/: 50\u{a0}% belegt, 50,0 GiB frei\n"),
+        "{}",
+        german[2]
+    );
+    assert!(
+        german[2].ends_with("/nowhere: nicht lesbar"),
+        "{}",
+        german[2]
+    );
+    assert!(
+        german[3].starts_with("1 Aktualisierung, davon 1 sicherheitsrelevant\np0 1 auf 2"),
+        "{}",
+        german[3]
+    );
+    assert_eq!(german[5], "Nicht stören: 2 wartend");
+    for language in ["de", "fr", "es", "it", "pt", "nl", "pl"] {
+        rig.told = words::told(language);
+        for text in said(&rig) {
+            assert!(!text.contains(['{', '}']), "{language}: {text}");
+        }
+    }
+}
+
+#[test]
+fn counted_words_take_the_form_of_the_language() {
+    for (language, count, expected) in [
+        ("pl", 1, "1 aktualizacja"),
+        ("pl", 2, "2 aktualizacje"),
+        ("pl", 5, "5 aktualizacji"),
+        ("pl", 22, "22 aktualizacje"),
+        ("pl", 212, "212 aktualizacji"),
+        ("fr", 1, "1 mise à jour"),
+        ("fr", 2, "2 mises à jour"),
+        ("de", 21, "21 Aktualisierungen"),
+    ] {
+        let mut rig = everything(&format!("plural-{language}-{count}"), count);
+        rig.told = words::told(language);
+        let tooltip = rig.one("updates.sh", &[]).tooltip.unwrap();
+        assert!(tooltip.starts_with(&format!("{expected},")), "{tooltip}");
+    }
+}
+
+#[test]
+fn a_translation_with_quotes_keeps_the_output_whole() {
+    let mut rig = everything("quotes", 1);
+    let odd = r#"a "b" c\d {used} {total}"#;
+    rig.told = [
+        "memory_tooltip",
+        "temperature_tooltip",
+        "disk_line",
+        "updates_count_one",
+        "notifications_paused",
+    ]
+    .map(|name| (format!("SPECBAR_TR_{name}"), odd.to_owned()))
+    .to_vec();
+    // `run` reads every line as JSON.
+    let all = said(&rig);
+    assert!(
+        all.iter().filter(|t| t.contains(r#""b" c\d"#)).count() >= 5,
+        "{all:?}"
+    );
 }

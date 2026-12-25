@@ -21,13 +21,35 @@ unicode) bell='\ud83d\udd14' quiet='\ud83d\udd15' ;;
 *) bell='\udb80\udc9c' quiet='\udb80\udc9b' ;;
 esac
 
+# The bar hands over these words in its user's language; on its own the script speaks English.
+word() { # NAME ENGLISH: sets `w`
+    eval "w=\${SPECBAR_TR_$1:-}"
+    [ -n "$w" ] || w=$2
+}
+fill() { # NAME VALUE: puts VALUE in place of {NAME} in `w`
+    case $w in
+    *"{$1}"*) w=${w%%"{$1}"*}$2${w#*"{$1}"} ;;
+    esac
+}
+# For inside a JSON string.
+json() {
+    case $1 in
+    *[\\\"]*) printf '%s' "$1" | sed 's/[\\"]/\\&/g' ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+
 # The bar would start an ended script again and again: say why, and stay.
 problem() {
-    printf '{"text":"?","class":"warning","tooltip":"notifications.sh: %s"}\n' "$1"
+    printf '{"text":"?","class":"warning","tooltip":"notifications.sh: %s"}\n' "$(json "$1")"
     exec sleep 86400
 }
-command -v dunstctl >/dev/null || problem 'dunstctl is not installed'
-command -v gdbus >/dev/null || problem 'gdbus is not installed'
+for program in dunstctl gdbus; do
+    command -v $program >/dev/null && continue
+    word not_installed '{program} is not installed'
+    fill program $program
+    problem "$w"
+done
 
 show() {
     paused=$(dunstctl is-paused 2>/dev/null) || paused=
@@ -43,11 +65,14 @@ show() {
     text=
     [ "$waiting" -eq 0 ] || text=$waiting
     if [ "$paused" = true ]; then
-        printf '{"text":"%s","glyph":"%s","class":"warning","tooltip":"Do not disturb: %s waiting"}\n' \
-            "$text" "$quiet" "$waiting"
+        word notifications_paused 'Do not disturb: {count} waiting'
+        fill count "$waiting"
+        printf '{"text":"%s","glyph":"%s","class":"warning","tooltip":"%s"}\n' \
+            "$text" "$quiet" "$(json "$w")"
     else
-        printf '{"text":"%s","glyph":"%s","tooltip":"Notifications are shown, %s waiting"}\n' \
-            "$text" "$bell" "$waiting"
+        word notifications_shown 'Notifications are shown, {count} waiting'
+        fill count "$waiting"
+        printf '{"text":"%s","glyph":"%s","tooltip":"%s"}\n' "$text" "$bell" "$(json "$w")"
     fi
 }
 
@@ -55,7 +80,10 @@ show() {
 # `gdbus monitor`. So: wait until there is an owner, which starts nothing. From then on gdbus
 # says who owns the name whenever that changes, and prints each signal.
 name=org.freedesktop.Notifications
-gdbus wait --session $name || problem 'cannot reach the session bus'
+if ! gdbus wait --session $name; then
+    word notifications_no_bus 'cannot reach the session bus'
+    problem "$w"
+fi
 gdbus monitor --session --dest $name --object-path /org/freedesktop/Notifications |
     while IFS= read -r line; do
         case $line in

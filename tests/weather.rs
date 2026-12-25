@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use specbar::script::Output;
+
+#[path = "common/words.rs"]
+mod words;
 use specbar::script::panel::Cell;
 
 const RECORDED: &str = include_str!("data/open-meteo-greenwich.json");
@@ -642,4 +645,79 @@ fn hostile_hours_and_days_are_left_out() {
         ["1 °C", "Clear sky", "", "Sat||||"],
         "{output:?}"
     );
+}
+
+/// One run as a bar tells it, with the clock of the recorded answer.
+fn told(rig: &Rig, variables: &[(String, String)]) -> Output {
+    let variables: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    rig.run_with(NOW, &["51.48", "0.00"], &variables)
+}
+
+#[test]
+fn the_english_is_that_of_the_translation_file() {
+    let Some(rig) = Rig::new("handed") else {
+        return;
+    };
+    let alone = rig.run(NOW);
+    assert_eq!(told(&rig, &words::english_handed_over()), alone);
+    assert_eq!(told(&rig, &words::told("en")), alone);
+}
+
+#[test]
+fn tooltip_and_panel_speak_the_bars_language() {
+    let Some(rig) = Rig::new("german") else {
+        return;
+    };
+    let german = told(&rig, &words::told("de"));
+    assert_eq!(
+        tooltip(&german),
+        "Bedeckt, 13 °C\nGefühlt 11 °C\nWind 16 km/h\nLuftfeuchte 83\u{a0}%\n\
+         Regenrisiko: 0\u{a0}% jetzt, bis zu 0\u{a0}% heute\n\
+         Sonnenaufgang 08:04, Sonnenuntergang 15:55\n\
+         Sa: Leichter Regen, 6 bis 13 °C, Regen 81\u{a0}%\n\
+         So: Bedeckt, 5 bis 8 °C, Regen 31\u{a0}%\n\
+         Mo: Bedeckt, 8 bis 11 °C, Regen 1\u{a0}%\nWetterdaten von Open-Meteo.com (CC BY 4.0)"
+    );
+    let panel = format!("{:?}", german.panel);
+    for word in ["Heute", "Gefühlt 11 °C", "Sa", "Wetterdaten"] {
+        assert!(panel.contains(word), "{word}: {panel}");
+    }
+    for language in ["fr", "es", "it", "pt", "nl", "pl"] {
+        let output = told(&rig, &words::told(language));
+        let all = format!("{} {:?}", tooltip(&output), output.panel);
+        assert!(!all.contains("Overcast") && !all.contains("Today"), "{all}");
+        assert!(
+            !all.contains("{percent}") && !all.contains("{time}"),
+            "{all}"
+        );
+    }
+}
+
+#[test]
+fn old_weather_and_no_weather_in_polish() {
+    let Some(rig) = Rig::new("polish") else {
+        return;
+    };
+    let polish = words::told("pl");
+    let variables: Vec<(&str, &str)> = polish
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let at = |now| rig.run_with(now, &["51.48", "0.00"], &variables);
+    at(NOW);
+    rig.fail(6);
+    let old = at(NOW + 32 * MINUTE);
+    assert!(
+        tooltip(&old).contains("Brak aktualizacji od 32 minut"),
+        "{old:?}"
+    );
+    assert_eq!(
+        tooltip(&at(NOW + 30 * HOUR)),
+        "Brak danych o pogodzie: usługa pogodowa jest nieosiągalna."
+    );
+    let usage = rig.run_with(NOW, &[], &variables);
+    assert!(tooltip(&usage).contains("Nic nie wysłano"), "{usage:?}");
 }

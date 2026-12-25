@@ -22,9 +22,29 @@
 export LC_ALL=C
 set -u
 
-# Says why there is nothing to show. The text is fixed: nothing from outside goes into it.
+# The bar hands over these words in its user's language; on its own the script speaks English.
+word() { # NAME ENGLISH: sets `w`
+    eval "w=\${SPECBAR_TR_$1:-}"
+    [ -n "$w" ] || w=$2
+}
+# For inside a JSON string.
+json() {
+    case $1 in
+    *[\\\"]*) printf '%s' "$1" | sed 's/[\\"]/\\&/g' ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+
+# Says why there is nothing to show: a word of the above. Nothing from outside goes into it.
 problem() {
-    printf '{"text":"?","class":"warning","tooltip":"weather.sh: %s"}\n' "$1"
+    word "$1" "$2"
+    printf '{"text":"?","class":"warning","tooltip":"weather.sh: %s"}\n' "$(json "$w")"
+    exit 0
+}
+missing() {
+    word not_installed '{program} is not installed'
+    printf '{"text":"?","class":"warning","tooltip":"weather.sh: %s"}\n' \
+        "$(json "${w%%"{program}"*}$1${w#*"{program}"}")"
     exit 0
 }
 
@@ -37,28 +57,31 @@ coordinate() {
     }'
 }
 
-usage='give latitude and longitude, as in: weather.sh 51.48 0.00. Nothing has been sent'
-[ $# -eq 2 ] || problem "$usage"
-lat=$(coordinate "$1" 90) || problem "$usage"
-lon=$(coordinate "$2" 180) || problem "$usage"
+usage() {
+    problem weather_usage \
+        'give latitude and longitude, as in: weather.sh 51.48 0.00. Nothing has been sent'
+}
+[ $# -eq 2 ] || usage
+lat=$(coordinate "$1" 90) || usage
+lon=$(coordinate "$2" 180) || usage
 case ${TEMPERATURE:-C} in
 C | c | celsius) temperature=celsius degrees='°C' ;;
 F | f | fahrenheit) temperature=fahrenheit degrees='°F' ;;
-*) problem 'TEMPERATURE is C or F' ;;
+*) problem weather_bad_temperature 'TEMPERATURE is C or F' ;;
 esac
 case ${WIND:-kmh} in
 kmh) wind=kmh speed='km/h' ;;
 ms) wind=ms speed='m/s' ;;
 mph) wind=mph speed='mph' ;;
-*) problem 'WIND is kmh, ms or mph' ;;
+*) problem weather_bad_wind 'WIND is kmh, ms or mph' ;;
 esac
 symbols=${SYMBOLS:-nerd}
 case $symbols in
 nerd | unicode) ;;
-*) problem 'SYMBOLS is nerd or unicode' ;;
+*) problem weather_bad_symbols 'SYMBOLS is nerd or unicode' ;;
 esac
-command -v curl >/dev/null || problem 'curl is not installed'
-command -v jq >/dev/null || problem 'jq is not installed'
+command -v curl >/dev/null || missing curl
+command -v jq >/dev/null || missing jq
 
 umask 077
 cache=${XDG_CACHE_HOME:-}
@@ -69,7 +92,8 @@ esac
 cache=$cache/specbar
 # Without a place to note when it asked, it must not ask.
 mkdir -p "$cache" 2>/dev/null
-[ -d "$cache" ] && [ -w "$cache" ] || problem 'cannot write to its cache directory, so asks for nothing'
+[ -d "$cache" ] && [ -w "$cache" ] ||
+    problem weather_no_cache 'cannot write to its cache directory, so asks for nothing'
 key=$cache/weather-${lat}_$lon-$temperature-$wind
 now=${WEATHER_NOW:-$(date +%s)}
 
@@ -117,8 +141,21 @@ def code: number(0; 99) | if . == null then . else floor end;
 
 # Turns the record, or null, into the line for the bar.
 show='
+# The words of the bar, or else the English ones.
+def said($name; $english): $ENV["SPECBAR_TR_\($name)"] as $w
+    | if $w == null or $w == "" then $english else $w end;
+def fill($values): reduce ($values | to_entries[]) as $v (.;
+    split("{\($v.key)}") | join($v.value | tostring));
+def t($name; $english; $values): said("weather_" + $name; $english) | fill($values);
+def t($name; $english): t($name; $english; {});
+# The plural form of a number, from the table of the bar.
+def form($n): ($ENV.SPECBAR_PLURAL // "") as $table
+    | if $table == "" then (if $n == 1 then "one" else "other" end)
+      else {o: "one", f: "few", m: "many", x: "other"}[
+          $table[(if $n < 200 then $n else 100 + $n % 100 end):][:1]]
+      end;
 # The names of the WMO weather codes, as Open-Meteo lists them.
-def words: {
+def english: {
     "0": "Clear sky", "1": "Mostly clear", "2": "Partly cloudy", "3": "Overcast",
     "45": "Fog", "48": "Freezing fog",
     "51": "Light drizzle", "53": "Drizzle", "55": "Heavy drizzle",
@@ -130,7 +167,10 @@ def words: {
     "85": "Light snow showers", "86": "Heavy snow showers",
     "95": "Thunderstorm", "96": "Thunderstorm with hail", "97": "Heavy thunderstorm",
     "99": "Thunderstorm with heavy hail"
-}[tostring] // "Weather code \(.)";
+};
+def words: . as $code
+    | t("code_\($code)"; english[$code | tostring]
+        // ("Weather code {code}" | said("weather_code"; .) | fill({code: $code})));
 def look($day):
     if . <= 1 then (if $day then "sun" else "night" end)
     elif . == 2 then (if $day then "partly" else "partly_night" end)
@@ -160,7 +200,9 @@ def deg: "\(whole) \($degrees)";
 def line(f): if . == null then empty else f end;
 # The name of the weekday of a date, or the date.
 def weekday: . as $date
-    | try ($date + "T12:00:00Z" | fromdateiso8601 | strftime("%a")) catch $date;
+    | (($ENV.SPECBAR_DAYS // "") | split(" ")) as $names
+    | try ($date + "T12:00:00Z" | fromdateiso8601
+        | if ($names | length) == 7 then $names[gmtime[6]] else strftime("%a") end) catch $date;
 
 # A cell of the panel: nothing where there is no value.
 def cell(f): if . == null then "" else f end;
@@ -168,7 +210,14 @@ def middle($text): {text: $text, align: "center"};
 def faint($text): middle($text) + {class: "dimmed"};
 def picture($day): if . == null then ""
     else {glyph: (look($day) | symbol), align: "center"} end;
-def rain($align): cell({glyph: ("drop" | symbol), text: "\(whole) %", align: $align});
+def rain($align): cell({glyph: ("drop" | symbol),
+    text: t("percent"; "{percent} %"; {percent: whole}), align: $align});
+def old($age): ($age / 60 | floor) as $n
+    | t("not_updated_\(form($n))"; "Not updated for {count} minutes"; {count: $n});
+def feels: deg as $temperature | t("feels"; "Feels like {temperature}"; {temperature: $temperature});
+def wind($unit): whole as $value | t("wind"; "Wind {speed} {unit}"; {speed: $value, unit: $unit});
+def humidity: whole as $value | t("humidity"; "Humidity {percent} %"; {percent: $value});
+def footer: t("footer"; "Weather data by Open-Meteo.com (CC BY 4.0)");
 
 # What a click opens: now, the next hours and the coming days.
 def panel($age; $local):
@@ -180,14 +229,14 @@ def panel($age; $local):
     | {
         rows: ([
             (if $age > 1800
-             then [middle("Not updated for \($age / 60 | floor) minutes") + {class: "warning"}]
+             then [middle(old($age)) + {class: "warning"}]
              else empty end),
             [{glyph: (.day as $light | .code | look($light) | symbol), text: (.temp | deg),
               large: true, align: "center"}],
             [middle(.code | words)],
-            (.feels | line([middle("Feels like \(deg)")])),
-            ([(.wind | line("Wind \(whole) \($speed)")),
-              (.humidity | line("Humidity \(whole) %"))]
+            (.feels | line([middle(feels)])),
+            ([(.wind | line(wind($speed))),
+              (.humidity | line(humidity))]
              | if . == [] then empty else [middle(join(" \u00b7 "))] end),
             (if $hours == [] then empty else
                 [],
@@ -199,7 +248,7 @@ def panel($age; $local):
             (if $days == [] then empty else
                 [],
                 ($days[] | [
-                    (if .d == $today then "Today" else .d | weekday end),
+                    (if .d == $today then t("today"; "Today") else .d | weekday end),
                     (.code | picture(true)),
                     (.min | cell({text: "\(whole)\u00b0", class: "dimmed", align: "right"})),
                     (.max | cell({text: "\(whole)\u00b0", align: "right"})),
@@ -207,18 +256,18 @@ def panel($age; $local):
                 ])
              end)
         ]),
-        footer: "Weather data by Open-Meteo.com (CC BY 4.0)"
+        footer: footer
     };
 
 if . == null or $now - .at > 10800 or .at - $now > 300 then {
     text: "–",
     glyph: ("none" | symbol),
     class: "stale",
-    tooltip: ("No weather: " + ({
-        offline: "the weather service cannot be reached",
-        refused: "the weather service refused the request",
-        failed: "the request failed"
-    }[$kind] // "nothing has been fetched yet") + ".")
+    tooltip: t("none"; "No weather: {reason}."; {reason: ({
+        offline: t("offline"; "the weather service cannot be reached"),
+        refused: t("refused"; "the weather service refused the request"),
+        failed: t("failed"; "the request failed")
+    }[$kind] // t("nothing"; "nothing has been fetched yet"))})
 }
 else
     . as $w
@@ -229,12 +278,12 @@ else
     | ([.days[] | select(.d == $today)] | first) as $day
     | ([.hours[] | select(.t != null and .t[:13] == $local[:13])] | first) as $hour
     | [
-        ($hour.p | line("\(whole) % now")),
-        ($day.p | line("up to \(whole) % today"))
+        ($hour.p | line(whole as $p | t("rain_now"; "{percent} % now"; {percent: $p}))),
+        ($day.p | line(whole as $p | t("rain_today"; "up to {percent} % today"; {percent: $p})))
     ] as $rain
     | [
-        ($day.rise | line("sunrise \(.[11:])")),
-        ($day.set | line("sunset \(.[11:])"))
+        ($day.rise | line(.[11:] as $time | t("sunrise"; "sunrise {time}"; {time: $time}))),
+        ($day.set | line(.[11:] as $time | t("sunset"; "sunset {time}"; {time: $time})))
     ] as $sun
     | {
         text: "\(.temp | whole)°",
@@ -242,23 +291,26 @@ else
         class: (if $age > 1800 then "stale" else "" end),
         tooltip: ([
             "\(.code | words), \(.temp | deg)",
-            (.feels | line("Feels like \(deg)")),
-            (.wind | line("Wind \(whole) \($speed)")),
-            (.humidity | line("Humidity \(whole) %")),
-            (if $rain == [] then empty else "Chance of rain: \($rain | join(", "))" end),
+            (.feels | line(feels)),
+            (.wind | line(wind($speed))),
+            (.humidity | line(humidity)),
+            (if $rain == [] then empty
+             else t("rain_chance"; "Chance of rain: {chances}"; {chances: ($rain | join(", "))})
+             end),
             (if $sun == [] then empty
              else $sun | join(", ") | (.[:1] | ascii_upcase) + .[1:] end),
             ([$w.days[] | select(.d != null and .d > $today)][:3][]
                 | [
                     (.code | line(words)),
                     (if .min == null or .max == null then empty
-                     else "\(.min | whole) to \(.max | deg)" end),
-                    (.p | line("rain \(whole) %"))
+                     else (.min | whole) as $min | (.max | deg) as $max
+                        | t("range"; "{min} to {max}"; {min: $min, max: $max}) end),
+                    (.p | line(whole as $p | t("rain"; "rain {percent} %"; {percent: $p})))
                 ] as $parts
                 | select($parts != [])
                 | "\(.d | weekday): \($parts | join(", "))"),
-            (if $age > 1800 then "Not updated for \($age / 60 | floor) minutes" else empty end),
-            "Weather data by Open-Meteo.com (CC BY 4.0)"
+            (if $age > 1800 then old($age) else empty end),
+            footer
         ] | join("\n")),
         panel: ($w | panel($age; $local))
     }

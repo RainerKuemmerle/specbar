@@ -13,8 +13,13 @@ In the rig only (`scripts/headless-labwc.sh`), players made up with
 
 ## Results
 
-- Unit tests (choice, exclusion names, texts, wheel gesture) and the configuration test pass.
-- `tests/media.rs` (bus client against made-up players): **not written or run**, refused by the
-  permission rules of the agent session. So T003 to T009 are open: the bus client and the item
-  have never run against a player.
-- Rig, pictures, wakeups and memory: **not done**.
+- Unit tests and the configuration test pass.
+- `tests/media.rs`, 11 tests on private buses: the bus client against made-up players (choice,
+  calls, names, exclusions, nonsense, 20 players, hung, flood, bus lost and back, no bus) and a
+  bar with a fake compositor (click, wheel gesture, tooltip, quiet when nothing changes, reload).
+- Rig with `fake_player` (commands on standard input, `quit` leaves): left and bottom bar in the
+  default, Frappé and Latte themes with tooltip; right and top; scale 1.5; long titles; no
+  item without a player; click paused and played; notches and a swipe asked `Next`, `Previous`,
+  `Next`. Item 3 (two players) only in the tests.
+- Wakeups and memory: in [docs/performance.md](../../docs/performance.md).
+- Not tried: a real player or `playerctld`, a real touchpad.

@@ -53,6 +53,20 @@ and the one with them, side by side with launcher, taskbar, tray and clock, each
 to 8.7 MB. Brightness and keep-awake are event driven. A script costs what its command costs,
 and one with an `interval` wakes the bar each time it has run.
 
+## The media item
+
+Measured on 2026-12-25 in the same rig: a release build twice side by side, one with only the
+clock, one with the media item and the clock, 180 seconds each time.
+
+| | wakeups in 180 s | CPU in 180 s | RSS | PSS | private dirty |
+|---|---|---|---|---|---|
+| clock only | 6 | 1.5 ms | 14.4 MB | 6.3 MB | 1.6 MB |
+| media item, no player | 6 | 1.7 ms | 15.0 MB | 6.8 MB | 1.6 MB |
+| media item, one paused player | 6 | 1.6 ms | 15.0 MB | 6.8 MB | 1.6 MB |
+
+The item wakes nothing while no player says anything. A player that reports changes wakes the bar
+for each of them. PSS is lower than in the tables above since the two bars share the program.
+
 ## Release profile
 
 `Cargo.toml` builds releases with full link-time optimisation, one codegen unit and stripped

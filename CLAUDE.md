@@ -232,6 +232,10 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
   volume against a made-up sound server (`volume.rs`, `volume_panel.rs`, `common/pulse.rs`), the weather example
   script against a made-up `curl` (`weather.rs`, needs `jq`; never the real service), and the
+  media players against a private bus with made-up ones (`media.rs`, `common/mpris.rs`), the
+  other example scripts against made-up programs (`example_scripts.rs`), buttons
+  (`buttons.rs`), the application menu (`appmenu.rs`), the workspaces and their indicator
+  (`workspaces.rs`, `indicator.rs`), the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
   (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by
   pasting a clicked day)

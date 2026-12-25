@@ -101,12 +101,13 @@ try it beside your bar first ([switching](docs/switching.md)).
   they have keys of their own.
   The themes were checked by screenshots and by calculating contrast, not on a real screen.
   The script module was tried with its examples and test scripts, not with other people's.
-  The notification, disk and update scripts were tested only with made-up `gdbus`, `dunstctl`,
-  `df` and `apt-get`, never from a bar or against dunst or apt.
+  The notification, disk and update scripts were run from a bar in the headless rig with made-up
+  `gdbus`, `dunstctl`, `df` and `apt-get`, never against dunst or apt; how the notification
+  script listens was also checked with the real `gdbus` and a made-up daemon on a private bus.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
-  The media item has not been run against any player, made-up or real: only its choice of
-  player, its texts and its wheel gesture have tests.
+  The media item was tried only with made-up players, in tests and in the rig: never with a
+  real player, a browser or a real `playerctld`, nor with a real touchpad.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
   keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
   The keyboard layout was tried in a headless labwc and one nested in it, never with a real

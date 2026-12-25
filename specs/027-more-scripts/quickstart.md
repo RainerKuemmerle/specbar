@@ -13,4 +13,8 @@ in `PATH` (never the real ones): each item, its tooltip, and hidden when there i
   started; then the bell, the crossed-out bell with 3, `{}` when the owner leaves, the bell again
   when it returns; never a mark. A plain `gdbus monitor` there did leave one, which the first
   version of the script used: fixed.
-- Rig: **not done**.
+- Rig, debug build, `SYMBOLS=unicode`, the four programs made up: the three items with their
+  tooltips; a click on the notification item ran `dunstctl set-paused toggle`; disk and updates
+  items gone once there was nothing to show. `scripts/screenshots.sh` shows them with Nerd Font
+  symbols.
+- Not tried: a real dunst, apt or full disk.

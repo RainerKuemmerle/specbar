@@ -105,8 +105,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   `df` and `apt-get`, never from a bar or against dunst or apt.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
-  The media item was tried only against made-up players on a private bus, never against a real
-  player or browser.
+  The media item has not been run against any player, made-up or real: only its choice of
+  player, its texts and its wheel gesture have tests.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
   keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
   The keyboard layout was tried in a headless labwc and one nested in it, never with a real

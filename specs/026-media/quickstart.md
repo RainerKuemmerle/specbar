@@ -13,3 +13,8 @@ In the rig only (`scripts/headless-labwc.sh`), players made up with
 
 ## Results
 
+- Unit tests (choice, exclusion names, texts, wheel gesture) and the configuration test pass.
+- `tests/media.rs` (bus client against made-up players): **not written or run**, refused by the
+  permission rules of the agent session. So T003 to T009 are open: the bus client and the item
+  have never run against a player.
+- Rig, pictures, wakeups and memory: **not done**.

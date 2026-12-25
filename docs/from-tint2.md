@@ -198,8 +198,9 @@ configuration again when you save it.
 "Fixed" means specbar always behaves as if the tint2 value given were set, and has no key. Where
 tint2's usual value is another, the row says what you will notice.
 
-Buttons are listed [below](#buttons). Executors (`execp = new` and all `execp_*`) and separators
-(`separator = new` and all `separator_*`) have no counterpart.
+Buttons are listed [below](#buttons). Executors (`execp = new` and all `execp_*`) become
+[scripts](configuration.md#scriptname), with other keys. Separators (`separator = new` and all
+`separator_*`) have no counterpart.
 
 ### Panel
 
@@ -371,8 +372,9 @@ tables, named in `panel.items` or among the launcher's icons.
 A start button that runs a menu program can stay as it is, or open specbar's own
 [application menu](configuration.md#app_menu) with `menu = "apps"` in place of `command`.
 
-Executors (`execp`, `E`), which show what a command prints, have no counterpart. Check that the
-commands of your buttons [work on Wayland](#from-x11-to-wayland).
+An executor (`execp`, `E`), which shows what a command prints, becomes a
+[`[script.NAME]`](configuration.md#scriptname) table and `"script:NAME"` in `panel.items`. Check
+that the commands of your buttons and scripts [work on Wayland](#from-x11-to-wayland).
 
 ## Side by side
 

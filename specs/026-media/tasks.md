@@ -5,8 +5,8 @@ Input: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 
 ## Phase 1: Foundations
 
-- [ ] T001 `Item::Media` and `[media]` (FR-001, FR-003, FR-008, FR-014) in `src/config.rs`, `examples/config.toml`, with tests in `tests/config.rs`
-- [ ] T002 Players, choice and bounded texts (data-model.md `Player`, FR-007, FR-010) with unit tests in `src/media/mod.rs`
+- [X] T001 `Item::Media` and `[media]` (FR-001, FR-003, FR-008, FR-014) in `src/config.rs`, `examples/config.toml`, with tests in `tests/config.rs`
+- [X] T002 Players, choice and bounded texts (data-model.md `Player`, FR-007, FR-010) with unit tests in `src/media/mod.rs`
 - [ ] T003 The bus future: discovery, owners, signals, reads, exclusions, `playerctld`, commands, reconnect (FR-005, FR-008 to FR-013) in `src/media/bus.rs`
 
 ## Phase 2: US1 and US2, the item (MVP)
@@ -23,7 +23,7 @@ Input: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 
 ## Phase 4: Documentation and checks
 
-- [ ] T010 `docs/configuration.md`, `docs/troubleshooting.md`, `docs/from-tint2.md`, `README.md`, `CLAUDE.md` (FR-015)
+- [X] T010 `docs/configuration.md`, `docs/troubleshooting.md`, `docs/from-tint2.md`, `README.md`, `CLAUDE.md` (FR-015)
 - [ ] T011 Made-up player in `scripts/screenshots.sh`, `docs/images/`
 - [ ] T012 Rig checks, wakeups and memory per [quickstart.md](quickstart.md), results recorded
 - [ ] T013 fmt, clippy, repeated full test runs, clean up

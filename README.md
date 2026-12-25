@@ -69,7 +69,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Scripts** of your own, if you add them ([`[script.NAME]`](docs/configuration.md#scriptname)):
   their text, icon, tooltip and state on the bar, also
   from JSON written for waybar; [examples](examples/scripts) for processor, memory,
-  temperature and the weather.
+  temperature, the weather, dunst's notifications, full disks and pending apt updates
+  ([the last three](docs/configuration.md#notifications-disks-and-updates)).
 - **Weather**, as such a script ([setting it up](docs/configuration.md#the-weather)): symbol
   and temperature, with the forecast for three days in the tooltip. specbar itself never goes
   online; the script sends the coordinates you give it to
@@ -100,6 +101,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   they have keys of their own.
   The themes were checked by screenshots and by calculating contrast, not on a real screen.
   The script module was tried with its examples and test scripts, not with other people's.
+  The notification, disk and update scripts were tested only with made-up `gdbus`, `dunstctl`,
+  `df` and `apt-get`, never from a bar or against dunst or apt.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
   The media item was tried only against made-up players on a private bus, never against a real

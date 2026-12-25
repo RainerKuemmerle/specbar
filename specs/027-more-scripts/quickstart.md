@@ -6,3 +6,8 @@ in `PATH` (never the real ones): each item, its tooltip, and hidden when there i
 
 ## Results
 
+- `cargo test --test example_scripts`: 4 passed, with made-up `gdbus`, `dunstctl`, `df` and
+  `apt-get` and no bus.
+- `gdbus monitor` against a private bus: **not done**, refused by the permission rules of the
+  agent session.
+- Rig: **not done**.

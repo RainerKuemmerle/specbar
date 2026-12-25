@@ -215,6 +215,9 @@ that prints nothing and has no `icon` or `glyph` takes no room: run its command 
 What it writes to standard error is in the bar's log. A script that keeps running must not
 buffer its output; many programs have an option for that, such as `grep --line-buffered`.
 
+The disk, update and notification scripts say what is wrong in their tooltip. The notification
+item is hidden while no notification daemon runs, and with one that is not dunst.
+
 ## The weather shows `?` or `–`
 
 The tooltip of [the weather script](configuration.md#the-weather) says why.

@@ -426,6 +426,54 @@ dimmed once it is 30 minutes old, and after 3 hours a dimmed `–` takes its pla
 the script rounds the values, and the words and symbols are specbar's. The tooltip names the
 source; the `command` above makes a click open its site.
 
+### Notifications, disks and updates
+
+Three more [examples](../examples/scripts); each says in its header how to set it up.
+`SYMBOLS=unicode` before the path gives them Unicode's symbols in place of a Nerd Font's.
+
+[notifications.sh](../examples/scripts/notifications.sh), for
+[dunst](https://dunst-project.org/) 1.12 or newer (`dunstctl`, and `gdbus` of GLib): a bell, or a
+crossed-out one while do not disturb is on, and the number of notifications waiting. It has no
+interval: it waits until dunst says that something changed. With another notification daemon it
+shows nothing.
+
+```toml
+[panel]
+items = ["taskbar", "script:notifications", "clock"]
+
+[script.notifications]
+exec = "~/.local/bin/notifications.sh"
+command = "dunstctl set-paused toggle"    # do not disturb on or off
+right_command = "dunstctl history-pop"    # show the last one again
+middle_command = "dunstctl close-all"
+```
+
+[disk.sh](../examples/scripts/disk.sh) shows nothing until a disk is almost full, then its
+percentage in the warning or critical colour; the tooltip has every watched disk. Arguments are
+`PATH`, `PATH:WARNING` or `PATH:WARNING:CRITICAL`, in percent; without any, `/` with 90 and 95.
+A path that cannot be read shows `?`.
+
+```toml
+[script.disk]
+exec = "~/.local/bin/disk.sh / /home:80:90"
+interval = 300
+```
+
+[updates.sh](../examples/scripts/updates.sh) shows how many apt package updates are pending, in
+the warning colour if any is for security, with their names in the tooltip; nothing without any.
+It only simulates an upgrade from the lists on the disk: no root, nothing refreshed or
+downloaded, so the number is as old as your last `apt update`. That takes a moment of processor
+time, hence once an hour; after an upgrade the old number stays until the next run, or a click
+with `command` as below. Other package managers are not covered.
+
+```toml
+[script.updates]
+exec = "~/.local/bin/updates.sh"
+interval = 3600
+timeout = 60
+command = "true"    # a click counts again
+```
+
 ## `[taskbar]`
 
 One icon per window, of all monitors. With the labwc IPC there is one box per workspace,

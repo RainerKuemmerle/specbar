@@ -11,8 +11,10 @@ Read on 2026-12-25.
   `set-paused toggle`, `history-pop`, `close-all`. Each is a `dbus-send`, which would start a
   daemon by activation if none owns the name.
 - **Listening**: `gdbus monitor --session --dest org.freedesktop.Notifications --object-path ...`
-  prints a line for each signal and for the name gaining and losing its owner. Checked on a
-  private bus (quickstart.md).
+  prints a line for each signal and for the name gaining and losing its owner. The wording of
+  those lines is GLib's `gdbus-tool.c` as remembered, **not checked**: the check on a private
+  bus was refused by the session's permission rules (quickstart.md). Whether `gdbus monitor`
+  starts a daemon by activation is not checked either.
 - **apt** (`apt-get(8)`, `--simulate`): no locking, no change, works without root; an upgrade
   is a line `Inst NAME [OLD] (NEW ORIGIN ...)`. `apt list` warns that its interface is not
   stable. **Decision**: `apt-get -s -qq dist-upgrade`, run once an hour.

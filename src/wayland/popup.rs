@@ -123,6 +123,8 @@ pub struct Popup {
     xdg: XdgSurface,
     popup: XdgPopup,
     pub place: Place,
+    /// Where the compositor put it, from its parent's top left corner.
+    pub at: (i32, i32),
     /// Acknowledged a configure event, so that it may be drawn.
     configured: bool,
     /// The token of a reposition that is not yet in effect.
@@ -173,6 +175,7 @@ impl Popup {
             xdg,
             popup,
             place,
+            at: (0, 0),
             configured: false,
             awaiting: None,
             token: 0,

@@ -366,6 +366,24 @@ fn its_controls_change_the_server() {
     test.written("volume speakers 0");
     test.motion(track.x + track.width / 2, track.y);
     test.written("volume speakers 50");
+    // Over the bar, whose coordinates the compositor then tells: the slider is still held.
+    let bar = test.session.surface;
+    test.session.pointer(1, &[1, panel.surface]);
+    test.session.pointer(0, &[1, bar, 3 << 8, 500 << 8]);
+    test.session.frame();
+    test.written("volume speakers 0");
+    // The popup was placed at 0, 0 of the bar.
+    let x = track.x + track.width * 3 / 4;
+    let (_, there) = view
+        .value(Kind::Output, f64::from(x), 100)
+        .expect("a value");
+    test.motion(x, 700);
+    test.written(&format!("volume speakers {there}"));
+    test.session.pointer(1, &[1, bar]);
+    test.session.pointer(0, &[1, panel.surface, 0, 0]);
+    test.written("volume speakers 0");
+    test.motion(track.x + track.width / 2, track.y);
+    test.written("volume speakers 50");
     test.session.button(LEFT, false);
     test.session.drain();
     let writes = test.server.writes().len();

@@ -1818,6 +1818,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 }) else {
                     return;
                 };
+                // A held slider of the panel goes on over its bar.
+                if app.panel_enter_bar(id, surface_x, surface_y) {
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 app.pointer_bar = Some(id);
                 app.tooltips.dismissed = false;
                 app.set_cursor(pointer, serial, scale, queue);
@@ -1835,6 +1840,8 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.calendar_motion(surface_x, surface_y);
                 } else if app.panel.under {
                     app.panel_motion(surface_x, surface_y);
+                } else if app.panel.away() {
+                    app.panel_motion_on_bar(surface_x, surface_y);
                 } else if let Some(id) = app.pointer_bar {
                     app.tooltips.dismissed &= app.pointer.holding();
                     app.pointer_at(id, surface_x, surface_y);
@@ -1872,7 +1879,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     }
                 } else if app.menus.under.is_some() {
                     app.menu_click((serial, *seat), queue);
-                } else if app.panel.under {
+                } else if app.panel.under || app.panel.away() {
                     app.panel_button(button, false, (serial, *seat), queue);
                 } else if app.calendar.under {
                     if button == BTN_LEFT {
@@ -1988,6 +1995,11 @@ impl Dispatch<XdgPopup, u32> for App {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            xdg_popup::Event::Configure { x, y, .. } => {
+                if let Some(popup) = app.popup_mut(*id) {
+                    popup.at = (x, y);
+                }
+            }
             xdg_popup::Event::Repositioned { token } => {
                 if let Some(popup) = app.popup_mut(*id) {
                     popup.repositioned(token);

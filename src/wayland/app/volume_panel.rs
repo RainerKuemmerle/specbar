@@ -55,6 +55,8 @@ pub(super) struct PanelState {
     open: Option<Open>,
     /// The pointer is on it, here.
     pub(super) under: bool,
+    /// The pointer is on the bar with a slider held.
+    on_bar: bool,
     at: (f64, f64),
     pub(super) scroll: Scroll<()>,
     popups: u32,
@@ -70,6 +72,11 @@ impl PanelState {
     /// Open on the bar `bar`.
     pub(super) fn on(&self, bar: u32) -> bool {
         self.open.as_ref().is_some_and(|o| o.bar == bar)
+    }
+
+    /// Whether a held slider follows the pointer over the bar.
+    pub(super) fn away(&self) -> bool {
+        self.on_bar && self.open.as_ref().is_some_and(|o| o.drag.is_some())
     }
 
     pub(super) fn has(&self, popup: u32) -> bool {
@@ -184,6 +191,7 @@ impl App {
 
     pub(super) fn close_volume_panel(&mut self) {
         self.panel.under = false;
+        self.panel.on_bar = false;
         self.panel.scroll.stop();
         if self.panel.open.take().is_some() {
             self.app_menu.keymap.release();
@@ -344,11 +352,34 @@ impl App {
             return false;
         }
         self.panel.under = true;
+        self.panel.on_bar = false;
         self.panel.scroll.stop();
         self.pointer_bar = None;
         self.pointer.left();
         self.panel_motion(x, y);
         true
+    }
+
+    /// Whether the pointer, now on the bar `bar`, still has a slider of the panel.
+    pub(super) fn panel_enter_bar(&mut self, bar: u32, x: f64, y: f64) -> bool {
+        let ours = self
+            .panel
+            .open
+            .as_ref()
+            .is_some_and(|o| o.bar == bar && o.drag.is_some());
+        if ours {
+            self.panel.on_bar = true;
+            self.panel_motion_on_bar(x, y);
+        }
+        ours
+    }
+
+    /// The pointer at `x` and `y` of the bar, told to the panel in its own terms.
+    pub(super) fn panel_motion_on_bar(&mut self, x: f64, y: f64) {
+        if let Some(open) = &self.panel.open {
+            let (left, top) = open.popup.at;
+            self.panel_motion(x - f64::from(left), y - f64::from(top));
+        }
     }
 
     pub(super) fn panel_motion(&mut self, x: f64, y: f64) {
@@ -380,13 +411,16 @@ impl App {
         }
     }
 
+    /// The pointer left a surface. A held slider stays held until the button is let go.
     pub(super) fn panel_leave(&mut self) {
+        self.panel.on_bar = false;
         if std::mem::take(&mut self.panel.under)
             && let Some(open) = &mut self.panel.open
         {
             open.stale |= open.hover.take().is_some();
-            open.drag = None;
-            open.pressed = None;
+            if open.drag.is_none() {
+                open.pressed = None;
+            }
         }
     }
 
@@ -527,6 +561,14 @@ impl App {
             Some(Hit::Mute(kind, _) | Hit::Slider(kind, _) | Hit::Device(kind, _)) => kind,
             _ => Kind::Output,
         };
+        // The mark is seen once the keyboard is used.
+        if key.is_some()
+            && let Some(open) = &mut self.panel.open
+            && open.focus != at
+        {
+            open.focus = at;
+            open.stale = true;
+        }
         match key {
             Some(Key::Escape) => self.close_volume_panel(),
             Some(Key::Left) => self.panel_step(kind, 1),

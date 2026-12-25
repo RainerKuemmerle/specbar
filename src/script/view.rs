@@ -21,10 +21,14 @@ const GLYPH_GAP: i32 = 4;
 /// Inside the panel's padding, left and right.
 const INSET: i32 = 4;
 const SEPARATOR: i32 = 9;
-/// Sizes against that of the panel's font.
+/// How far a footer widens the panel before it is broken into lines.
+const FOOTER_WIDTH: i32 = 360;
+/// Sizes against that of the panel's font. A glyph alone is a picture, and larger than one
+/// before a text.
 const LARGE: f32 = 1.7;
-const GLYPH: f32 = 1.35;
-const LARGE_GLYPH: f32 = 2.4;
+const INLINE_GLYPH: f32 = 1.1;
+const GLYPH: f32 = 1.8;
+const LARGE_GLYPH: f32 = 2.6;
 /// A class for text of less weight, besides those of the script's `states`.
 const DIMMED: &str = "dimmed";
 
@@ -118,8 +122,10 @@ impl Painter<'_, '_> {
         let base = looks.menu.font.size;
         let (text_size, glyph_size) = if cell.large {
             (base * LARGE, base * LARGE_GLYPH)
-        } else {
+        } else if cell.text.is_empty() {
             (base, base * GLYPH)
+        } else {
+            (base, base * INLINE_GLYPH)
         };
         Shaped {
             glyph: cell
@@ -301,10 +307,15 @@ pub fn view(looks: Looks<'_>, panel: &Panel, room: i32, scale: u32, fonts: &mut 
         })
         .collect();
     let title = painter.fonts.advance(&panel.title, font, scale);
+    let footer = panel.footer.lines();
+    let footer = footer
+        .map(|line| painter.fonts.advance(line, font, scale))
+        .max()
+        .map_or(0, |wide| wide.min(FOOTER_WIDTH));
     let inner = blocks
         .iter()
         .map(|b| natural(b))
-        .fold(title.max(MIN_WIDTH), i32::max)
+        .fold(title.max(footer).max(MIN_WIDTH), i32::max)
         .min(MAX_WIDTH);
     let left = border + x + INSET;
     let width = inner + 2 * left;

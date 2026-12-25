@@ -37,12 +37,14 @@ opens. No new configuration key, so no existing configuration changes its behavi
 wants both has middle and right click for commands.
 
 **Looks.** Background, padding, font and colours of `[menu]`, as the volume panel has, so every
-theme fits it. A cell's class picks a colour of the script's `states`; `dimmed` is added for text
+theme fits it. A glyph alone in a cell is drawn larger than one before a text: the weather's
+symbols were too small to read at the latter size. A cell's class picks a colour of the script's `states`; `dimmed` is added for text
 of less weight (the footer's colour). Glyphs use the family of the script's `glyph_font`, sized
 with the panel's font. Calendar's own tables were not used: they are about a month's table.
 
 **Layout.** An empty row parts blocks. In a block the columns are as wide as their widest cell; the
-room left to the panel's width is shared evenly among them. Width 220 to 480 logical pixels; in a
+room left to the panel's width is shared evenly among them. Width 220 to 480 logical pixels (a
+footer widens it to 360 at most before it wraps); in a
 block that is too wide the widest column gives way and its text ends in `…`. Rows that would not
 fit the room beside the bar are left out, the footer stays. Nothing in the panel reacts to the
 pointer.

@@ -185,10 +185,10 @@ def panel($age; $local):
             [{glyph: (.day as $light | .code | look($light) | symbol), text: (.temp | deg),
               large: true, align: "center"}],
             [middle(.code | words)],
-            (.feels | line([faint("Feels like \(deg)")])),
+            (.feels | line([middle("Feels like \(deg)")])),
             ([(.wind | line("Wind \(whole) \($speed)")),
               (.humidity | line("Humidity \(whole) %"))]
-             | if . == [] then empty else [faint(join(" \u00b7 "))] end),
+             | if . == [] then empty else [middle(join(" \u00b7 "))] end),
             (if $hours == [] then empty else
                 [],
                 [$hours[] | faint(.t[11:])],

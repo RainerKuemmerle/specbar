@@ -157,6 +157,53 @@ WEATHER
     sleep 1.5
 }
 
+# The media item and the example scripts on a bar along the top: a made-up player on the rig's own
+# session bus, and made-up gdbus, dunstctl, df and apt-get, so that nothing of this machine is read.
+media_shot() {
+    stubs="$SHOTS/stubs"
+    mkdir "$stubs"
+    stub() {
+        printf '#!/bin/sh\n%s\n' "$2" >"$stubs/$1"
+        chmod +x "$stubs/$1"
+    }
+    stub gdbus '[ "$1" = monitor ] || exit 0
+echo "The name org.freedesktop.Notifications is owned by :1.0"
+exec sleep 600'
+    stub dunstctl 'case $1 in is-paused) echo false ;; count) echo 2 ;; esac'
+    stub df 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/made-up 102400000 94208000 8192000 92% /"'
+    stub apt-get 'echo "Inst editor [1.0] (1.1 Example:stable [all])"
+echo "Inst viewer [2.3] (2.4 Example:stable-security [all])"
+echo "Inst shell [5.1] (5.2 Example:stable [all])"'
+    mkfifo "$SHOTS/player"
+    "$repo/target/debug/examples/fake_player" demo "identity Demo Player" "status Playing" \
+        "title Paper Lanterns" "artist The Quiet Harbours" "album Low Tide" \
+        <"$SHOTS/player" >/dev/null &
+    player=$!
+    started="$started $player"
+    exec 6>"$SHOTS/player"
+    {
+        sed -e 's/"launcher", "taskbar", "button:screenshot", "tray", "battery", "volume", /"media", "script:notifications", "script:disk", "script:updates", /' \
+            -e 's/^\[panel\]$/[panel]\nposition = "top"/' "$SHOTS/plain.toml"
+        for name in notifications disk updates; do
+            printf '\n[script.%s]\nexec = "PATH=%s:$PATH %s/examples/scripts/%s.sh"\n' \
+                "$name" "'$stubs'" "'$repo'" "$name"
+            printf 'glyph_font = "%s 15"\n' "$NERD"
+            [ "$name" = notifications ] || printf 'interval = 3600\n'
+        done
+    } >"$config"
+    sleep 2
+    "$repo/target/debug/examples/vpointer" move 100 15 sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot media 520x122+0+0
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 600 600
+    echo quit >&6
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+}
+
 # A bar with three tray items, which register once: a new bar needs new ones.
 start_bar() {
     # A made-up backlight, never the machine's.
@@ -345,6 +392,7 @@ SCRIPTS
     sleep 1.5
 
     weather_shot
+    media_shot
 
     # The brightness and keep-awake, switched on, above the clock.
     mkdir -p "$SHOTS/backlight/made_up"
@@ -633,7 +681,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts weather power app-menu keyboard-layout; do
+    theme-mocha scripts weather media power app-menu keyboard-layout; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

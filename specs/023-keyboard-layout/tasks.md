@@ -50,4 +50,4 @@
       build; default panel pixel-identical; idle wakeups; results in quickstart.md
 - [x] T020 [P] README.md, docs/configuration.md, docs/troubleshooting.md, CLAUDE.md
 - [x] T021 scripts/screenshots.sh and docs/images/: a picture of the item
-- [ ] T022 fmt, clippy, tests five times, no leftovers, ../labwc unchanged
+- [x] T022 fmt, clippy, tests five times, no leftovers, ../labwc unchanged

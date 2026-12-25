@@ -20,7 +20,7 @@ compositors with layer shell.
 
 The same bar with `position = "bottom"`. The focused window is highlighted, a minimized one faded, and the yellow note is shown on all
 workspaces, so it is in every box. The volume and the two buttons are not in the defaults. The
-pictures come from a headless compositor, with test windows, tray items, a made-up battery and
+pictures come from a headless compositor, with test windows, tray items, a made-up battery, weather and
 sound server (the keyboard layout from a second compositor nested in the first), and icons drawn for them ([scripts/screenshots.sh](scripts/screenshots.sh)), with
 the fonts of the tint2 look; the defaults use your generic fonts.
 

@@ -38,6 +38,6 @@ Design: [plan.md](plan.md), contract: [data-model.md](data-model.md).
 - [x] T009 [P] Docs: `README.md`, `docs/configuration.md`, `docs/troubleshooting.md` if a message is
   new, `CLAUDE.md` (FR-011)
 - [x] T010 Screenshot by `scripts/screenshots.sh`, `docs/images/forecast.png`
-- [ ] T011 Rig: edges, scales, themes, long texts, Escape and clicks; wakeups of a closed panel;
+- [x] T011 Rig: edges, scales, themes, long texts, Escape and clicks; wakeups of a closed panel;
   record in `quickstart.md` (FR-010)
-- [ ] T012 fmt, clippy, five test rounds; no process left
+- [x] T012 fmt, clippy, five test rounds; no process left

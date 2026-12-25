@@ -1,6 +1,6 @@
 # Feature Specification: Forecast panel
 
-**Feature Directory**: `specs/028-forecast-panel` | **Created**: 2026-12-25 | **Status**: Draft
+**Feature Directory**: `specs/028-forecast-panel` | **Created**: 2026-12-25 | **Status**: Done
 **Input**: Roadmap M16, "Forecast panel": a click on the weather opens a small panel in the style of
 the calendar.
 

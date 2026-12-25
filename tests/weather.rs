@@ -474,7 +474,10 @@ fn runs_at_the_same_time_ask_once() {
         })
         .collect();
     for child in running {
-        assert!(child.wait_with_output().unwrap().status.success());
+        let done = child.wait_with_output().unwrap();
+        assert!(done.status.success());
+        // Those that waited show what the one brought.
+        assert_eq!(Output::of_run(&done.stdout).text, "13°");
     }
     assert_eq!(rig.requests().len(), 1);
 }

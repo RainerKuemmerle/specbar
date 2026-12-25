@@ -209,11 +209,11 @@ else
 end
 '
 
-# One run at a time asks; the others show what is kept.
+# One run at a time asks; another waits for it, and then shows what it has brought.
 ask=yes
 if command -v flock >/dev/null && (: >>"$key.lock") 2>/dev/null; then
     exec 9>>"$key.lock"
-    flock -n 9 || ask=
+    flock -w 8 9 || ask=
 fi
 
 # `asked` is when the service was last asked, and `kind` how that went.

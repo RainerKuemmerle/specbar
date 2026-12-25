@@ -21,6 +21,8 @@ pub(super) struct TrayState {
     /// Nothing more to start: it runs, or is not wanted.
     started: bool,
     icons: Vec<TrayIcon>,
+    /// Icons in directories of the items' own.
+    found: themed::Found,
     /// Menus that arrived, and items whose open menu changed, for the menu to take.
     pub(super) menus: Vec<(u64, i32, Option<Rc<Entry>>)>,
     pub(super) changed_menus: Vec<u64>,
@@ -33,6 +35,7 @@ impl TrayState {
             tray: Tray::off(),
             started: !config.shows(Item::Tray),
             icons: Vec::new(),
+            found: themed::Found::default(),
             menus: Vec::new(),
             changed_menus: Vec::new(),
         }
@@ -71,7 +74,13 @@ fn revision(path: &str) -> u64 {
 
 /// Where an icon's pixels come from: a file that the item names or keeps in its own directory,
 /// the theme, the item's pixels, or else the theme's fallback.
-fn picture(icon: &tray::Icon, theme_path: &str, px: u32, icons: &mut Icons) -> Picture {
+fn picture(
+    icon: &tray::Icon,
+    theme_path: &str,
+    px: u32,
+    icons: &mut Icons,
+    found: &mut themed::Found,
+) -> Picture {
     let named = |name: &str, revision| Picture::Named {
         name: Rc::from(name),
         revision,
@@ -80,7 +89,7 @@ fn picture(icon: &tray::Icon, theme_path: &str, px: u32, icons: &mut Icons) -> P
     if name.starts_with('/') && std::path::Path::new(name).is_file() {
         return named(name, revision(name));
     }
-    let own = themed::find(theme_path, name, px);
+    let own = found.find(theme_path, name, px);
     if let Some(path) = own.as_deref().and_then(|p| p.to_str()) {
         return named(path, revision(path));
     }
@@ -138,6 +147,8 @@ impl App {
         let px = largest * 2;
         let items = self.tray.tray.items();
         let icons = &mut self.icons;
+        let found = &mut self.tray.found;
+        found.round();
         self.tray.icons = items
             .iter()
             .map(|item| {
@@ -145,8 +156,9 @@ impl App {
                 let overlay = &item.props.overlay;
                 TrayIcon {
                     key: item.key,
-                    picture: picture(item.icon(), path, px, icons),
-                    overlay: (!overlay.is_empty()).then(|| picture(overlay, path, px / 2, icons)),
+                    picture: picture(item.icon(), path, px, icons, found),
+                    overlay: (!overlay.is_empty())
+                        .then(|| picture(overlay, path, px / 2, icons, found)),
                 }
             })
             .collect();

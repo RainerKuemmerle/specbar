@@ -2,11 +2,51 @@
 //! application: the search is bounded and only finds PNG and SVG files by the icon's name, which
 //! `icons` reads with its own limits.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const MAX_DEPTH: usize = 4;
 const MAX_ENTRIES: usize = 4000;
 const SCALABLE: u32 = u32::MAX;
+/// How long a name without a file is not looked for again: it may be written any time.
+const ABSENT: Duration = Duration::from_secs(2);
+
+/// Directory, name and size.
+type Key = (String, String, u32);
+
+/// What was found for the items shown, so that a change of something else, such as a title, does
+/// not search their directories again.
+#[derive(Default)]
+pub struct Found {
+    now: HashMap<Key, (Option<PathBuf>, Instant)>,
+    before: HashMap<Key, (Option<PathBuf>, Instant)>,
+}
+
+impl Found {
+    /// Begins a round over all items. What the last one did not ask for is forgotten.
+    pub fn round(&mut self) {
+        self.before = std::mem::take(&mut self.now);
+    }
+
+    /// As [`find`], or what it gave before.
+    pub fn find(&mut self, root: &str, name: &str, px: u32) -> Option<PathBuf> {
+        if root.is_empty() {
+            return None;
+        }
+        let key = (root.to_owned(), name.to_owned(), px);
+        let known = self.now.get(&key).cloned();
+        let known = known.or_else(|| self.before.remove(&key));
+        let known = known.filter(|(path, at)| match path {
+            Some(path) => path.is_file(),
+            None => at.elapsed() < ABSENT,
+        });
+        let entry = known.unwrap_or_else(|| (find(root, name, px), Instant::now()));
+        let path = entry.0.clone();
+        self.now.insert(key, entry);
+        path
+    }
+}
 
 /// The size a directory holds, from names such as `24x24`, `48` or `scalable`.
 fn size_of(directory: &str) -> Option<u32> {
@@ -82,6 +122,33 @@ pub fn find(root: &str, name: &str, px: u32) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use crate::icons::theme::tests::Temp;
+
+    #[test]
+    fn what_was_found_is_kept_while_it_is_there_and_asked_for() {
+        let temp = Temp::new("found");
+        let small = temp.write("16x16/a.png", "x");
+        let root = small.parent().unwrap().parent().unwrap();
+        let root = root.to_str().unwrap();
+        let mut found = Found::default();
+        found.round();
+        assert_eq!(found.find(root, "a", 24), Some(small.clone()));
+        assert_eq!(found.find(root, "b", 24), None);
+        // A better one is not searched for, nor what was not there a moment ago.
+        let large = temp.write("24x24/a.png", "x");
+        temp.write("24x24/b.png", "x");
+        found.round();
+        assert_eq!(found.find(root, "a", 24), Some(small.clone()));
+        assert_eq!(found.find(root, "b", 24), None);
+        assert_eq!(found.now.len(), 2);
+        // Gone, or not asked for in a whole round.
+        std::fs::remove_file(&small).unwrap();
+        found.round();
+        assert_eq!(found.find(root, "a", 24), Some(large));
+        found.round();
+        found.round();
+        assert!(found.find(root, "b", 24).is_some());
+        assert_eq!(found.now.len(), 1);
+    }
 
     #[test]
     fn finds_the_best_size_and_nothing_outside() {

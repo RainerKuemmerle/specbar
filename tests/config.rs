@@ -77,3 +77,13 @@ fn the_tint2_example_loads_and_is_what_it_says() {
     assert_eq!(config.taskbar, defaults.taskbar);
     assert_eq!(config.tray, defaults.tray);
 }
+
+#[test]
+fn a_scripts_stale_class_is_dimmed_unless_named() {
+    let config = Config::parse("[script.a]\nexec = \"c\"").unwrap();
+    let script = &config.scripts["a"];
+    assert_eq!(script.states["stale"], script.failed_color);
+    let text = "[script.a]\nexec = \"c\"\nstates = { stale = \"#ff0000\" }";
+    let script = &Config::parse(text).unwrap().scripts["a"];
+    assert_ne!(script.states["stale"], script.failed_color);
+}

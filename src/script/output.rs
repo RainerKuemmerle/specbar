@@ -8,6 +8,8 @@ const MAX_TEXT: usize = 256;
 const MAX_TOOLTIP: usize = 4096;
 /// Of an icon's name or path.
 const MAX_ICON: usize = 1024;
+/// Characters of a glyph, as in the configuration.
+const MAX_GLYPH: usize = 8;
 const MAX_CLASSES: usize = 8;
 const MAX_CLASS: usize = 64;
 
@@ -19,6 +21,8 @@ pub struct Output {
     pub tooltip: Option<String>,
     /// A theme name or a path.
     pub icon: Option<String>,
+    /// Characters that stand for a picture, chosen by the script.
+    pub glyph: Option<String>,
     pub classes: Vec<String>,
     /// At most 100.
     pub percentage: Option<u32>,
@@ -87,6 +91,14 @@ impl Output {
                 .get("icon")
                 .and_then(Value::as_str)
                 .filter(|i| !i.is_empty() && i.len() <= MAX_ICON)
+                .map(str::to_owned),
+            glyph: object
+                .get("glyph")
+                .and_then(Value::as_str)
+                .filter(|g| {
+                    let count = g.chars().count();
+                    (1..=MAX_GLYPH).contains(&count) && !g.chars().any(char::is_control)
+                })
                 .map(str::to_owned),
             classes,
             percentage,
@@ -199,6 +211,20 @@ mod tests {
         let odd = br#"{"text": [], "tooltip": {}, "class": 4, "percentage": "5", "icon": ""}"#;
         assert_eq!(Output::of_line(odd), Output::default());
         assert_eq!(Output::of_line(b"\xff\x00ok").text, "\u{fffd}ok");
+    }
+
+    #[test]
+    fn a_script_may_choose_its_glyph() {
+        let glyph = |json: &str| Output::of_line(json.as_bytes()).glyph;
+        assert_eq!(glyph(r#"{"glyph":"\u2600"}"#).as_deref(), Some("\u{2600}"));
+        assert_eq!(
+            glyph(r#"{"glyph":"12345678"}"#).as_deref(),
+            Some("12345678")
+        );
+        let odd = [r#""123456789""#, "\"\"", r#""a\nb""#, "7", "[]", "null"];
+        for odd in odd {
+            assert_eq!(glyph(&format!(r#"{{"glyph":{odd}}}"#)), None, "{odd}");
+        }
     }
 
     #[test]

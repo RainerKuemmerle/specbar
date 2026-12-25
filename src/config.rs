@@ -1712,9 +1712,15 @@ impl Config {
                     size,
                 })
             };
-            let mut states: BTreeMap<String, Color> = ["good", "warning", "critical"]
-                .map(|state| (state.to_owned(), palette.role(state)))
-                .into();
+            let mut states: BTreeMap<String, Color> = [
+                ("good", "good"),
+                ("warning", "warning"),
+                ("critical", "critical"),
+                // Of a value that is old.
+                ("stale", "dimmed"),
+            ]
+            .map(|(class, role)| (class.to_owned(), palette.role(role)))
+            .into();
             for (class, value) in table.states {
                 let mut found = Color::TRANSPARENT;
                 colour(

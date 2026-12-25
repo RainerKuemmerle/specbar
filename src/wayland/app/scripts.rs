@@ -96,6 +96,23 @@ fn glyph<'a>(table: &'a config::Script, output: Option<&Output>) -> &'a str {
     }
 }
 
+/// The picture of an item: the output's icon, else its glyph, else the table's.
+fn mark(table: &config::Script, output: Option<&Output>) -> Option<ScriptMark> {
+    let icon = |name: &str| ScriptMark::Icon(Rc::from(name));
+    let chosen = output.and_then(|o| {
+        let glyph = o.glyph.clone().map(ScriptMark::Glyph);
+        o.icon.as_deref().map(icon).or(glyph)
+    });
+    chosen.or_else(|| {
+        if !table.icon.is_empty() {
+            return Some(icon(&table.icon));
+        }
+        Some(glyph(table, output))
+            .filter(|g| !g.is_empty())
+            .map(|g| ScriptMark::Glyph(g.to_owned()))
+    })
+}
+
 /// What a script's item shows in a bar of this kind: `width` is what a vertical bar has for it,
 /// `None` in a horizontal one. `None` for nothing to show.
 pub(super) fn face(
@@ -105,15 +122,7 @@ pub(super) fn face(
     scale: u32,
     fonts: &mut Text,
 ) -> Option<ScriptFace> {
-    let icon = output
-        .and_then(|o| o.icon.as_deref())
-        .or(Some(table.icon.as_str()).filter(|i| !i.is_empty()));
-    let mark = match icon {
-        Some(icon) => Some(ScriptMark::Icon(Rc::from(icon))),
-        None => Some(glyph(table, output))
-            .filter(|g| !g.is_empty())
-            .map(|g| ScriptMark::Glyph(g.to_owned())),
-    };
+    let mark = mark(table, output);
     let mut text = output.map_or("", |o| o.text.as_str());
     // A failure is never invisible.
     if failed.is_some() && text.is_empty() && mark.is_none() {
@@ -290,6 +299,21 @@ mod tests {
         assert_eq!(wrap("  ", 3, room(4)), [""; 0]);
         // Nothing fits: the ellipsis alone, and no hang.
         assert_eq!(wrap("abc", 1, room(0)), ["\u{2026}"]);
+    }
+
+    #[test]
+    fn the_outputs_picture_wins_over_the_tables() {
+        let text = "[script.a]\nexec = \"c\"\nicon = \"table\"";
+        let config = config::Config::parse(text).unwrap();
+        let table = &config.scripts["a"];
+        let of = |json: &str| match mark(table, Some(&Output::of_line(json.as_bytes()))) {
+            Some(ScriptMark::Icon(name)) => format!("icon {name}"),
+            Some(ScriptMark::Glyph(glyph)) => format!("glyph {glyph}"),
+            None => "none".to_owned(),
+        };
+        assert_eq!(of("{}"), "icon table");
+        assert_eq!(of(r#"{"glyph":"*"}"#), "glyph *");
+        assert_eq!(of(r#"{"glyph":"*","icon":"own"}"#), "icon own");
     }
 
     #[test]

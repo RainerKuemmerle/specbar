@@ -816,6 +816,32 @@ thick the signs are a few pixels, and 0 and 5 % look much the same; the tooltip 
 icons = []
 ```
 
+**Glyphs of your own.** `icons` takes characters of a font, not names or files of an icon theme.
+Give as many as you like, from empty to full: each stands for an equal part of the level, so four
+glyphs are for 0 to 24, 25 to 49, 50 to 74 and 75 to 100 %. They are shown while the battery
+discharges and when it is full. In the other two states one glyph replaces them:
+
+- `charging_icon` as long as the battery charges,
+- `plugged_icon` with the mains connected while the battery neither charges nor is full, for
+  instance when a charge limit holds it at 80 %.
+
+These two do not show the level, which the tooltip still tells. To see level and state together,
+use the drawn battery.
+
+```toml
+[battery]
+icons = ["\uF244", "\uF243", "\uF242", "\uF241", "\uF240"] # empty, quarter, half, three quarters, full
+charging_icon = "\uF0E7" # a bolt
+plugged_icon = "\uF1E6"  # a plug
+```
+
+These are glyphs of Font Awesome, which every Nerd Font has. Such a font only has to be installed;
+`font` chooses another one or a size. The
+[cheat sheet](https://www.nerdfonts.com/cheat-sheet) lists all with their codes. Write a code of
+four digits as `"\uF244"`, one of five as `"\U000F0079"`, with zeros up to eight digits. The
+three keys can be mixed: with `icons = []` and only `charging_icon` set, everything but charging
+is drawn. If you set `icons` alone, the other two keep their default glyphs.
+
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `background` | background name | `"active"` | `"box"` | Behind the icon |

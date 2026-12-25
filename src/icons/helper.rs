@@ -5,14 +5,14 @@
 
 use std::io::{Read, Seek, Write};
 use std::os::fd::AsFd;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{MemfdFlags, memfd_create};
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::{Resource, Rlimit, Signal, setrlimit};
 
 use super::decode;
 
@@ -39,16 +39,17 @@ pub fn serve() -> Option<ExitCode> {
 }
 
 fn work(task: &str) -> Option<()> {
-    for (resource, limit) in [
-        (Resource::As, MEMORY),
-        (Resource::Cpu, CPU),
-        (Resource::Core, 0),
+    for (resource, limit, most) in [
+        (Resource::As, MEMORY, MEMORY),
+        // Told apart from any other end by SIGXCPU, which the lower limit sends.
+        (Resource::Cpu, CPU, CPU + 1),
+        (Resource::Core, 0, 0),
         // It writes to a pipe only.
-        (Resource::Fsize, 0),
+        (Resource::Fsize, 0, 0),
     ] {
         let limit = Rlimit {
             current: Some(limit),
-            maximum: Some(limit),
+            maximum: Some(most),
         };
         setrlimit(resource, limit).ok()?;
     }
@@ -159,8 +160,8 @@ impl Helper {
         }
         // It has closed its output, or is not waited for any longer.
         let _ = child.kill();
-        let _ = child.wait();
-        if late || since.elapsed() >= Duration::from_secs(CPU) {
+        let ended = child.wait().ok().and_then(|status| status.signal());
+        if late || ended == Some(Signal::XCPU.as_raw()) {
             return Err("takes too long to draw".to_owned());
         }
         if rgba.len() != size {

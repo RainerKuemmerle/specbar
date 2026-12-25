@@ -1,5 +1,5 @@
 # specbar configuration: these are the built-in defaults, which look like a tint2 panel.
-# For a fuller setup, with launcher entries, buttons, volume and a German calendar, see tint2.toml.
+# For a fuller setup, with launcher entries, buttons, volume and a calendar, see tint2.toml.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
 # Every key is explained in docs/configuration.md.
 # Lengths are logical pixels, font sizes points.

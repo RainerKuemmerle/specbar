@@ -7,8 +7,8 @@
 1. **A stranger (P1)** runs specbar without a configuration and gets a usable bar: no launcher
    entries of somebody else, no special fonts, no empty boxes. A battery and a volume are
    recognisable without an icon font.
-2. **The maintainer (P1)** copies one example file and gets the bar as `tint2rc` has it, plus what
-   waybar adds: volume, a `fuzzel` start button, a screenshot button and the German calendar.
+2. **Someone coming from tint2 (P1)** copies one example file and gets a bar in its style, plus
+   volume, a start button, a screenshot button and a calendar.
 3. **A tint2 user (P2)** can read which visible differences remain, with numbers.
 4. **Anyone who leaves it running (P1)**: it survives the compositor reconfiguring, outputs coming
    and going, peers restarting and hours of use, without growing.

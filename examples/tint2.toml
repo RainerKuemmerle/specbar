@@ -1,10 +1,10 @@
 # A complete example in the style of a tint2 bar: launcher, taskbar, tray, battery, volume, clock
-# with a German calendar, and buttons for a start menu and screenshots. Only what differs from
+# with a calendar, and buttons for a start menu and screenshots. Only what differs from
 # the built-in defaults is here. No guide needs this file.
 # Copy to ~/.config/specbar/config.toml and change:
 #   - launcher.apps: the desktop files of your applications
-#   - button.start: runs "fuzzel"; button.screenshot: runs a script of your own at the path given
-#   - locale, date_format and weekdays if you do not want German
+#   - button.start: runs "fuzzel"; button.screenshot: runs "grim"
+#   - weekdays, week_numbers and weekend in [calendar], and its language with locale
 # It expects the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans". "Open mixer" in the
 # volume's panel runs "pavucontrol". For a click on the volume that runs it instead, set
 # command = "pavucontrol" under [volume].
@@ -53,13 +53,12 @@ lines = [
 horizontal_lines = [{ format = "%d %b  %H:%M", font = "UbuntuMono Nerd Font Mono 10" }]
 
 [calendar]
-locale = "de_DE"
+# locale = "de_DE" # names of months and days in another language
 weekdays = "single"
 week_numbers = "iso"
 grid = true
 weekend = ["saturday", "sunday"]
 weekend_color = "#e78284"
-date_format = "%d.%m.%Y"
 font = "UbuntuMono Nerd Font Mono 10"
 header_font = "UbuntuMono Nerd Font Mono 10"
 weekday_font = "UbuntuMono Nerd Font Mono 10"

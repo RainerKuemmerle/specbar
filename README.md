@@ -266,7 +266,7 @@ workspace no longer fit at full size, so their icons shrink, as in any full task
 
 [examples/config.toml](examples/config.toml) has every default.
 [examples/tint2.toml](examples/tint2.toml) is a complete example in the style of a tint2 bar:
-launcher, start and screenshot buttons, volume, a German calendar; its comments say which
+launcher, start and screenshot buttons, volume, a calendar; its comments say which
 programs and fonts it expects. specbar reads the file when it
 starts and again [whenever it changes](docs/configuration.md#changing-it-while-specbar-runs).
 [Switching](docs/switching.md) says how to try it beside your bar.

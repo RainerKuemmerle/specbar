@@ -16,7 +16,7 @@ The defaults look like a tint2 panel and need nothing from your home directory: 
 empty until you name applications, and the fonts are generic.
 [examples/config.toml](../examples/config.toml) lists all defaults in one file.
 [examples/tint2.toml](../examples/tint2.toml) is a complete example in the style of a tint2 bar:
-launcher entries, a start and a screenshot button, volume, a German calendar. Its comments say
+launcher entries, a start and a screenshot button, volume, a calendar. Its comments say
 which programs and fonts it expects.
 
 ## Sizes that follow the bar

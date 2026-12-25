@@ -69,8 +69,7 @@ fn the_tint2_example_loads_and_is_what_it_says() {
     assert_eq!(run("start"), "fuzzel");
     assert_eq!(run("screenshot"), "grim \"$HOME/screenshot.png\"");
     assert!(config.volume.percentage);
-    assert!(config.calendar.names.is_some());
-    assert_eq!(config.calendar.date_format, "%d.%m.%Y");
+    assert!(config.calendar.grid);
     // Colours, backgrounds and sizes are tint2's, which the defaults have.
     let defaults = Config::default();
     assert_eq!(config.panel.size, defaults.panel.size);

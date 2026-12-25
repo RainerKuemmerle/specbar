@@ -21,7 +21,8 @@ unicode) bell='\ud83d\udd14' quiet='\ud83d\udd15' ;;
 *) bell='\udb80\udc9c' quiet='\udb80\udc9b' ;;
 esac
 
-# The bar hands over these words in its user's language; on its own the script speaks English.
+# The bar hands over these words in its user's language, from the folder `translations` beside
+# this script: copy it along. On its own the script speaks English.
 word() { # NAME ENGLISH: sets `w`
     eval "w=\${SPECBAR_TR_$1:-}"
     [ -n "$w" ] || w=$2

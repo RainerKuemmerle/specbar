@@ -7,6 +7,7 @@
 
 mod output;
 pub mod panel;
+pub mod translations;
 pub mod view;
 
 use std::cell::RefCell;

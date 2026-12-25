@@ -14,7 +14,8 @@ percent=$((100 * used / total))
 class=
 [ "$percent" -lt 80 ] || class=warning
 [ "$percent" -lt 92 ] || class=critical
-# The bar hands over these words in its user's language; on its own the script speaks English.
+# The bar hands over these words in its user's language, from the folder `translations` beside
+# this script: copy it along. On its own the script speaks English.
 word() { # NAME ENGLISH: sets `w`
     eval "w=\${SPECBAR_TR_$1:-}"
     [ -n "$w" ] || w=$2

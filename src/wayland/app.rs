@@ -55,6 +55,7 @@ mod menu;
 mod power;
 mod reload;
 mod script_panel;
+mod script_words;
 mod scripts;
 mod tooltips;
 mod tray;
@@ -71,6 +72,7 @@ use self::menu::Menus;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
 use self::script_panel::ScriptPanelState;
+use self::script_words::ScriptWords;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
 use self::volume::VolumeState;
@@ -413,6 +415,8 @@ pub struct App {
     /// The bar's own words, and what scripts are told of them.
     words: Words,
     script_environment: Rc<Vec<(String, String)>>,
+    /// That of the scripts with translations.
+    script_words: ScriptWords,
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
@@ -463,7 +467,9 @@ impl App {
         // Watched before it is read again, so that no change since it was loaded is missed.
         let mut source = Source::new(runtime, explicit);
         source.load();
+        let script_words = ScriptWords::load(runtime, &config, &words, &source.directory());
         Ok(Self {
+            script_words,
             sections: sections(&config),
             source,
             tray,
@@ -1404,6 +1410,11 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.media.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.script_words.poll(cx).is_ready() {
+            self.load_script_words();
+            self.dirty = true;
             woken = Poll::Ready(());
         }
         if self.poll_scripts(cx).is_ready() {

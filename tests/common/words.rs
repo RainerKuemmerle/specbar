@@ -1,17 +1,30 @@
 //! What a bar tells its scripts, for tests that run the example scripts.
 #![allow(dead_code)] // each test file uses its own part
 
-use specbar::i18n::Words;
+use std::path::{Path, PathBuf};
 
-/// As a bar with `language = code` tells it.
+use specbar::i18n::Words;
+use specbar::script::translations::Folder;
+
+/// The words of the example scripts.
+pub fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/scripts/translations")
+}
+
+/// As a bar with `language = code` tells an example script.
 pub fn told(code: &str) -> Vec<(String, String)> {
-    Words::choose(code, |_| None).script_environment()
+    let words = Words::choose(code, |_| None);
+    let (told, problems) = Folder::Named(folder()).read(&words).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    told
 }
 
 /// The English texts of `en.toml`, handed over as a translation would be. A script must say
 /// the same with them as without: its own English is that of the file.
 pub fn english_handed_over() -> Vec<(String, String)> {
-    let file: toml::Table = include_str!("../../translations/en.toml").parse().unwrap();
+    let file: toml::Table = include_str!("../../examples/scripts/translations/en.toml")
+        .parse()
+        .unwrap();
     let mut told = vec![
         ("SPECBAR_LANG".to_owned(), "en".to_owned()),
         (
@@ -24,9 +37,7 @@ pub fn english_handed_over() -> Vec<(String, String)> {
         ),
     ];
     for (key, entry) in file["text"].as_table().unwrap() {
-        let Some(name) = key.strip_prefix("script_") else {
-            continue;
-        };
+        let name = key;
         for (form, value) in entry.as_table().unwrap() {
             let variable = match form.as_str() {
                 "where" => continue,

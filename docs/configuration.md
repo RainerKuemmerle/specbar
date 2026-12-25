@@ -377,11 +377,13 @@ interval = 10
 
 [examples/scripts](../examples/scripts) has these three (processor, memory, temperature), in
 plain `sh` with nothing else needed. Copy them and make them yours. The [weather](#the-weather)
-is a further one there.
+is a further one there. **Copy the folder `translations` along with a script**, into the same
+directory: without it the copy [speaks English](#a-script-and-the-bars-language).
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `exec` | string | required | `"date +%H"` | The command, run by `sh -c`, so `~` and `$HOME` work |
+| `translations` | path | `""` | `"~/bin/backup-words"` | The folder of its [translations](#a-script-and-the-bars-language). `""`: the folder `translations` beside the script |
 | `interval` | seconds, 0 to 86400 | `0` | `10` | Run it this long after the last run ended. `0`: start it once and keep it running; each line it prints is an update |
 | `timeout` | seconds, 1 to 3600 | `10` | `30` | A run that takes longer is killed. Only with an `interval` |
 | `background` | background name | `"box"` | `"none"` | Of the item |
@@ -499,16 +501,46 @@ A **cell** is a string, a number or an object:
 
 ### A script and the bar's language
 
-A script is told the [language](#language) of the bar in `SPECBAR_LANG`, such as `en` or `de`.
-In a translation the bar also hands over the words of the example scripts
-(`SPECBAR_TR_memory_tooltip` and so on), the short day names (`SPECBAR_DAYS`) and which plural
-form each number takes (`SPECBAR_PLURAL`): see
-[translating](translating.md#what-a-script-is-told). A script of your own can ignore all of
-them. The example scripts speak English without them, so a copy works by hand as before; take
-the new copies to have them in your language.
+A script is told the [language](#language) of the bar in `SPECBAR_LANG`, such as `en` or `de`,
+and in a translation the short day names (`SPECBAR_DAYS`) and which plural form each number takes
+(`SPECBAR_PLURAL`).
 
-A change of `language` starts the scripts again. The weather script then answers from what it
-has kept and asks the service nothing new.
+Its **words** it brings itself, in a folder `translations` beside the script file, with `de.toml`,
+`fr.toml` and so on:
+
+```
+~/bin/backup/backup.sh
+~/bin/backup/translations/de.toml
+~/bin/backup/translations/fr.toml
+```
+
+The bar reads the file of the language and hands each text to the script in a variable
+`SPECBAR_TR_NAME`. Scripts in one directory share the folder. The script has its English words
+itself, so it works by hand as before. [Writing such a script](translating.md#translations-for-scripts)
+has a complete example.
+
+**Which file is the script** is read from `exec`, without running anything:
+
+- Leading `NAME=value` words are skipped, also after `env`.
+- A plain interpreter is skipped: `sh`, `bash`, `dash`, `zsh`, `ksh`, `fish`, `python`,
+  `python3`, `perl`, `ruby`, `lua` or `node`, by name or full path, without options.
+- The next word is the script if it starts with `/` or `~/`. Quotes and backslashes count as in
+  the shell.
+- There is **none** for a name found in `PATH` or a relative path, for a path with a variable or a
+  pattern (`$HOME/x.sh`, `*.sh`), and for a command with `|`, `&`, `;`, `<`, `>`, `(` or `)`
+  outside quotes.
+
+The folder is looked for beside the file as `exec` names it. If there is none and that file is a
+symbolic link, beside the file it leads to. Where this does not fit, name the folder yourself
+with `translations`; a `~` is your home directory, and a relative path starts at the directory of
+the configuration file.
+
+The script's language is chosen like the bar's, among the languages that specbar **or** the folder
+has. So a script with a `cs.toml` speaks Czech in a Czech session, while the bar, which has no
+Czech, stays English; `SPECBAR_LANG`, `SPECBAR_PLURAL` and `SPECBAR_DAYS` are then the script's.
+
+A change of `language`, of the folder or of a file in it starts a script again if its words
+differ. The weather script then answers from what it has kept and asks the service nothing new.
 
 ### The weather
 

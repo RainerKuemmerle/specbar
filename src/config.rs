@@ -122,6 +122,9 @@ pub struct AppMenu {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Script {
     pub spec: script::Spec,
+    /// The folder of its translations, as written; `None` for the one beside the script. Not of
+    /// `spec`: what the script is told of them is.
+    pub translations: Option<String>,
     pub background: Option<Background>,
     /// `[x, y]`, inside the border.
     pub padding: [u32; 2],
@@ -1206,6 +1209,7 @@ impl FileButton {
 #[serde(default, deny_unknown_fields)]
 struct FileScript {
     exec: Option<String>,
+    translations: Option<String>,
     interval: Option<Bounded<0, 86400>>,
     timeout: Option<Bounded<1, 3600>>,
     background: Option<Spanned<String>>,
@@ -1885,6 +1889,7 @@ impl Config {
                     timeout: Duration::from_secs(table.timeout.map_or(10, |t| t.0).into()),
                     environment: Default::default(),
                 },
+                translations: given(table.translations),
                 background,
                 padding: table
                     .padding

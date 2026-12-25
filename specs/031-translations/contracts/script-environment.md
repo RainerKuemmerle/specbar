@@ -1,5 +1,8 @@
 # Contract: what a script of the bar is told
 
+**Superseded** by [033](../../033-script-translations/contracts/script-environment.md): the words of
+scripts are now beside the scripts.
+
 | Variable | Set | Value |
 |---|---|---|
 | `SPECBAR_LANG` | always | The bar's language: `en`, `de`, … |

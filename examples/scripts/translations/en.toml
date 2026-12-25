@@ -1,0 +1,83 @@
+# The words of the example scripts in English: the originals, which the scripts also
+# say themselves. The bar does not read this file. See docs/translating.md.
+
+[language]
+plural = "one_other"
+locale = "en_US"
+
+[text]
+
+not_installed = { where = "notifications.sh, updates.sh, weather.sh: tooltip", text = "{program} is not installed" }
+decimal = { where = "memory.sh, disk.sh: the mark before the decimals of a number", text = "." }
+cpu_tooltip = { where = "cpu.sh: tooltip", text = "Processor load {load} %" }
+memory_tooltip = { where = "memory.sh: tooltip", text = "Memory {used} of {total} GiB" }
+temperature_tooltip = { where = "temperature.sh: tooltip", text = "Temperature {degrees} °C" }
+disk_line = { where = "disk.sh: tooltip, one line per path", text = "{path}: {used} % used, {free} GiB free" }
+disk_unreadable = { where = "disk.sh: tooltip", text = "{path}: cannot be read" }
+notifications_paused = { where = "notifications.sh: tooltip while do not disturb is on", text = "Do not disturb: {count} waiting" }
+notifications_shown = { where = "notifications.sh: tooltip", text = "Notifications are shown, {count} waiting" }
+notifications_no_bus = { where = "notifications.sh: tooltip", text = "cannot reach the session bus" }
+updates_count = { where = "updates.sh: tooltip, first line", one = "{count} update", other = "{count} updates" }
+updates_security = { where = "updates.sh: tooltip, after the count", text = "{count} for security" }
+updates_change = { where = "updates.sh: tooltip, after a package's name", text = "{old} to {new}" }
+updates_more = { where = "updates.sh: tooltip, last line", text = "and {count} more" }
+updates_unknown = { where = "updates.sh: tooltip", text = "apt-get cannot tell what is pending" }
+
+# weather.sh: the weather, by the service's (WMO) code
+weather_code_0 = { where = "weather.sh: tooltip and panel", text = "Clear sky" }
+weather_code_1 = { where = "weather.sh: tooltip and panel", text = "Mostly clear" }
+weather_code_2 = { where = "weather.sh: tooltip and panel", text = "Partly cloudy" }
+weather_code_3 = { where = "weather.sh: tooltip and panel", text = "Overcast" }
+weather_code_45 = { where = "weather.sh: tooltip and panel", text = "Fog" }
+weather_code_48 = { where = "weather.sh: tooltip and panel", text = "Freezing fog" }
+weather_code_51 = { where = "weather.sh: tooltip and panel", text = "Light drizzle" }
+weather_code_53 = { where = "weather.sh: tooltip and panel", text = "Drizzle" }
+weather_code_55 = { where = "weather.sh: tooltip and panel", text = "Heavy drizzle" }
+weather_code_56 = { where = "weather.sh: tooltip and panel", text = "Light freezing drizzle" }
+weather_code_57 = { where = "weather.sh: tooltip and panel", text = "Freezing drizzle" }
+weather_code_61 = { where = "weather.sh: tooltip and panel", text = "Light rain" }
+weather_code_63 = { where = "weather.sh: tooltip and panel", text = "Rain" }
+weather_code_65 = { where = "weather.sh: tooltip and panel", text = "Heavy rain" }
+weather_code_66 = { where = "weather.sh: tooltip and panel", text = "Light freezing rain" }
+weather_code_67 = { where = "weather.sh: tooltip and panel", text = "Freezing rain" }
+weather_code_71 = { where = "weather.sh: tooltip and panel", text = "Light snow" }
+weather_code_73 = { where = "weather.sh: tooltip and panel", text = "Snow" }
+weather_code_75 = { where = "weather.sh: tooltip and panel", text = "Heavy snow" }
+weather_code_77 = { where = "weather.sh: tooltip and panel", text = "Snow grains" }
+weather_code_80 = { where = "weather.sh: tooltip and panel", text = "Light rain showers" }
+weather_code_81 = { where = "weather.sh: tooltip and panel", text = "Rain showers" }
+weather_code_82 = { where = "weather.sh: tooltip and panel", text = "Violent rain showers" }
+weather_code_85 = { where = "weather.sh: tooltip and panel", text = "Light snow showers" }
+weather_code_86 = { where = "weather.sh: tooltip and panel", text = "Heavy snow showers" }
+weather_code_95 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm" }
+weather_code_96 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm with hail" }
+weather_code_97 = { where = "weather.sh: tooltip and panel", text = "Heavy thunderstorm" }
+weather_code_99 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm with heavy hail" }
+weather_code = { where = "weather.sh: a code that has no words", text = "Weather code {code}" }
+
+# weather.sh: tooltip and panel
+weather_feels = { where = "weather.sh: tooltip and panel", text = "Feels like {temperature}" }
+weather_wind = { where = "weather.sh: tooltip and panel", text = "Wind {speed} {unit}" }
+weather_humidity = { where = "weather.sh: tooltip and panel", text = "Humidity {percent} %" }
+weather_percent = { where = "weather.sh: chance of rain in the panel", text = "{percent} %" }
+weather_rain_now = { where = "weather.sh: tooltip, part of the chance of rain", text = "{percent} % now" }
+weather_rain_today = { where = "weather.sh: tooltip, part of the chance of rain", text = "up to {percent} % today" }
+weather_rain_chance = { where = "weather.sh: tooltip", text = "Chance of rain: {chances}" }
+weather_rain = { where = "weather.sh: tooltip, in the line of a coming day", text = "rain {percent} %" }
+weather_sunrise = { where = "weather.sh: tooltip; capitalised if first", text = "sunrise {time}" }
+weather_sunset = { where = "weather.sh: tooltip", text = "sunset {time}" }
+weather_day = { where = "weather.sh: tooltip, the line of a coming day", text = "{day}: {weather}" }
+weather_range = { where = "weather.sh: tooltip, lowest to highest of a coming day", text = "{min} to {max}" }
+weather_today = { where = "weather.sh: panel, the first of the coming days", text = "Today" }
+weather_not_updated = { where = "weather.sh: old data, tooltip and panel", one = "Not updated for {count} minute", other = "Not updated for {count} minutes" }
+weather_footer = { where = "weather.sh: last line of tooltip and panel", text = "Weather data by Open-Meteo.com (CC BY 4.0)" }
+weather_none = { where = "weather.sh: tooltip without weather; {reason} is one of the next four", text = "No weather: {reason}." }
+weather_offline = { where = "weather.sh: reason", text = "the weather service cannot be reached" }
+weather_refused = { where = "weather.sh: reason", text = "the weather service refused the request" }
+weather_failed = { where = "weather.sh: reason", text = "the request failed" }
+weather_nothing = { where = "weather.sh: reason", text = "nothing has been fetched yet" }
+weather_usage = { where = "weather.sh: tooltip when set up wrongly", text = "give latitude and longitude, as in: weather.sh 51.48 0.00. Nothing has been sent" }
+weather_bad_temperature = { where = "weather.sh: tooltip when set up wrongly", text = "TEMPERATURE is C or F" }
+weather_bad_wind = { where = "weather.sh: tooltip when set up wrongly", text = "WIND is kmh, ms or mph" }
+weather_bad_symbols = { where = "weather.sh: tooltip when set up wrongly", text = "SYMBOLS is nerd or unicode" }
+weather_no_cache = { where = "weather.sh: tooltip", text = "cannot write to its cache directory, so asks for nothing" }

@@ -68,6 +68,16 @@ impl Source {
         Poll::Ready(())
     }
 
+    /// Of the configuration file, where relative paths in it start.
+    pub(super) fn directory(&self) -> PathBuf {
+        let file = Config::file(self.explicit.as_deref());
+        let file = file.map(|file| std::path::absolute(&file).unwrap_or(file));
+        file.as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .unwrap_or_default()
+    }
+
     /// What has been read since the last call.
     pub(super) fn changed(&mut self) -> Option<Config> {
         self.read.take()
@@ -109,6 +119,7 @@ impl App {
             self.app_menu.forget();
             self.battery.retext(&self.words);
         }
+        self.load_script_words();
         // The rules are read again with the next name.
         self.keyboard = Default::default();
         self.steps = steps(&self.config);

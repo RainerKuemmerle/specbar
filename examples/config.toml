@@ -302,6 +302,7 @@ clocks = []   # further clocks below the month, see below
 # [script.memory]
 # exec = "~/.config/specbar/scripts/memory.sh"
 # interval = 10
+# translations = ""   # "" for the folder translations/ beside the script
 
 # [[calendar.clocks]]
 # label = "New York"

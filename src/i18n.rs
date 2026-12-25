@@ -1,7 +1,7 @@
 //! The bar's own words in the user's language: the files of `translations/`, the choice of one,
 //! plurals and placeholders. See `docs/translating.md` and `specs/031-translations/`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::locale::Names;
 
@@ -9,8 +9,14 @@ include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 
 /// The source of every text, and what shows where a translation has none.
 const ENGLISH: &str = "en";
-/// Of the entries that the example scripts are handed.
-pub const SCRIPT_PREFIX: &str = "script_";
+/// Of a file of a script's own.
+pub const MAX_ENTRIES: usize = 256;
+const MAX_NAME: usize = 64;
+const MAX_TEXT: usize = 1024;
+/// All names and texts of one such file, as variables.
+const MAX_ENVIRONMENT: usize = 32 << 10;
+/// Of `LANGUAGE`.
+const MAX_CANDIDATES: usize = 16;
 
 macro_rules! keys {
     ($($key:ident = $name:literal,)*) => {
@@ -317,7 +323,12 @@ impl Language {
             let flaw = flaw(text, &wanted, false);
             return flaw.map_or_else(|| Ok(Entry::Text(text.to_owned())), Err);
         }
-        let mut table = table.ok_or("expected a table of plural forms")?;
+        let table = table.ok_or("expected a table of plural forms")?;
+        self.forms(table, original.is_some().then_some(&wanted[..]))
+    }
+
+    /// A counted entry. `wanted` are the placeholders of the original; `None` without one.
+    fn forms(&self, mut table: toml::Table, wanted: Option<&[&str]>) -> Result<Entry, String> {
         let mut forms = Vec::new();
         for &form in self.rule.forms() {
             let name = form.name();
@@ -327,20 +338,136 @@ impl Language {
             let text = value
                 .as_str()
                 .ok_or(format!("form `{name}` is no string"))?;
-            let wanted = if original.is_some() {
-                wanted.clone()
+            let own;
+            let wanted = if let Some(wanted) = wanted {
+                wanted
             } else {
-                placeholders(text)
+                own = placeholders(text);
+                &own
             };
-            if let Some(flaw) = flaw(text, &wanted, self.rule.exact(form)) {
+            if let Some(flaw) = flaw(text, wanted, self.rule.exact(form)) {
                 return Err(format!("form `{name}` {flaw}"));
             }
             forms.push((form, text.to_owned()));
         }
         match table.keys().next() {
-            Some(extra) => Err(format!("form `{extra}` is not one of this language")),
+            Some(extra) => Err(format!(
+                "form `{}` is not one of this language",
+                shown(extra)
+            )),
             None => Ok(Entry::Counted(forms)),
         }
+    }
+}
+
+/// A name from a file, as it may appear in a message.
+fn shown(name: &str) -> String {
+    name.chars()
+        .take(MAX_NAME)
+        .flat_map(char::escape_debug)
+        .collect()
+}
+
+/// The texts of a script's own translation file. There is no original to compare them with.
+#[derive(Debug, Default)]
+pub struct ScriptFile {
+    /// `None` where `[language]` does not say.
+    rule: Option<Rule>,
+    locale: Option<String>,
+    text: BTreeMap<String, Entry>,
+}
+
+impl ScriptFile {
+    /// Reads a file: what can be used of it, and what is wrong with it. `Err` for one of which
+    /// nothing can be used.
+    pub fn read(file: &str) -> Result<(Self, Vec<String>), String> {
+        let table: toml::Table = file.parse().map_err(|e: toml::de::Error| {
+            let line = e.span().map_or(1, |span| {
+                1 + file[..span.start.min(file.len())].matches('\n').count()
+            });
+            let what: String = e.message().chars().filter(|c| !c.is_control()).collect();
+            format!("not TOML: line {line}: {what}")
+        })?;
+        let Some(entries) = table.get("text").and_then(toml::Value::as_table) else {
+            return Err("no [text] table".to_owned());
+        };
+        let header = |name: &str| table.get("language")?.get(name)?.as_str();
+        let mut problems = Vec::new();
+        let rule = header("plural").and_then(Rule::named);
+        if rule.is_none() {
+            problems.push("[language] plural: missing or unknown".to_owned());
+        }
+        let locale = header("locale").filter(|name| Names::find(name).is_some());
+        if locale.is_none() {
+            problems.push("[language] locale: missing or unknown".to_owned());
+        }
+        let reader = Language {
+            rule: rule.unwrap_or_default(),
+            ..Language::default()
+        };
+        let mut read = Self {
+            rule,
+            locale: locale.map(str::to_owned),
+            text: BTreeMap::new(),
+        };
+        let mut room = MAX_ENVIRONMENT;
+        for (name, value) in entries {
+            if read.text.len() == MAX_ENTRIES {
+                problems.push(format!("more than {MAX_ENTRIES} texts"));
+                break;
+            }
+            match reader.script_entry(name, value) {
+                Ok(entry) => match room.checked_sub(size(name, &entry)) {
+                    Some(left) => {
+                        room = left;
+                        read.text.insert(name.clone(), entry);
+                    }
+                    None => {
+                        problems.push(format!("more than {MAX_ENVIRONMENT} bytes of texts"));
+                        break;
+                    }
+                },
+                Err(problem) => problems.push(format!("{}: {problem}", shown(name))),
+            }
+        }
+        Ok((read, problems))
+    }
+}
+
+/// What the variables of an entry take of the environment.
+fn size(name: &str, entry: &Entry) -> usize {
+    let variable = "SPECBAR_TR_".len() + name.len() + "=".len() + 1;
+    match entry {
+        Entry::Text(text) => variable + text.len(),
+        Entry::Counted(forms) => forms
+            .iter()
+            .map(|(form, text)| variable + 1 + form.name().len() + text.len())
+            .sum(),
+    }
+}
+
+impl Language {
+    fn script_entry(&self, name: &str, value: &toml::Value) -> Result<Entry, String> {
+        let letters = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        if name.is_empty() || name.len() > MAX_NAME || !name.bytes().all(letters) {
+            return Err(format!(
+                "a name is up to {MAX_NAME} letters, digits and \"_\""
+            ));
+        }
+        let texts: Vec<&toml::Value> = match value.as_table() {
+            Some(table) => table.values().collect(),
+            None => vec![value],
+        };
+        let long = |v: &&toml::Value| v.as_str().is_some_and(|text| text.len() > MAX_TEXT);
+        if texts.iter().any(long) {
+            return Err(format!("longer than {MAX_TEXT} bytes"));
+        }
+        if let Some(table) = value.as_table() {
+            return self.forms(table.clone(), None);
+        }
+        let text = value.as_str().ok_or("expected a string or plural forms")?;
+        let flaw = flaw(text, &placeholders(text), false);
+        flaw.map_or_else(|| Ok(Entry::Text(text.to_owned())), Err)
     }
 }
 
@@ -386,6 +513,8 @@ pub struct Words {
     own: Option<Language>,
     /// Of the keys of `.desktop` files.
     desktop: String,
+    /// The languages that are asked for, the most wanted first.
+    candidates: Vec<String>,
     names: Names,
     /// Whether a clock without `locale` keeps its English names.
     english_clock: bool,
@@ -404,21 +533,38 @@ impl Words {
             FILES.iter().find(|(c, _)| *c == code).map(|(c, _)| *c)
         };
         let from_config = !configured.is_empty();
-        let (code, desktop) = if from_config {
+        // As gettext: `LANGUAGE` comes first, but not in the `C` locale.
+        let list = if from_config || untranslated(&messages) {
+            String::new()
+        } else {
+            set("LANGUAGE").unwrap_or_default()
+        };
+        let wanted: Vec<&str> = if from_config {
+            vec![configured]
+        } else if untranslated(&messages) {
+            Vec::new()
+        } else {
+            let list = list.split(':').take(MAX_CANDIDATES);
+            list.chain([messages.as_str()]).collect()
+        };
+        let mut candidates: Vec<String> = Vec::new();
+        for code in wanted.iter().map(|locale| language_of(locale)) {
+            // Also no `C` and nothing that could be more than the name of a file.
+            let letters = code.bytes().all(|b| b.is_ascii_lowercase());
+            if (2..=3).contains(&code.len()) && letters && !candidates.iter().any(|c| c == code) {
+                candidates.push(code.to_owned());
+            }
+        }
+        let code = candidates.iter().find_map(|c| known(c));
+        let desktop = if from_config {
             // The session's territory, if it is one of the same language.
             let session = language_of(&messages) == configured;
             let desktop = if session { &messages } else { configured };
-            (known(configured), desktop.to_owned())
-        } else if untranslated(&messages) {
-            (None, messages.clone())
+            desktop.to_owned()
         } else {
-            // As gettext: `LANGUAGE` comes first, but not in the `C` locale.
-            let list = set("LANGUAGE").unwrap_or_default();
-            match list.split(':').find_map(|l| Some((known(l)?, l))) {
-                Some((code, entry)) if code != language_of(&messages) => {
-                    (Some(code), entry.to_owned())
-                }
-                _ => (known(&messages), messages.clone()),
+            match list.split(':').find(|l| known(l).is_some()) {
+                Some(entry) if known(entry) != known(&messages) => entry.to_owned(),
+                _ => messages.clone(),
             }
         };
         let code = code.unwrap_or(ENGLISH);
@@ -447,6 +593,7 @@ impl Words {
             english,
             own,
             desktop,
+            candidates,
             names,
             english_clock: !from_config && code == ENGLISH,
         }
@@ -455,6 +602,11 @@ impl Words {
     /// The words as they are without a translation, for a session in `C`.
     pub fn english() -> Self {
         Self::choose("", |_| None)
+    }
+
+    /// The codes that are asked for, the most wanted first.
+    pub fn candidates(&self) -> &[String] {
+        &self.candidates
     }
 
     pub fn code(&self) -> &str {
@@ -495,41 +647,67 @@ impl Words {
         fill(self.text(key), values)
     }
 
-    /// What a script is told: the language, and in a translation its words. See
-    /// `specs/031-translations/contracts/script-environment.md`.
+    /// What every script is told: the language, and in a translation how it counts and names
+    /// days. See `specs/033-script-translations/contracts/script-environment.md`.
     pub fn script_environment(&self) -> Vec<(String, String)> {
-        let mut environment = vec![("SPECBAR_LANG".to_owned(), self.code.to_owned())];
-        let Some(own) = &self.own else {
-            return environment;
-        };
-        let mut add = |name: &str, value: String| {
-            environment.push((format!("SPECBAR_{name}"), value));
-        };
-        add(
-            "PLURAL",
-            (0..200).map(|n| own.rule.form(n).letter()).collect(),
-        );
-        if let Some(names) = Names::find(&own.locale) {
-            add("DAYS", names.day_abbr.join(" "));
+        match &self.own {
+            None => vec![language_variable(self.code)],
+            Some(own) => environment(self.code, own.rule, &own.locale, &BTreeMap::new()),
         }
-        let mut words: Vec<_> = own
-            .text
-            .iter()
-            .filter_map(|(key, entry)| Some((key.strip_prefix(SCRIPT_PREFIX)?, entry)))
-            .collect();
-        words.sort_unstable_by_key(|(key, _)| *key);
-        for (key, entry) in words {
-            match entry {
-                Entry::Text(text) => add(&format!("TR_{key}"), text.clone()),
-                Entry::Counted(forms) => {
-                    for (form, text) in forms {
-                        add(&format!("TR_{key}_{}", form.name()), text.clone());
-                    }
+    }
+
+    /// The same for a script with translations, which `find` reads by their code, and their
+    /// words. Its language is the most wanted one that specbar or the script has.
+    pub fn for_script(
+        &self,
+        mut find: impl FnMut(&str) -> Option<ScriptFile>,
+    ) -> Vec<(String, String)> {
+        for code in self.candidates.iter().take_while(|c| *c != ENGLISH) {
+            let found = find(code);
+            let own = self.own.as_ref().filter(|_| code == self.code);
+            let Some(found) = found else {
+                if own.is_some() {
+                    return self.script_environment();
+                }
+                continue;
+            };
+            let rule = found.rule.or(own.map(|l| l.rule)).unwrap_or_default();
+            let locale = found.locale.as_deref().or(own.map(|l| l.locale.as_str()));
+            return environment(code, rule, locale.unwrap_or_default(), &found.text);
+        }
+        vec![language_variable(ENGLISH)]
+    }
+}
+
+fn language_variable(code: &str) -> (String, String) {
+    ("SPECBAR_LANG".to_owned(), code.to_owned())
+}
+
+fn environment(
+    code: &str,
+    rule: Rule,
+    locale: &str,
+    words: &BTreeMap<String, Entry>,
+) -> Vec<(String, String)> {
+    let mut environment = vec![language_variable(code)];
+    let mut add = |name: &str, value: String| {
+        environment.push((format!("SPECBAR_{name}"), value));
+    };
+    add("PLURAL", (0..200).map(|n| rule.form(n).letter()).collect());
+    if let Some(names) = Names::find(locale) {
+        add("DAYS", names.day_abbr.join(" "));
+    }
+    for (name, entry) in words {
+        match entry {
+            Entry::Text(text) => add(&format!("TR_{name}"), text.clone()),
+            Entry::Counted(forms) => {
+                for (form, text) in forms {
+                    add(&format!("TR_{name}_{}", form.name()), text.clone());
                 }
             }
         }
-        environment
     }
+    environment
 }
 
 /// `text` with each `{name}` of `values` replaced, in one pass: what is put in stays as it is.
@@ -797,11 +975,135 @@ mod tests {
         let table = get("SPECBAR_PLURAL").unwrap();
         assert_eq!((table.len(), &table[..6]), (200, "mofffm"));
         assert_eq!(get("SPECBAR_DAYS").unwrap().split(' ').count(), 7);
-        assert_eq!(
-            get("SPECBAR_TR_updates_count_few"),
-            Some("{count} aktualizacje")
-        );
-        assert!(get("SPECBAR_TR_weather_code_0").is_some());
         assert!(polish.iter().all(|(n, _)| n.starts_with("SPECBAR_")));
+    }
+
+    const CZECH: &str = "[language]\nplural = 'czech'\nlocale = 'cs_CZ'\n[text]\n\
+        last = 'Naposledy'\ndays = { one = 'den', few = '{count} dny', other = '{count} dní' }";
+
+    fn script(files: &[(&str, &str)], words: &Words) -> Vec<(String, String)> {
+        words.for_script(|code| {
+            let file = files.iter().find(|(c, _)| *c == code)?;
+            Some(ScriptFile::read(file.1).unwrap().0)
+        })
+    }
+
+    fn value<'a>(environment: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        let name = format!("SPECBAR_{name}");
+        environment
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn a_script_may_have_a_language_that_the_bar_lacks() {
+        let words = session(&[("LANG", "cs_CZ.UTF-8")]);
+        assert_eq!(words.code(), "en");
+        let told = script(&[("cs", CZECH)], &words);
+        assert_eq!(value(&told, "LANG"), Some("cs"));
+        assert_eq!(value(&told, "TR_last"), Some("Naposledy"));
+        assert_eq!(value(&told, "TR_days_few"), Some("{count} dny"));
+        assert_eq!(&value(&told, "PLURAL").unwrap()[..6], "xofffx");
+        assert_eq!(value(&told, "DAYS").unwrap().split(' ').count(), 7);
+        assert_eq!(told.len(), 7);
+        // Without its file the script is told what every script is.
+        assert_eq!(script(&[], &words), words.script_environment());
+    }
+
+    #[test]
+    fn the_scripts_language_is_the_most_wanted_that_either_has() {
+        let german = "[language]\nplural = 'one_other'\nlocale = 'de_DE'\n[text]\nlast = 'Zuletzt'";
+        let both: &[(&str, &str)] = &[("cs", CZECH), ("de", german)];
+        let lang = |words: &Words, files: &[(&str, &str)]| {
+            value(&script(files, words), "LANG").unwrap().to_owned()
+        };
+        // `LANGUAGE` in its order, then the session's, as for the bar.
+        let words = session(&[("LANG", "de_DE"), ("LANGUAGE", "cs:fr")]);
+        assert_eq!(words.code(), "fr");
+        assert_eq!(lang(&words, both), "cs");
+        assert_eq!(lang(&words, &[("de", german)]), "fr");
+        let words = session(&[("LANG", "de_DE"), ("LANGUAGE", "en_GB:cs")]);
+        assert_eq!(lang(&words, both), "en");
+        assert_eq!(lang(&configured("cs", &[("LANG", "de_DE")]), both), "cs");
+        assert_eq!(lang(&configured("en", &[("LANG", "de_DE")]), both), "en");
+        assert_eq!(lang(&configured("C", &[("LANG", "de_DE")]), both), "en");
+        assert_eq!(
+            lang(&session(&[("LC_ALL", "C"), ("LANGUAGE", "de")]), both),
+            "en"
+        );
+        assert_eq!(lang(&session(&[("LANG", "sv_SE")]), both), "en");
+        // Nothing that is not a language reaches the reader of files.
+        let words = session(&[("LANG", "de_DE"), ("LANGUAGE", "../x:/etc:A:abcd:de:de_AT")]);
+        assert_eq!(words.candidates(), ["de"]);
+    }
+
+    #[test]
+    fn a_script_of_the_bars_language_is_told_its_own_words() {
+        let words = session(&[("LANG", "de_DE")]);
+        let plain = words.script_environment();
+        assert_eq!(plain.len(), 3);
+        // Without a file, or with one for another language, nothing differs.
+        assert_eq!(script(&[], &words), plain);
+        assert_eq!(script(&[("cs", CZECH)], &words), plain);
+        let own = "[language]\nplural = 'one_other'\nlocale = 'de_CH'\n[text]\nmine = 'Meins'";
+        let told = script(&[("de", own)], &words);
+        assert_eq!(value(&told, "TR_mine"), Some("Meins"));
+        assert_eq!(value(&told, "LANG"), Some("de"));
+        assert_eq!(told.len(), plain.len() + 1);
+    }
+
+    #[test]
+    fn a_scripts_file_is_checked_and_bounded() {
+        assert!(
+            ScriptFile::read("[text")
+                .unwrap_err()
+                .starts_with("not TOML: line 1")
+        );
+        assert!(ScriptFile::read("a = 1").unwrap_err().contains("[text]"));
+        let read = |body: &str| {
+            let head = "[language]\nplural = 'one_other'\nlocale = 'de_DE'\n[text]\n";
+            ScriptFile::read(&format!("{head}{body}")).unwrap()
+        };
+        let long = "x".repeat(MAX_TEXT + 1);
+        for (body, why) in [
+            ("'a b' = 'x'", "a name is"),
+            ("'a=b' = 'x'", "a name is"),
+            ("'' = 'x'", "a name is"),
+            ("\"a\\u0000\" = 'x'", "a name is"),
+            ("a = \"x\\u0000\"", "control character"),
+            ("a = \"x\\ny\"", "control character"),
+            ("a = ''", "is empty"),
+            ("a = 3", "expected a string"),
+            ("a = ['x']", "expected a string"),
+            ("a = { one = 'x' }", "form `other` is missing"),
+            ("a = { one = 'x', other = 'y', few = 'z' }", "form `few`"),
+            ("a = { one = 'x', other = 3 }", "is no string"),
+        ] {
+            let (file, problems) = read(body);
+            assert!(file.text.is_empty(), "{body}");
+            assert!(problems[0].contains(why), "{body}: {problems:?}");
+            assert!(!problems[0].contains(char::is_control), "{body}");
+        }
+        let (file, problems) = read(&format!("a = '{long}'\nb = 'y'"));
+        assert_eq!(file.text.len(), 1);
+        assert!(problems[0].contains("longer than"), "{problems:?}");
+        // No more texts than the bound, and no more bytes.
+        let many: String = (0..MAX_ENTRIES + 9)
+            .map(|n| format!("k{n} = 'x'\n"))
+            .collect();
+        let (file, problems) = read(&many);
+        assert_eq!(file.text.len(), MAX_ENTRIES);
+        assert_eq!(problems, ["more than 256 texts"]);
+        let big: String = (0..100)
+            .map(|n| format!("k{n} = '{}'\n", "x".repeat(MAX_TEXT)))
+            .collect();
+        let (file, problems) = read(&big);
+        let bytes: usize = file.text.iter().map(|(n, e)| size(n, e)).sum();
+        assert!(bytes <= MAX_ENVIRONMENT && file.text.len() > 20, "{bytes}");
+        assert_eq!(problems, ["more than 32768 bytes of texts"]);
+        // Without a header its texts are still used.
+        let (file, problems) = ScriptFile::read("[text]\na = 'x'").unwrap();
+        assert_eq!((file.text.len(), problems.len()), (1, 2));
     }
 }

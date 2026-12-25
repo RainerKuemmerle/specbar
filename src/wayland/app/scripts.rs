@@ -189,7 +189,8 @@ impl App {
                     && let Some(table) = config.scripts.get(name)
                 {
                     let mut spec = table.spec.clone();
-                    spec.environment = Rc::clone(&self.script_environment);
+                    let own = self.script_words.environment(name);
+                    spec.environment = Rc::clone(own.unwrap_or(&self.script_environment));
                     wanted.insert(name.clone(), spec);
                 }
             }

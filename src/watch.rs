@@ -234,11 +234,16 @@ impl Files {
     ///
     /// Must be polled inside `zruntime::block_on`.
     pub fn new(runtime: &Runtime<Shared>, paths: Vec<PathBuf>) -> Self {
+        Self::named(runtime, paths, "the configuration")
+    }
+
+    /// The same, for files that are `what` in the message when they cannot be watched.
+    pub fn named(runtime: &Runtime<Shared>, paths: Vec<PathBuf>, what: &'static str) -> Self {
         let mut files = Self {
             runtime: runtime.clone(),
             paths: absolute(paths),
             whole: Vec::new(),
-            what: "the configuration",
+            what,
             watches: None,
             settling: None,
             said: false,

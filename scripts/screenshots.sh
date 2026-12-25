@@ -180,6 +180,9 @@ BUS
     started="$started $pulse"
     exec 5>"$SHOTS/pulse"
     printf 'sink speakers vol=45 desc=Built-in Audio Analogue Stereo\ndefault speakers\n' >&5
+    printf 'sink headset vol=60 desc=USB Headset\n' >&5
+    printf 'source mic vol=80 desc=Built-in Audio Analogue Stereo\n' >&5
+    printf 'source webcam vol=60 desc=Webcam Microphone\ninput mic\n' >&5
     sleep 0.3
     start_bar
     started="$started $background"
@@ -226,6 +229,14 @@ BUS
     hover_shot battery 21 718 230x56+0+696
     # The volume, with the device and the percentage.
     hover_shot volume 21 749 270x60+0+720
+    # Its panel, after a click. A click elsewhere closes it.
+    "$repo/target/debug/examples/vpointer" move 21 749 sleep 100 down sleep 100 up sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot volume-panel 360x320+0+480
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+    sleep 0.3
     # A button in a box of its own.
     hover_shot buttons 21 598 160x52+0+573
     # The first tray icon, with its tooltip.
@@ -581,7 +592,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
 mkdir -p "$repo/docs/images"
-for name in desktop workspaces launcher tooltip battery volume buttons tray menu calendar \
+for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts power app-menu keyboard-layout; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"

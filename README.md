@@ -205,7 +205,7 @@ Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with
 ```sh
 cargo vendor                        # optional: the crates into vendor/, for a build without network
 dpkg-buildpackage -b -us -uc        # add -d if your Rust comes from rustup, not from packages
-sudo apt install ../specbar_0.1.0_*.deb
+sudo apt install ../specbar_*.deb
 ```
 
 Without `vendor/`, cargo downloads the crates named in `Cargo.lock` while the package is built,
@@ -276,6 +276,7 @@ starts and again [whenever it changes](docs/configuration.md#changing-it-while-s
 - [Coming from tint2](docs/from-tint2.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Performance](docs/performance.md): wakeups and memory, beside waybar and tint2
+- [Changelog](CHANGELOG.md), and [how a release is made](docs/releasing.md)
 
 ## How it is made
 

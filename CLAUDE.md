@@ -31,6 +31,9 @@ plain, short, honest about what is untested.
   example that does not load and a broken relative link.
 - `docs/troubleshooting.md` lists the messages on standard error: a new one goes there.
   `docs/from-tint2.md` maps tint2's settings.
+- A change that users notice also gets a line under "Unreleased" in `CHANGELOG.md`.
+  `scripts/release.py` makes the release from it (`docs/releasing.md`); only the maintainer runs it
+  without `--dry-run`.
 - What works, what is missing and what is untested is said in one place only: "Status" in
   README.md.
 - Screenshots: `LABWC_BIN=<fork's labwc> scripts/screenshots.sh` rewrites `docs/images/` (see its

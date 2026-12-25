@@ -18,7 +18,7 @@ pure-rust-locales = "0.8"
 roxmltree = "0.21"
 # SVG icons. No text, fonts, embedded raster images or svgz.
 resvg = { version = "0.51", default-features = false }
-rustix = { version = "1.1", features = ["fs", "net", "process", "time"] }
+rustix = { version = "1.1", features = ["event", "fs", "net", "process", "time"] }
 serde = { version = "1", features = ["derive"] }
 # To read the labwc IPC.
 serde_json = "1"

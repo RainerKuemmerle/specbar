@@ -5,6 +5,10 @@ use std::process::ExitCode;
 use specbar::{Config, supervise};
 
 fn main() -> ExitCode {
+    // Started by a bar to draw a single icon.
+    if let Some(status) = specbar::icons::helper::serve() {
+        return status;
+    }
     // What was started supervises; the bar is a child of it. Without that, this one is the bar.
     if !supervise::is_bar()
         && let Some(status) = supervise::run()

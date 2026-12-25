@@ -2,6 +2,7 @@
 //! tasks, the tray and the battery will.
 
 mod decode;
+pub mod helper;
 pub mod theme;
 
 use std::collections::HashSet;
@@ -12,6 +13,7 @@ use tiny_skia::Pixmap;
 use crate::asb::Asb;
 use crate::style::Color;
 use crate::tray::Image;
+use helper::Helper;
 use theme::{Dirs, Themes};
 
 /// The largest size rendered, in device pixels.
@@ -40,6 +42,9 @@ pub struct Icons {
     cache: Vec<(Key, Rc<Pixmap>)>,
     /// Names already reported.
     missing: HashSet<String>,
+    /// Draws the SVG files that a program named by their path: they may come from anyone, while
+    /// those of the theme directories were installed. `None` in tests, whose program is no helper.
+    helper: Option<Helper>,
 }
 
 impl Icons {
@@ -50,13 +55,15 @@ impl Icons {
             dirs: None,
             cache: Vec::new(),
             missing: HashSet::new(),
+            helper: Some(Helper::default()),
         }
     }
 
-    /// Looks in `dirs` instead of the directories of the environment.
+    /// Looks in `dirs` instead of the directories of the environment, and draws everything itself.
     pub fn with_dirs(theme: &str, dirs: Dirs) -> Self {
         Self {
             dirs: Some(dirs),
+            helper: None,
             ..Self::new(theme)
         }
     }
@@ -168,12 +175,14 @@ impl Icons {
         let Some(themes) = &self.themes else {
             return placeholder(px);
         };
-        let load = |name: &str| {
+        let helper = &mut self.helper;
+        let mut load = |name: &str| {
             let file = themes
                 .find(name, px)
                 .ok_or_else(|| "no such icon".to_owned())?;
             let tint = theme::is_symbolic(&file).then_some(color);
-            decode::load(&file, px, tint).map_err(|e| format!("{}: {e}", file.display()))
+            let helper = helper.as_mut().filter(|_| name.starts_with('/'));
+            decode::load(&file, px, tint, helper).map_err(|e| format!("{}: {e}", file.display()))
         };
         // An empty name asks for the fallback.
         let found = (!name.is_empty()).then(|| load(name));

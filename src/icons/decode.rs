@@ -6,10 +6,11 @@ use std::path::Path;
 
 use resvg::{tiny_skia, usvg};
 
+use super::helper::Helper;
 use crate::style::Color;
 
 const MAX_FILE: u64 = 4 << 20;
-const MAX_SVG: u64 = 1 << 20;
+pub(super) const MAX_SVG: u64 = 1 << 20;
 /// The largest width and height of a PNG.
 const MAX_SIDE: u32 = 2048;
 /// Enough for any icon. usvg recurses over nesting and references.
@@ -29,12 +30,24 @@ const CLASSES: [(&str, [u8; 3], [u8; 3]); 3] = [
 
 /// Decodes the file into a square of `px` pixels of straight RGBA. The image keeps its aspect
 /// ratio and is centred. With `color`, it is a symbolic icon: a shape to be drawn in that colour.
-pub fn load(path: &Path, px: u32, color: Option<Color>) -> Result<Vec<u8>, String> {
+/// With `helper`, an SVG is drawn by it.
+pub fn load(
+    path: &Path,
+    px: u32,
+    color: Option<Color>,
+    helper: Option<&mut Helper>,
+) -> Result<Vec<u8>, String> {
     let data = crate::file::read(path, MAX_FILE).map_err(|e| e.to_string())?;
     let mut rgba = if data.starts_with(b"\x89PNG") {
         png(&data, px)
     } else {
-        svg(&data, px, color.is_some().then(markers))
+        match helper {
+            Some(helper) => {
+                acceptable(&data)?;
+                helper.render(&data, px, color.is_some())
+            }
+            None => svg(&data, px, color.is_some()),
+        }
     }?;
     if let Some(color) = color {
         recolor(&mut rgba, color);
@@ -97,7 +110,8 @@ pub(super) fn png(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
     Ok(fit(&rgba, (width, height), px))
 }
 
-fn svg(data: &[u8], px: u32, sheet: Option<String>) -> Result<Vec<u8>, String> {
+/// Refuses what no icon is, before anything is parsed.
+fn acceptable(data: &[u8]) -> Result<(), String> {
     // usvg would inflate it without a limit.
     if data.starts_with(&[0x1f, 0x8b]) {
         return Err("compressed SVG is not supported".to_owned());
@@ -105,6 +119,14 @@ fn svg(data: &[u8], px: u32, sheet: Option<String>) -> Result<Vec<u8>, String> {
     if data.len() as u64 > MAX_SVG || data.iter().filter(|b| **b == b'<').count() > MAX_ELEMENTS {
         return Err("too large for an icon".to_owned());
     }
+    Ok(())
+}
+
+/// Draws an SVG here and now, for which there is no limit in time: only for the files of
+/// installed themes, and for the helper.
+pub(super) fn svg(data: &[u8], px: u32, symbolic: bool) -> Result<Vec<u8>, String> {
+    acceptable(data)?;
+    let sheet = symbolic.then(markers);
     // A thread for its deep stack, which also turns a panic into an error.
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new()
@@ -230,7 +252,7 @@ pub(crate) mod tests {
 
     fn load_bytes(data: &[u8], px: u32) -> Result<Vec<u8>, String> {
         let temp = Temp::new(&format!("decode-{:?}", std::thread::current().id()));
-        load(&temp.write("icon", data), px, None)
+        load(&temp.write("icon", data), px, None, None)
     }
 
     #[test]
@@ -284,7 +306,10 @@ pub(crate) mod tests {
                <image width="1" height="1" href="{}"/></svg>"#,
             other.display()
         );
-        assert_eq!(load(&temp.write("icon.svg", svg), 1, None).unwrap(), [0; 4]);
+        assert_eq!(
+            load(&temp.write("icon.svg", svg), 1, None, None).unwrap(),
+            [0; 4]
+        );
     }
 
     #[test]
@@ -305,7 +330,7 @@ pub(crate) mod tests {
         assert!(load_bytes(&huge, 24).is_err());
         let many = format!("<svg>{}</svg>", "<g/>".repeat(MAX_ELEMENTS));
         assert!(load_bytes(many.as_bytes(), 24).is_err());
-        assert!(load(Path::new("/dev/zero"), 24, None).is_err());
+        assert!(load(Path::new("/dev/zero"), 24, None, None).is_err());
     }
 
     #[test]
@@ -340,7 +365,7 @@ pub(crate) mod tests {
             <path class="warning" d="M2 0h1v4h-1z" style="fill:#2e3436"/>
             <path class="success" d="M3 0h1v4h-1z" fill="#33d17a" opacity="0.2"/></svg>"##;
         let color = Color::rgb(0x102030, 100);
-        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(color)).unwrap();
+        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(color), None).unwrap();
         let at = |x: usize| <[u8; 4]>::try_from(&out[x * 4..x * 4 + 4]).unwrap();
         assert_eq!(at(0), [0x10, 0x20, 0x30, 255]);
         assert_eq!(at(1)[..3], [0x10, 0x20, 0x30]);
@@ -349,7 +374,7 @@ pub(crate) mod tests {
         assert_eq!(at(3)[..3], [0x33, 0xd1, 0x7a]);
         // The colour's own transparency counts too.
         let faint = Color::rgb(0x102030, 50);
-        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(faint)).unwrap();
+        let out = load(&temp.write("a-symbolic.svg", svg), 4, Some(faint), None).unwrap();
         assert_eq!(out[3], 128);
     }
 }

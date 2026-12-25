@@ -49,7 +49,7 @@ fetched; clock set back; cache not writable; several runs at once.
 
 ## Success Criteria
 
-- **SC-001** An hour of runs once a minute makes at most four requests.
+- **SC-001** An hour of runs once a minute sends the service at most four requests.
 - **SC-002** Without coordinates, no request at all.
 - **SC-003** No input from the network makes the script fail, hang past its time-out or run
   anything.

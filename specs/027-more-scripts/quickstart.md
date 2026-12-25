@@ -8,6 +8,9 @@ in `PATH` (never the real ones): each item, its tooltip, and hidden when there i
 
 - `cargo test --test example_scripts`: 4 passed, with made-up `gdbus`, `dunstctl`, `df` and
   `apt-get` and no bus.
-- `gdbus monitor` against a private bus: **not done**, refused by the permission rules of the
-  agent session.
+- The script with the real `gdbus` on a private bus, a stub `dunstctl`, a made-up owner of the
+  name and an activation file for it that leaves a mark: without an owner nothing is printed or
+  started; then the bell, the crossed-out bell with 3, `{}` when the owner leaves, the bell again
+  when it returns; never a mark. A plain `gdbus monitor` there did leave one, which the first
+  version of the script used: fixed.
 - Rig: **not done**.

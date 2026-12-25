@@ -92,11 +92,15 @@ The name org.freedesktop.Notifications is owned by :1.7
 /org/freedesktop/Notifications: org.freedesktop.DBus.Properties.PropertiesChanged ('org.dunstproject.cmd0', {'waitingLength': <uint32 3>}, @as [])
 ";
 
+/// Says what it was called for; only `monitor` prints.
+const GDBUS: &str = r#"echo "$1" >>"$FAKE/gdbus"
+[ "$1" != monitor ] || cat "$FAKE/monitor""#;
+
 #[test]
 fn notifications_are_asked_for_only_when_dunst_says_so() {
     let rig = Rig::new("notifications");
     rig.file("monitor", MONITOR);
-    rig.stub("gdbus", r#"cat "$FAKE/monitor""#);
+    rig.stub("gdbus", GDBUS);
     // Paused with three waiting from the second time on.
     rig.stub(
         "dunstctl",
@@ -122,13 +126,16 @@ esac"#,
     // Two times two questions: none without an owner or for another signal.
     let asked = fs::read_to_string(rig.dir.join("asked")).unwrap();
     assert_eq!(asked, "is-paused\ncount waiting\n".repeat(2));
+    // Nothing that can start a daemon before the name has an owner.
+    let gdbus = fs::read_to_string(rig.dir.join("gdbus")).unwrap();
+    assert_eq!(gdbus, "wait\nmonitor\n");
 }
 
 #[test]
 fn another_daemon_shows_nothing_and_a_missing_program_is_named() {
     let rig = Rig::new("other");
     rig.file("monitor", MONITOR);
-    rig.stub("gdbus", r#"cat "$FAKE/monitor""#);
+    rig.stub("gdbus", GDBUS);
     rig.stub("dunstctl", "exit 1");
     let all = rig.run("notifications.sh", &[]);
     assert!(all.iter().all(|o| *o == Output::default()), "{all:?}");

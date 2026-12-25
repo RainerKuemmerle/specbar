@@ -51,9 +51,11 @@ show() {
     fi
 }
 
-# gdbus says who owns the name, at the start and whenever that changes, and prints each signal.
-# Without an owner nothing is asked: a question could start a daemon.
+# A question to a name that nobody owns starts a daemon by D-Bus activation, and so does
+# `gdbus monitor`. So: wait until there is an owner, which starts nothing. From then on gdbus
+# says who owns the name whenever that changes, and prints each signal.
 name=org.freedesktop.Notifications
+gdbus wait --session $name || problem 'cannot reach the session bus'
 gdbus monitor --session --dest $name --object-path /org/freedesktop/Notifications |
     while IFS= read -r line; do
         case $line in

@@ -13,7 +13,7 @@
 
 - [ ] T004 [US1] `language` in `src/config.rs`, `examples/config.toml`
 - [ ] T005 [US1] `App` holds `Words` (start and `apply`): battery, volume, microphone, brightness,
-      keep-awake, workspace tooltips
+      keep-awake, workspace and failed-script tooltips
 - [ ] T006 [US1] volume panel and application menu (categories sorted, session entries, search,
       notes) take `Words`
 - [ ] T007 [US1] `.desktop` locale of launcher and menu; names of clock and calendar (FR-009)

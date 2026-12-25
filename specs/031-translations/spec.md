@@ -47,8 +47,9 @@
 - **FR-002**: Every text of the bar's own that a user can see is translated: tooltips, application
   menu, volume panel, and the words and formats of the shipped example scripts, forecast panel
   included.
-- **FR-003**: Messages on standard error, documentation and configuration keys stay English. So
-  does the text of a failed script's tooltip, which is the message of standard error.
+- **FR-003**: Messages on standard error, documentation and configuration keys stay English. The
+  tooltip of a failed script is a tooltip and is translated; the script's name in it and a reason
+  given by the system are not.
 - **FR-004**: One plain file per language. English holds each entry's text and where it appears.
   Entries have stable keys and named placeholders.
 - **FR-005**: Counted texts have the plural forms of the language (CLDR's categories for whole

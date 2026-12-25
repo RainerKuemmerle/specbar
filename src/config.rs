@@ -47,6 +47,8 @@ pub enum Item {
     Battery,
     /// The volume of the default output; nothing without a sound server.
     Volume,
+    /// A microphone while a program records from it; else nothing.
+    MicrophoneInUse,
     /// The screen's backlight; nothing on a machine without one.
     Brightness,
     /// A button that keeps the session from going idle.
@@ -63,12 +65,13 @@ pub enum Item {
 }
 
 /// The names of the items in the file.
-const ITEMS: [(&str, Item); 10] = [
+const ITEMS: [(&str, Item); 11] = [
     ("launcher", Item::Launcher),
     ("taskbar", Item::Taskbar),
     ("tray", Item::Tray),
     ("battery", Item::Battery),
     ("volume", Item::Volume),
+    ("microphone-in-use", Item::MicrophoneInUse),
     ("brightness", Item::Brightness),
     ("keep-awake", Item::KeepAwake),
     ("keyboard-layout", Item::KeyboardLayout),
@@ -171,6 +174,7 @@ pub struct Config {
     pub app_menu: AppMenu,
     pub battery: Battery,
     pub volume: Volume,
+    pub microphone_in_use: Microphone,
     pub brightness: Brightness,
     pub keep_awake: KeepAwake,
     pub keyboard_layout: KeyboardLayout,
@@ -261,8 +265,27 @@ pub struct Volume {
     /// The number under the icon.
     pub percentage: bool,
     pub percentage_font: Font,
-    /// On a left click.
+    /// Run by a left click instead of opening the panel.
     pub command: Option<String>,
+    /// Run by the panel's last entry; without one there is no entry.
+    pub mixer_command: Option<String>,
+    /// Of the panel's sliders: the filled part and the rest.
+    pub slider_color: Color,
+    pub track_color: Color,
+}
+
+/// The item that shows that a program records.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Microphone {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    pub font: Font,
+    pub icon: String,
+    pub muted_icon: String,
+    pub color: Color,
+    pub muted_color: Color,
+    pub tooltip: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -870,7 +893,23 @@ impl Config {
                     family: "monospace".to_owned(),
                     size: 8.0,
                 },
-                command: Some("pavucontrol".to_owned()),
+                command: None,
+                mixer_command: Some("pavucontrol".to_owned()),
+                slider_color: role("accent"),
+                track_color: role("selected"),
+            },
+            microphone_in_use: Microphone {
+                background: box_,
+                padding: [1, 1],
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 20.0,
+                },
+                icon: "\u{f036c}".to_owned(),
+                muted_icon: "\u{f036d}".to_owned(),
+                color: role("warning"),
+                muted_color: role("muted"),
+                tooltip: true,
             },
             brightness: Brightness {
                 background: box_,
@@ -972,6 +1011,7 @@ struct File {
     app_menu: FileAppMenu,
     battery: FileBattery,
     volume: FileVolume,
+    microphone_in_use: FileMicrophone,
     brightness: FileBrightness,
     keep_awake: FileKeepAwake,
     keyboard_layout: FileKeyboardLayout,
@@ -1124,6 +1164,22 @@ struct FileVolume {
     percentage: Option<bool>,
     percentage_font: Option<Font>,
     command: Option<String>,
+    mixer_command: Option<String>,
+    slider_color: Option<Spanned<ColorRef>>,
+    track_color: Option<Spanned<ColorRef>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileMicrophone {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    icon: Option<Glyph>,
+    muted_icon: Option<Glyph>,
+    color: Option<Spanned<ColorRef>>,
+    muted_color: Option<Spanned<ColorRef>>,
+    tooltip: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1599,6 +1655,7 @@ impl Config {
         config.menu.item_background = backgrounds.get("item").copied();
         config.battery.background = backgrounds.get("active").copied();
         config.volume.background = backgrounds.get("box").copied();
+        config.microphone_in_use.background = backgrounds.get("box").copied();
         config.brightness.background = backgrounds.get("box").copied();
         config.keep_awake.background = backgrounds.get("box").copied();
         config.keyboard_layout.background = backgrounds.get("box").copied();
@@ -1938,6 +1995,50 @@ impl Config {
         if let Some(command) = volume.command {
             target.command = Some(command).filter(|c| !c.trim().is_empty());
         }
+        if let Some(command) = volume.mixer_command {
+            target.mixer_command = Some(command).filter(|c| !c.trim().is_empty());
+        }
+        colour(
+            "volume.slider_color",
+            volume.slider_color,
+            &mut target.slider_color,
+        )?;
+        colour(
+            "volume.track_color",
+            volume.track_color,
+            &mut target.track_color,
+        )?;
+
+        let microphone = file.microphone_in_use;
+        let target = &mut config.microphone_in_use;
+        if let Some(name) = microphone.background {
+            target.background = lookup("microphone_in_use.background", name)?;
+        }
+        if let Some(padding) = microphone.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = microphone.font {
+            target.font = font;
+        }
+        for (value, glyph) in [
+            (microphone.icon, &mut target.icon),
+            (microphone.muted_icon, &mut target.muted_icon),
+        ] {
+            if let Some(value) = value {
+                *glyph = value.0;
+            }
+        }
+        colour(
+            "microphone_in_use.color",
+            microphone.color,
+            &mut target.color,
+        )?;
+        colour(
+            "microphone_in_use.muted_color",
+            microphone.muted_color,
+            &mut target.muted_color,
+        )?;
+        target.tooltip = microphone.tooltip.unwrap_or(target.tooltip);
 
         let brightness = file.brightness;
         let target = &mut config.brightness;
@@ -3237,6 +3338,13 @@ mod tests {
         let volume = config.volume;
         assert_eq!((volume.step, volume.max, volume.percentage), (2, 150, true));
         assert_eq!((volume.command, volume.icons), (None, vec!["a".to_owned()]));
+        // A click opens the panel unless a command is set, as an older file may.
+        assert_eq!(default.volume.command, None);
+        assert_eq!(default.volume.mixer_command.as_deref(), Some("pavucontrol"));
+        let old = Config::parse("[volume]\ncommand = \"pavucontrol\"\n").unwrap();
+        assert_eq!(old.volume.command.as_deref(), Some("pavucontrol"));
+        let none = Config::parse("[volume]\nmixer_command = \"\"\n").unwrap();
+        assert_eq!(none.volume.mixer_command, None);
         for bad in [
             "step = 0",
             "step = 101",

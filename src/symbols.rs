@@ -18,6 +18,8 @@ pub enum Symbol {
     Muted,
     /// A bluetooth output, as headphones.
     Headphones,
+    /// A microphone, crossed out if muted.
+    Microphone(bool),
     /// The brightness.
     Sun,
     /// Keep-awake: a cup, with steam when it is on.
@@ -137,6 +139,26 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
             } else {
                 stroked.extend(line(&[(10.0, 5.5), (15.0, 10.5)], false));
                 stroked.extend(line(&[(15.0, 5.5), (10.0, 10.5)], false));
+            }
+        }
+        Symbol::Microphone(muted) => {
+            let mut head = PathBuilder::new();
+            head.move_to(6.0, 4.0);
+            head.quad_to(6.0, 1.5, 8.0, 1.5);
+            head.quad_to(10.0, 1.5, 10.0, 4.0);
+            head.line_to(10.0, 7.5);
+            head.quad_to(10.0, 10.0, 8.0, 10.0);
+            head.quad_to(6.0, 10.0, 6.0, 7.5);
+            head.close();
+            filled.extend(head.finish());
+            let mut holder = PathBuilder::new();
+            holder.move_to(3.5, 7.5);
+            holder.cubic_to(3.5, 13.75, 12.5, 13.75, 12.5, 7.5);
+            stroked.extend(holder.finish());
+            stroked.extend(line(&[(8.0, 12.25), (8.0, 14.75)], false));
+            stroked.extend(line(&[(5.5, 15.0), (10.5, 15.0)], false));
+            if muted {
+                stroked.extend(line(&[(2.0, 2.0), (14.0, 14.0)], false));
             }
         }
         Symbol::Sun => {

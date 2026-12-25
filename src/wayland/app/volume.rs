@@ -1,5 +1,5 @@
-//! The volume of the bars: one connection for all of them, its glyph and tooltip, and what the
-//! mouse does.
+//! The sound of the bars: one connection for all of them, the items of the volume and of the
+//! microphone in use, and what the mouse does on them.
 
 use std::task::{Context, Poll};
 
@@ -8,32 +8,40 @@ use zruntime::{Runtime, Shared};
 
 use super::{App, BTN_LEFT, BTN_MIDDLE};
 use crate::config::{self, Config, Item};
-use crate::layout::{Mark, VolumeFace};
+use crate::layout::{ItemId, Mark, VolumeFace};
 use crate::symbols::Symbol;
-use crate::volume::Sink;
-use crate::volume::client::{Client, Timing, server_address};
+use crate::volume::client::{Client, Timing, Want, server_address};
+use crate::volume::{Device, Kind, Recorder};
 
 pub(super) struct VolumeState {
     /// Nothing more to start: it runs, or is not wanted.
     started: bool,
-    client: Client,
+    pub(super) client: Client,
     shown: Option<(VolumeFace, Symbol)>,
+    /// The microphone, while something records from one.
+    microphone: Option<(VolumeFace, Symbol)>,
+}
+
+/// Whether anything of the bar is about sound.
+fn wanted(config: &Config) -> bool {
+    config.shows(Item::Volume) || config.shows(Item::MicrophoneInUse)
 }
 
 impl VolumeState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
             client: Client::off(),
-            started: !config.shows(Item::Volume),
+            started: !wanted(config),
             shown: None,
+            microphone: None,
         }
     }
 
     /// Only once there is a bar to show it on, as the tray.
-    fn start(&mut self, runtime: &Runtime<Shared>) {
+    fn start(&mut self, runtime: &Runtime<Shared>, want: Want) {
         if !std::mem::replace(&mut self.started, true) {
             let address = server_address(|name| std::env::var(name).ok());
-            self.client = Client::new(runtime, address, Timing::default());
+            self.client = Client::new(runtime, address, want, Timing::default());
         }
     }
 
@@ -49,10 +57,49 @@ impl VolumeState {
     pub(super) fn tooltip(&self) -> Option<String> {
         Some(self.client.sink()?.tooltip())
     }
+
+    /// The same as [`Self::shown`] for the microphone in use.
+    pub(super) fn microphone(&self) -> Option<(VolumeFace, Symbol)> {
+        self.microphone.clone()
+    }
+
+    /// Who records.
+    pub(super) fn microphone_tooltip(&self) -> Option<String> {
+        let recorders = self.client.state().recorders();
+        let names = names_of(recorders);
+        (!names.is_empty()).then(|| format!("Microphone in use\n{}", names.join("\n")))
+    }
+
+    /// The inputs that are recorded from, as they are to be shown.
+    fn recorded(&self) -> Vec<Device> {
+        let state = self.client.state();
+        let mut inputs: Vec<u32> = state.recorders().map(|r| r.stream.device).collect();
+        inputs.sort_unstable();
+        inputs.dedup();
+        inputs
+            .into_iter()
+            .filter_map(|index| state.device(Kind::Input, index))
+            .collect()
+    }
+}
+
+/// Of the programs that record, each once.
+fn names_of<'a>(recorders: impl Iterator<Item = &'a Recorder>) -> Vec<String> {
+    const MOST: usize = 8;
+    let mut names: Vec<String> = Vec::new();
+    for recorder in recorders {
+        let clean = crate::tooltip::prepare(&recorder.name);
+        let name = clean.map_or_else(|| "Unknown program".to_owned(), |(name, _)| name);
+        let name = crate::tooltip::one_line(&name, 60);
+        if names.len() < MOST && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// What is drawn for `sink` where no font has its glyph.
-fn symbol(config: &config::Volume, sink: &Sink) -> Symbol {
+pub(super) fn symbol(config: &config::Volume, sink: &Device) -> Symbol {
     if sink.muted {
         Symbol::Muted
     } else if sink.bluetooth && !config.bluetooth_icon.is_empty() {
@@ -64,7 +111,7 @@ fn symbol(config: &config::Volume, sink: &Sink) -> Symbol {
 }
 
 /// What is drawn for `sink`.
-fn face(config: &config::Volume, sink: &Sink) -> VolumeFace {
+pub(super) fn face(config: &config::Volume, sink: &Device) -> VolumeFace {
     let percent = sink.percent();
     let glyph = if sink.muted {
         &config.muted_icon
@@ -90,47 +137,93 @@ impl App {
     /// Takes over what the sound server says.
     pub(super) fn update_volume(&mut self) {
         if self.ready && !self.outputs.is_empty() {
-            self.volume.start(&self.runtime);
+            let want = Want {
+                output: self.config.shows(Item::Volume),
+                recording: self.config.shows(Item::MicrophoneInUse),
+                panel: false,
+            };
+            self.volume.start(&self.runtime, want);
         }
         if self.volume.client.take_changed() {
             self.show_volume();
+            self.panel.changed = true;
         }
     }
 
-    /// What is shown of the sink, as the configuration has it.
+    /// What is shown of the devices, as the configuration has it.
     pub(super) fn show_volume(&mut self) {
         let sink = self.volume.client.sink();
         let config = &self.config.volume;
         let shown = sink.map(|sink| (face(config, &sink), symbol(config, &sink)));
-        if shown != self.volume.shown {
+        let recorded = self.volume.recorded();
+        let config = &self.config.microphone_in_use;
+        let microphone = (!recorded.is_empty()).then(|| {
+            let muted = recorded.iter().all(|d| d.muted);
+            let (glyph, color) = if muted {
+                (&config.muted_icon, config.muted_color)
+            } else {
+                (&config.icon, config.color)
+            };
+            let face = VolumeFace {
+                mark: Mark::Glyph(glyph.clone()),
+                color,
+                percentage: None,
+            };
+            (face, Symbol::Microphone(muted))
+        });
+        if shown != self.volume.shown || microphone != self.volume.microphone {
             self.volume.shown = shown;
+            self.volume.microphone = microphone;
             self.dirty = true;
         }
     }
 
-    /// Left runs the mixer, middle toggles mute.
+    /// Left opens the panel or runs the configured command, middle toggles mute.
     pub(super) fn volume_click(
         &mut self,
+        item: ItemId,
         button: u32,
         input: (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
         match button {
-            BTN_MIDDLE => self.volume.client.toggle_mute(),
-            BTN_LEFT => {
-                if let Some(command) = self.config.volume.command.clone() {
-                    self.launch_shell(&command, Some(input), queue);
+            BTN_MIDDLE => self.volume.client.change(|state| {
+                if let Some(sink) = state.default_device(Kind::Output) {
+                    state.set_mute(Kind::Output, sink.index, !sink.muted);
                 }
-            }
+            }),
+            BTN_LEFT => match self.config.volume.command.clone() {
+                Some(command) => self.launch_shell(&command, Some(input), queue),
+                None => self.open_volume_panel(item, input, queue),
+            },
             _ => {}
         }
+    }
+
+    /// Mutes the inputs that are recorded from, or, if all are, unmutes them.
+    pub(super) fn microphone_click(&mut self, button: u32) {
+        if button != BTN_LEFT {
+            return;
+        }
+        let recorded = self.volume.recorded();
+        let mute = recorded.iter().any(|d| !d.muted);
+        self.volume.client.change(|state| {
+            for device in &recorded {
+                state.set_mute(Kind::Input, device.index, mute);
+            }
+        });
     }
 
     /// Notches of the wheel, negative for up.
     pub(super) fn volume_scroll(&mut self, notches: i32) {
         if notches != 0 {
             let config = &self.config.volume;
-            self.volume.client.scroll(notches, config.step, config.max);
+            let (step, max) = (config.step, config.max);
+            self.volume.client.change(|state| {
+                if let Some(sink) = state.default_device(Kind::Output) {
+                    state.scroll(Kind::Output, sink.index, notches, step, max);
+                }
+            });
         }
     }
 }
@@ -143,8 +236,9 @@ mod tests {
     #[test]
     fn the_glyph_follows_level_mute_and_bluetooth() {
         let mut config = Config::default().volume;
-        let mut sink = Sink {
+        let mut sink = Device {
             index: 0,
+            monitor: false,
             name: Vec::new(),
             description: String::new(),
             volumes: vec![0],

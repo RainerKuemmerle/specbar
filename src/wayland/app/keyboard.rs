@@ -1,7 +1,7 @@
 //! The keyboard of the seats. The bar's surfaces never ask for it: it has it only while a popup
 //! holds a grab, such as a menu, for which the compositor hands it over. So the keys that arrive
 //! here are meant for that popup: Escape for any, the calendar's keys, and all of them for the
-//! application menu, which alone reads the keymap.
+//! application menu and the volume panel, which read the keymap.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -61,7 +61,9 @@ impl Repeat {
 impl App {
     /// Steps back from what has the keyboard: the innermost submenu, then the menu.
     fn escape(&mut self) {
-        if self.calendar.is_open() {
+        if self.panel.is_open() {
+            self.close_volume_panel();
+        } else if self.calendar.is_open() {
             self.close_calendar();
         } else {
             self.menu_escape();
@@ -70,6 +72,20 @@ impl App {
 
     fn key_pressed(&mut self, code: u32, serial: u32, seat: u32, queue: &QueueHandle<Self>) {
         self.repeat.stop();
+        if self.panel.is_open() {
+            let (rate, delay) = self.repeat.info;
+            if self.panel_key(code, (serial, seat), queue) && rate > 0 {
+                let delay = Duration::from_millis(delay.max(0).unsigned_abs().into());
+                self.repeat.held = Some(Held {
+                    code,
+                    serial,
+                    seat,
+                    next: None,
+                    wait: delay,
+                });
+            }
+            return;
+        }
         if !self.app_menu_open() {
             if code == KEY_ESC {
                 self.escape();
@@ -113,6 +129,10 @@ impl App {
         };
         held.wait = Duration::from_secs(1) / rate.unsigned_abs();
         let (code, input) = (held.code, (held.serial, held.seat));
+        if self.panel.is_open() {
+            self.panel_key(code, input, queue);
+            return;
+        }
         match self.app_menu.keymap.press(code) {
             Some(key) if self.app_menu_open() => self.app_key(key, input, queue),
             _ => self.repeat.stop(),

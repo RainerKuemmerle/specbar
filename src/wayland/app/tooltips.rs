@@ -78,6 +78,9 @@ impl App {
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
             (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
+            (Item::MicrophoneInUse, _) if self.config.microphone_in_use.tooltip => {
+                self.volume.microphone_tooltip()?
+            }
             (Item::Script(_), _) => self.script_tooltip(bar, item)?,
             (Item::Brightness, _) => self.brightness_tooltip()?,
             (Item::KeepAwake, _) => self.keep_awake_tooltip()?,
@@ -135,7 +138,7 @@ impl App {
             self.tooltips.hover.dismiss();
             self.tooltips.delay = None;
         } else {
-            let menu = self.menus.busy() || self.calendar.is_open();
+            let menu = self.menus.busy() || self.calendar.is_open() || self.panel.is_open();
             let wanted = self.pointer.over().filter(|_| !menu).filter(|(bar, item)| {
                 self.tip_text(*bar, *item)
                     .is_some_and(|text| tooltip::prepare(&text).is_some())

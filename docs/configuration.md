@@ -137,12 +137,12 @@ uses it:
 | `surface` | `#181818 85` | Fill of the boxes, tooltips, menus and calendar |
 | `border` | `#303030 85` | Their border |
 | `pressed`, `pressed-border` | `#303030 85`, `#606060 85` | A box while pressed |
-| `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header |
+| `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header, the empty part of the volume's sliders |
 | `highlight`, `highlight-border` | `#cfcfcf`, `#e7e7e7` | Under the pointer, at 15 to 70 % |
-| `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of |
+| `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of; the volume's sliders |
 | `active`, `active-border` | `accent 50`, `highlight-border 50` | The focused window, today |
 | `grid` | `#808080 35` | Lines of the calendar |
-| `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery |
+| `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery; `warning` also the microphone in use |
 | `weekend` | `#e78284` | Weekend days |
 
 The Catppuccin themes also have Catppuccin's names: `rosewater`, `flamingo`, `pink`, `mauve`,
@@ -202,7 +202,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -414,7 +414,8 @@ These clicks cannot be changed:
 - Left click on the free space of a workspace's box: switch to that workspace.
 - Left click on `+N`: focus the first window of the next page, which turns to it.
 - Left click on a launcher icon: start the application. On the clock: run `clock.command`.
-- On the volume: see [`[volume]`](#volume). On a button: its commands.
+- On the volume: see [`[volume]`](#volume). On the microphone in use: see
+  [`[microphone_in_use]`](#microphone_in_use). On a button: its commands.
 
 Right and middle clicks elsewhere do nothing.
 
@@ -579,7 +580,8 @@ Commands are run by `sh -c`, once per event however many monitors there are; `""
 
 ## `[volume]`
 
-The volume of the default output, as one icon. **It is not shown by default:** add `"volume"` to
+The volume of the default output, as one icon, with a [panel](#the-volume-panel) for the
+rest. **It is not shown by default:** add `"volume"` to
 `panel.items`:
 
 ```toml
@@ -597,7 +599,7 @@ and `client.conf` is not read.
 |---|---|
 | Wheel over the icon | Volume up or down by `step` per notch, all channels, keeping the balance |
 | Middle click | Mute or unmute |
-| Left click | Run `command` |
+| Left click | Open or close the [panel](#the-volume-panel), or run `command` if one is set |
 
 Scrolling up stops at `max`. A volume that something else set above `max` is not lowered by
 scrolling up. The percentage is that of the loudest channel. The tooltip gives the device's name,
@@ -620,7 +622,76 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `percentage` | boolean | `false` | `true` | Show the number: under the icon, or beside it in a horizontal bar |
 | `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
-| `command` | string | `"pavucontrol"` | `""` | Run on a left click, by `sh -c`; `""` runs nothing |
+| `command` | string | `""` | `"pavucontrol"` | Run on a left click, by `sh -c`, instead of opening the panel |
+| `mixer_command` | string | `"pavucontrol"` | `"pwvucontrol"` | Run by "Open mixer" in the panel; `""` leaves the entry out |
+| `slider_color` | [colour](#values) | `"accent"` | `"good"` | Of the filled part of the panel's sliders |
+| `track_color` | [colour](#values) | `"selected"` | `"#404040"` | Of the rest of them |
+
+A configuration from before the panel that sets `command` keeps running it on a click.
+`command = ""`, which used to make the click do nothing, now opens the panel.
+
+### The volume panel
+
+A left click on the icon opens it beside the bar. It has:
+
+- **Output:** a mute button, a slider up to `max` with the percentage, and the output devices.
+  The current one is marked; a click on another makes it the default and moves what is playing
+  to it.
+- **Microphone:** the same for the input devices; what is recording moves along. Monitors of
+  outputs are not listed. Without an input device this part is missing.
+- **Open mixer:** runs `mixer_command` and closes the panel.
+
+It follows the server while open, also when a device is plugged in or removed. A click elsewhere,
+on the icon, or <kbd>Esc</kbd> closes it. More devices than fit are reached by the arrows of the
+list or the wheel over it. Only the default devices have a slider; there is no volume for each
+program, and no choice of ports (such as speakers or headphone jack of one card).
+
+| Mouse | Effect |
+|---|---|
+| Press or drag on a slider | Set the volume; the drag goes on outside the panel until release |
+| Wheel over a slider's row | Volume up or down by `step` |
+| Click on a mute button | Mute or unmute |
+| Click on a device | Use it |
+
+| Key | Effect |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> | Volume down or up by `step` |
+| <kbd>Home</kbd> <kbd>End</kbd> | 0 or `max` |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Mark the next control |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Use the marked control |
+| <kbd>m</kbd> | Mute or unmute |
+| <kbd>Esc</kbd> | Close |
+
+Arrows, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>m</kbd> act on the part (output or microphone)
+where the mark is, at first the output. The panel's fonts and background are those of
+[`[menu]`](#menu).
+
+## `[microphone_in_use]`
+
+An icon that is there only while a program records from a microphone. **It is not shown by
+default:** add `"microphone-in-use"` to `panel.items`; `"volume"` is not needed for it.
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "microphone-in-use", "volume", "clock"]
+```
+
+Its tooltip names the programs that record. A left click mutes the microphones they use, and
+the icon changes; another click unmutes them. It does not count a paused recording, the level
+meters of mixers, or a recording of what an output plays. It only knows of recordings that go
+through the sound server: a program that opens the sound card directly is not seen, so its
+absence is no proof that nothing listens.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"active"` | Behind the icon |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `icon` | up to 8 characters | `"\U000F036C"` | `"o"` | While recording |
+| `muted_icon` | up to 8 characters | `"\U000F036D"` | `"x"` | While the recorded microphones are muted |
+| `color` | [colour](#values) | `"warning"` | `"#ff0000"` | Of the icon |
+| `muted_color` | [colour](#values) | `"muted"` | `"text 50"` | While muted |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 
 ## `[brightness]`
 

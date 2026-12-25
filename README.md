@@ -57,7 +57,9 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Battery** as one icon for level and charge, with percentage and time in its tooltip, a
   warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
-  for `pavucontrol` (needs PipeWire's PulseAudio server or PulseAudio).
+  for a panel with sliders for output and microphone, the choice of device and your mixer
+  (needs PipeWire's PulseAudio server or PulseAudio). A **microphone in use** icon can appear
+  while a program records.
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
 - **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
 - **Keyboard layout**, if you add it: `EU`, `DE` and so on, click or wheel to switch (needs a
@@ -114,7 +116,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   against test items and one real application; `nm-applet` only registered there.
   The battery was tried only against a made-up UPower: no real discharge, charge or unplugging.
   The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
-  never with a sound card, real speakers or a bluetooth device. The calendar's clipboard was
+  never with a sound card, real speakers, a microphone or a bluetooth device; so plugging in and
+  choosing real devices is untested. The calendar's clipboard was
   tried with `wl-paste`, not with a clipboard manager in daily use.
 - **CI** is set up but has never run.
 
@@ -129,7 +132,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   [Nerd Font](https://www.nerdfonts.com/) installed, battery and volume use its glyphs; without
   one specbar draws them itself. Glyphs on your own buttons need the font that has them.
 - For the battery: UPower; for its messages `notify-send` and a notification daemon.
-- For the volume: a PulseAudio-compatible sound server; `pavucontrol` for the click.
+- For the volume: a PulseAudio-compatible sound server; `pavucontrol`, or a mixer of your choice,
+  for "Open mixer".
 
 **Workspace boxes are optional and need a patched labwc.** Which window is on which workspace
 comes from an IPC that exists only in the

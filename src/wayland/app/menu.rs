@@ -345,6 +345,7 @@ impl App {
             return;
         };
         self.close_calendar();
+        self.close_volume_panel();
         self.tooltips.dismissed = true;
         self.close_tooltip();
         for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {

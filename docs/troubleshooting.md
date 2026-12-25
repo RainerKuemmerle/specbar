@@ -165,6 +165,11 @@ commands need `notify-send` and a notification daemon.
 
 Nothing is shown if `"volume"` is not in `panel.items`, if there is no sound server, or if the
 server has no default output. `pactl info` shows what the server answers.
+`"microphone-in-use"` shows nothing while nothing records; `pactl list source-outputs` shows what
+does.
+
+The click does not open the panel: `volume.command` is set in your configuration, and runs
+instead. Remove the line, or set it to `""`.
 
 | Message | Meaning |
 |---|---|

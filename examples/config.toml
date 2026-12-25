@@ -20,7 +20,7 @@ theme = "default"
 position = "left"            # "left", "right", "top" or "bottom"; top and bottom are horizontal
 size = 42                    # thickness: the width of a vertical bar, the height of a horizontal one
 items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom or left to right; "taskbar" fills the rest
-# with the volume: ["launcher", "taskbar", "tray", "battery", "volume", "clock"]
+# with the volume: ["launcher", "taskbar", "tray", "microphone-in-use", "battery", "volume", "clock"]
 # with the workspace indicator: ["launcher", "workspaces", "taskbar", "tray", "battery", "clock"]
 padding = [0, 0]             # [x, y]
 spacing = 2                  # between items
@@ -91,7 +91,20 @@ max = 100  # scrolling up stops here
 tooltip = true
 percentage = false # the number under the icon
 percentage_font = "monospace 8"
-command = "pavucontrol" # left click; "" for none
+command = "" # left click: "" opens the panel, a command is run instead
+mixer_command = "pavucontrol" # "Open mixer" in the panel; "" for no entry
+slider_color = "accent"       # the filled part of the panel's sliders
+track_color = "selected"      # and the rest of them
+
+[microphone_in_use] # only with "microphone-in-use" in panel.items
+background = "box"
+padding = [1, 1] # inside the border
+font = "monospace 20"
+icon = "\U000F036C"
+muted_icon = "\U000F036D"
+color = "warning"
+muted_color = "muted"
+tooltip = true
 
 [brightness] # of the screen's backlight; only with "brightness" in panel.items
 background = "box"

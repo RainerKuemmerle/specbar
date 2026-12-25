@@ -203,6 +203,16 @@ impl Popup {
         true
     }
 
+    /// Whether [`Self::draw`] would draw.
+    pub fn ready(&self) -> bool {
+        self.configured && self.awaiting.is_none()
+    }
+
+    /// Whether the compositor has placed it, before which it is not to be moved.
+    pub fn placed(&self) -> bool {
+        self.configured
+    }
+
     pub fn repositioned(&mut self, token: u32) {
         if self.awaiting == Some(token) {
             self.awaiting = None;

@@ -5,8 +5,9 @@
 #   - launcher.apps: the desktop files of your applications
 #   - button.start: runs "fuzzel"; button.screenshot: runs a script of your own at the path given
 #   - locale, date_format and weekdays if you do not want German
-# It expects the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans", and for a click on the
-# volume "pavucontrol".
+# It expects the fonts "UbuntuMono Nerd Font Mono" and "Liberation Sans". "Open mixer" in the
+# volume's panel runs "pavucontrol". For a click on the volume that runs it instead, set
+# command = "pavucontrol" under [volume].
 
 # theme = "catppuccin-frappe" # Catppuccin Frappé with the mauve accent: remove the first "#"
 

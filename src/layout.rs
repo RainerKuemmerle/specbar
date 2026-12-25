@@ -125,7 +125,9 @@ pub struct Advances {
     pub battery: i32,
     /// The volume's glyph, and the widest that its number gets.
     pub volume: [i32; 2],
-    /// The same for the brightness and for keep-awake, which has no number.
+    /// The same for the microphone in use, the brightness and keep-awake; only the brightness
+    /// has a number.
+    pub microphone: [i32; 2],
     pub brightness: [i32; 2],
     pub keep_awake: [i32; 2],
     /// The keyboard layout's short name.
@@ -193,6 +195,9 @@ pub struct Content<'a> {
     pub volume: Option<&'a VolumeFace>,
     /// Of the volume's two fonts.
     pub volume_metrics: [LineMetrics; 2],
+    /// `None` while nothing records.
+    pub microphone: Option<&'a VolumeFace>,
+    pub microphone_metrics: [LineMetrics; 2],
     pub brightness: Option<&'a VolumeFace>,
     pub brightness_metrics: [LineMetrics; 2],
     /// The button, and whether it is on.
@@ -254,7 +259,7 @@ pub fn layout(
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
             Item::Battery => Some(battery_length(config, axis, content)),
-            Item::Volume | Item::Brightness | Item::KeepAwake => {
+            Item::Volume | Item::MicrophoneInUse | Item::Brightness | Item::KeepAwake => {
                 Some(level(config, content, *item).map_or(0, |level| level.length(axis)))
             }
             Item::Workspaces => Some(indicator.length),
@@ -418,7 +423,7 @@ pub fn layout(
                     targets.push(Target { id, rect });
                 }
             }
-            Item::Volume | Item::Brightness | Item::KeepAwake => {
+            Item::Volume | Item::MicrophoneInUse | Item::Brightness | Item::KeepAwake => {
                 if let Some(level) = level(config, content, *item)
                     && length > 0
                 {
@@ -1181,6 +1186,18 @@ fn level<'a>(config: &'a Config, content: &Content<'a>, item: Item) -> Option<Le
             font: &config.volume.font,
             percentage_font: &config.volume.percentage_font,
         },
+        Item::MicrophoneInUse => {
+            let table = &config.microphone_in_use;
+            Level {
+                face: content.microphone?,
+                metrics: content.microphone_metrics,
+                advances: content.advances.microphone,
+                background: table.background,
+                padding: table.padding,
+                font: &table.font,
+                percentage_font: &table.font,
+            }
+        }
         Item::Brightness => Level {
             face: content.brightness?,
             metrics: content.brightness_metrics,
@@ -1490,6 +1507,8 @@ mod tests {
             battery_metrics: METRICS[1],
             volume: None,
             volume_metrics: Default::default(),
+            microphone: None,
+            microphone_metrics: Default::default(),
             brightness: None,
             brightness_metrics: Default::default(),
             keep_awake: None,

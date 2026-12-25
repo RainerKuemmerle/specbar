@@ -88,6 +88,7 @@ impl App {
         // Nothing that is open or under the pointer need exist in the new one.
         self.close_menu();
         self.close_calendar();
+        self.close_volume_panel();
         self.forget_tooltip();
         self.pointer = Pointer::default();
         self.scroll = Scroll::default();
@@ -102,6 +103,7 @@ impl App {
         self.metrics = Default::default();
         self.battery_metrics = None;
         self.volume_metrics = None;
+        self.microphone_metrics = None;
         self.brightness_metrics = None;
         self.keep_awake_metrics = None;
         self.indicator_metrics = None;
@@ -117,7 +119,7 @@ impl App {
         if toggled(Item::Tray) {
             self.tray = super::TrayState::new(&self.config);
         }
-        if toggled(Item::Volume) {
+        if toggled(Item::Volume) || toggled(Item::MicrophoneInUse) {
             self.volume = super::VolumeState::new(&self.config);
         }
         if toggled(Item::Brightness) || self.config.brightness.device != old.brightness.device {

@@ -1,6 +1,7 @@
 //! The connection to the sound server, on the loop and never blocking: it subscribes to changes,
-//! reads the default sink when something changed, sends what the user asks for, and reconnects
-//! with a growing delay. There is no timer unless a reply is awaited or a reconnect is due.
+//! reads what is wanted of it when something changed, sends what the user asks for, and
+//! reconnects with a growing delay. There is no timer unless a reply is awaited or a reconnect is
+//! due.
 
 use std::io::{Read, Write as _};
 use std::os::unix::net::UnixStream;
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 use zruntime::{AsyncIo, Runtime, Shared, Sleep};
 
 use super::protocol::{self, Decoder, Invalid, Message, Reader};
-use super::{Sink, State, Write};
+use super::{Device, Kind, Snapshot, State, Write};
 
 /// The length of PulseAudio's authentication cookie.
 const COOKIE: usize = 256;
@@ -82,13 +83,48 @@ fn cookie() -> Vec<u8> {
         .unwrap_or_else(|| vec![0; COOKIE])
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What is to be known of the server, which decides what is subscribed and asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Want {
+    /// The default output.
+    pub output: bool,
+    /// What records, and from which inputs.
+    pub recording: bool,
+    /// All outputs and inputs.
+    pub panel: bool,
+}
+
+impl Want {
+    fn mask(self) -> u32 {
+        let bit = |wanted, bit| if wanted { bit } else { 0 };
+        protocol::MASK_SERVER
+            | bit(self.output || self.panel, protocol::MASK_SINK)
+            | bit(self.recording || self.panel, protocol::MASK_SOURCE)
+            | bit(self.recording, protocol::MASK_SOURCE_OUTPUT)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Request {
     Auth,
     Name,
     Subscribe,
     ServerInfo,
     SinkInfo,
+    Sinks,
+    Sources,
+    Recorders,
+    /// The streams that are to move to the device of this name, just made the default.
+    Streams(Kind, Vec<u8>),
+}
+
+/// The queries of one look at the server, taken over once all are answered.
+struct Cycle {
+    snapshot: Snapshot,
+    /// The tag of its first query.
+    tag: u32,
+    /// Replies still to come.
+    left: usize,
 }
 
 struct Link {
@@ -98,14 +134,17 @@ struct Link {
     out: Vec<u8>,
     /// Of the last request.
     tag: u32,
+    /// The protocol version both speak.
+    version: u32,
     /// Sent and not answered; writes are counted by the state.
     awaited: Vec<(u32, Request)>,
     subscribed: bool,
     /// Something changed since the last query was sent.
     stale: bool,
+    cycle: Option<Cycle>,
     deadline: Option<Pin<Box<Sleep<Shared>>>>,
     since: Instant,
-    /// The default sink, or that there is none, has been read.
+    /// The first whole look has been had.
     told: bool,
 }
 
@@ -118,9 +157,16 @@ impl Link {
         self.tag
     }
 
-    fn request(&mut self, request: Request, command: u32, build: impl FnOnce(&mut Message)) {
+    fn request(&mut self, request: Request, command: u32, build: impl FnOnce(&mut Message)) -> u32 {
         let tag = self.send(command, build);
         self.awaited.push((tag, request));
+        tag
+    }
+
+    fn subscribe(&mut self, mask: u32) {
+        self.request(Request::Subscribe, protocol::SUBSCRIBE, |m| m.u32(mask));
+        self.subscribed = true;
+        self.stale = true;
     }
 
     /// Queues what is due: a query after a change, and what the user asked for.
@@ -128,66 +174,80 @@ impl Link {
         if !self.subscribed {
             return;
         }
-        if self.stale
-            && !self
-                .awaited
-                .iter()
-                .any(|a| matches!(a.1, Request::ServerInfo | Request::SinkInfo))
-        {
+        if self.stale && self.cycle.is_none() {
             self.stale = false;
-            self.request(Request::ServerInfo, protocol::GET_SERVER_INFO, |_| {});
+            let tag = self.request(Request::ServerInfo, protocol::GET_SERVER_INFO, |_| {});
+            self.cycle = Some(Cycle {
+                snapshot: Snapshot::default(),
+                tag,
+                left: 1,
+            });
         }
         let tag = self.tag.wrapping_add(1) % protocol::NONE;
         match state.write(tag) {
-            Some(Write::Volume(sink, volumes)) => {
-                self.send(protocol::SET_SINK_VOLUME, |m| {
-                    m.u32(sink);
+            Some(Write::Volume(kind, index, volumes)) => {
+                let command = [protocol::SET_SINK_VOLUME, protocol::SET_SOURCE_VOLUME];
+                self.send(command[kind as usize], |m| {
+                    m.u32(index);
                     m.string(None);
                     m.volumes(&volumes);
                 });
             }
-            Some(Write::Mute(sink, mute)) => {
-                self.send(protocol::SET_SINK_MUTE, |m| {
-                    m.u32(sink);
+            Some(Write::Mute(kind, index, mute)) => {
+                let command = [protocol::SET_SINK_MUTE, protocol::SET_SOURCE_MUTE];
+                self.send(command[kind as usize], |m| {
+                    m.u32(index);
                     m.string(None);
                     m.boolean(mute);
                 });
+            }
+            Some(Write::Default(kind, name)) => {
+                let command = [protocol::SET_DEFAULT_SINK, protocol::SET_DEFAULT_SOURCE];
+                self.send(command[kind as usize], |m| m.string(Some(&name)));
+                // Answered after it, so that a refusal is known by then.
+                let list = [
+                    protocol::GET_SINK_INPUT_INFO_LIST,
+                    protocol::GET_SOURCE_OUTPUT_INFO_LIST,
+                ];
+                self.request(Request::Streams(kind, name), list[kind as usize], |_| {});
             }
             None => {}
         }
     }
 
     /// One message of the server.
-    fn take(&mut self, payload: &[u8], state: &mut State) -> Result<(), String> {
+    fn take(&mut self, payload: &[u8], state: &mut State, want: Want) -> Result<(), String> {
         let invalid = |e: Invalid| e.to_string();
         let (command, tag, mut rest) = protocol::head(payload).map_err(invalid)?;
         match command {
             protocol::SUBSCRIBE_EVENT => {
                 let event = rest.u32().map_err(invalid)?;
                 let index = rest.u32().map_err(invalid)?;
-                let ours = state.shown().is_none_or(|sink| sink.index == index);
-                // The server (7), or a sink (0): any that comes or goes, else ours.
+                let ours = || {
+                    let default = state.default_device(Kind::Output);
+                    default.is_none_or(|sink| sink.index == index)
+                };
+                // The server (7); a sink (0): any that comes or goes, else ours, or any while
+                // all are shown; a source (1) and what records (3).
                 self.stale |= match (event & 0x0f, event & 0x30) {
                     (7, _) => true,
-                    (0, 0x10) => ours,
-                    (0, _) => true,
+                    (0, 0x10) => want.panel || want.output && ours(),
+                    (0, _) => want.panel || want.output,
+                    (1, _) => want.panel || want.recording,
+                    (3, _) => want.recording,
                     _ => false,
                 };
             }
             protocol::REPLY | protocol::ERROR => {
                 let error = command == protocol::ERROR;
                 // Only an answer to a request moves the deadline.
-                if state.answered(tag) {
+                if state.answered(tag, error) {
                     self.deadline = None;
-                    // Refused: what was asked is not so.
-                    if error {
-                        state.forget();
-                    }
                     self.stale = true;
                 } else if let Some(at) = self.awaited.iter().position(|a| a.0 == tag) {
                     let (_, request) = self.awaited.remove(at);
                     self.deadline = None;
-                    self.answer(request, tag, (!error).then_some(rest), state)?;
+                    self.answer(request, (!error).then_some(rest), state, want)?;
                 }
             }
             _ => {}
@@ -199,9 +259,9 @@ impl Link {
     fn answer(
         &mut self,
         request: Request,
-        tag: u32,
         reply: Option<Reader<'_>>,
         state: &mut State,
+        want: Want,
     ) -> Result<(), String> {
         let invalid = |e: Invalid| e.to_string();
         match (request, reply) {
@@ -210,45 +270,137 @@ impl Link {
                 if version < protocol::OLDEST {
                     return Err(format!("protocol version {version} is too old"));
                 }
+                self.version = version.min(protocol::VERSION);
                 self.request(Request::Name, protocol::SET_CLIENT_NAME, |m| {
                     m.properties(&[("application.name", "specbar")]);
                 });
             }
-            (Request::Name, Some(_)) => {
-                self.request(Request::Subscribe, protocol::SUBSCRIBE, |m| {
-                    m.u32(protocol::SUBSCRIPTION);
-                });
-                self.subscribed = true;
-                self.stale = true;
-            }
+            (Request::Name, Some(_)) => self.subscribe(want.mask()),
             (Request::Subscribe, Some(_)) => {}
             (Request::Auth | Request::Name | Request::Subscribe, None) => {
                 return Err("the server refused the connection".to_owned());
             }
-            (Request::ServerInfo, Some(reply)) => {
-                match protocol::default_sink(reply).map_err(invalid)? {
-                    Some(name) => {
-                        self.request(Request::SinkInfo, protocol::GET_SINK_INFO, |m| {
-                            m.u32(protocol::NONE);
-                            m.string(Some(&name));
-                        });
-                    }
-                    None => self.read(None, tag, state),
+            (Request::ServerInfo, reply) => {
+                let Some(cycle) = &mut self.cycle else {
+                    return Ok(());
+                };
+                if let Some(reply) = reply {
+                    cycle.snapshot.defaults = protocol::defaults(reply).map_err(invalid)?;
                 }
+                let default = cycle.snapshot.defaults[0].clone();
+                let mut more = 0;
+                if want.panel {
+                    self.request(Request::Sinks, protocol::GET_SINK_INFO_LIST, |_| {});
+                    more += 1;
+                } else if let Some(name) = default.filter(|_| want.output) {
+                    self.request(Request::SinkInfo, protocol::GET_SINK_INFO, |m| {
+                        m.u32(protocol::NONE);
+                        m.string(Some(&name));
+                    });
+                    more += 1;
+                }
+                if want.panel || want.recording {
+                    self.request(Request::Sources, protocol::GET_SOURCE_INFO_LIST, |_| {});
+                    more += 1;
+                }
+                if want.recording {
+                    let command = protocol::GET_SOURCE_OUTPUT_INFO_LIST;
+                    self.request(Request::Recorders, command, |_| {});
+                    more += 1;
+                }
+                if let Some(cycle) = &mut self.cycle {
+                    cycle.left = more + 1;
+                }
+                self.answered_one(state);
             }
-            (Request::SinkInfo, Some(reply)) => {
-                let sink = protocol::sink(reply).map_err(invalid)?;
-                self.read(Some(sink), tag, state);
+            (
+                request @ (Request::SinkInfo
+                | Request::Sinks
+                | Request::Sources
+                | Request::Recorders),
+                reply,
+            ) => {
+                let version = self.version;
+                let Some(cycle) = &mut self.cycle else {
+                    return Ok(());
+                };
+                let [outputs, inputs] = &mut cycle.snapshot.devices;
+                // An error: no such sink, or no information.
+                if let Some(reply) = reply {
+                    match request {
+                        Request::SinkInfo => {
+                            let sink = protocol::sink(reply, version).map_err(invalid)?;
+                            outputs.extend(sink);
+                        }
+                        Request::Sinks => {
+                            *outputs = protocol::devices(reply, version, false).map_err(invalid)?;
+                        }
+                        Request::Sources => {
+                            *inputs = protocol::devices(reply, version, true).map_err(invalid)?;
+                        }
+                        _ => {
+                            cycle.snapshot.recorders =
+                                protocol::source_outputs(reply, version).map_err(invalid)?;
+                        }
+                    }
+                }
+                self.answered_one(state);
             }
-            // No such sink, or no information.
-            (Request::ServerInfo | Request::SinkInfo, None) => self.read(None, tag, state),
+            (Request::Streams(kind, name), Some(reply)) => {
+                self.move_streams(kind, &name, reply, state)?;
+            }
+            (Request::Streams(..), None) => {}
         }
         Ok(())
     }
 
-    fn read(&mut self, sink: Option<Sink>, tag: u32, state: &mut State) {
-        state.read(sink, tag);
-        self.told = true;
+    fn answered_one(&mut self, state: &mut State) {
+        let Some(cycle) = &mut self.cycle else {
+            return;
+        };
+        cycle.left -= 1;
+        if cycle.left == 0
+            && let Some(cycle) = self.cycle.take()
+        {
+            state.read(cycle.snapshot, cycle.tag);
+            self.told = true;
+        }
+    }
+
+    /// Moves what programs play, or what records from a microphone, to the device `name`, unless
+    /// it was not made the default.
+    fn move_streams(
+        &mut self,
+        kind: Kind,
+        name: &[u8],
+        reply: Reader<'_>,
+        state: &State,
+    ) -> Result<(), String> {
+        let invalid = |e: Invalid| e.to_string();
+        let Some(target) = state.default_device(kind).filter(|d| d.name == name) else {
+            return Ok(());
+        };
+        let streams = match kind {
+            Kind::Output => protocol::sink_inputs(reply, self.version).map_err(invalid)?,
+            Kind::Input => protocol::source_outputs(reply, self.version)
+                .map_err(invalid)?
+                .into_iter()
+                .filter(|r| !r.meter && !state.is_monitor(r.stream.device))
+                .map(|r| r.stream)
+                .collect(),
+        };
+        let command = [protocol::MOVE_SINK_INPUT, protocol::MOVE_SOURCE_OUTPUT];
+        for stream in streams {
+            if stream.client != protocol::NONE && stream.device != target.index {
+                // Not waited for: one that cannot move stays where it is.
+                self.send(command[kind as usize], |m| {
+                    m.u32(stream.index);
+                    m.u32(protocol::NONE);
+                    m.string(Some(name));
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Writes what is queued, as far as the socket takes it.
@@ -270,7 +422,12 @@ impl Link {
     }
 
     /// One round: at most one read, so that a flood cannot hold the loop. Ready after a read.
-    fn serve(&mut self, cx: &mut Context<'_>, state: &mut State) -> Result<Poll<()>, String> {
+    fn serve(
+        &mut self,
+        cx: &mut Context<'_>,
+        state: &mut State,
+        want: Want,
+    ) -> Result<Poll<()>, String> {
         self.queue(state);
         self.flush(cx)?;
         let mut chunk = [0; 16 * 1024];
@@ -283,7 +440,7 @@ impl Link {
                 self.decoder.push(&chunk[..count]);
                 while let Some(payload) = self.decoder.message().map_err(|e| e.to_string())? {
                     let payload = payload.to_vec();
-                    self.take(&payload, state)?;
+                    self.take(&payload, state, want)?;
                 }
                 self.queue(state);
                 self.flush(cx)?;
@@ -308,6 +465,7 @@ pub struct Client {
     timing: Timing,
     connection: Connection,
     state: State,
+    want: Want,
     changed: bool,
     delay: Duration,
     /// The first connection has not yet failed.
@@ -323,6 +481,7 @@ impl Client {
             timing: Timing::default(),
             connection: Connection::Off,
             state: State::default(),
+            want: Want::default(),
             changed: false,
             delay: Duration::ZERO,
             starting: false,
@@ -330,10 +489,16 @@ impl Client {
     }
 
     /// Connects to `path`; without one the client does nothing, ever.
-    pub fn new(runtime: &Runtime<Shared>, path: Option<PathBuf>, timing: Timing) -> Self {
+    pub fn new(
+        runtime: &Runtime<Shared>,
+        path: Option<PathBuf>,
+        want: Want,
+        timing: Timing,
+    ) -> Self {
         let mut client = Self {
             runtime: Some(runtime.clone()),
             path,
+            want,
             timing,
             delay: timing.first,
             starting: true,
@@ -343,24 +508,34 @@ impl Client {
         client
     }
 
-    /// The default sink, as it is to be shown; `None` without one or without a server.
-    pub fn sink(&self) -> Option<Sink> {
-        self.state.shown()
+    /// Subscribes to as much as is wanted now, and looks again.
+    pub fn set_want(&mut self, want: Want) {
+        if std::mem::replace(&mut self.want, want) != want
+            && let Connection::Connected(link) = &mut self.connection
+            && link.subscribed
+        {
+            link.subscribe(want.mask());
+        }
     }
 
-    /// Whether [`Self::sink`] may have changed since the last call.
+    /// What is known and asked. Changes are sent by the next [`Self::poll`].
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// The default output, as it is to be shown; `None` without one or without a server.
+    pub fn sink(&self) -> Option<Device> {
+        self.state.default_device(Kind::Output)
+    }
+
+    /// Whether what [`Self::state`] tells may have changed since the last call.
     pub fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
     }
 
-    /// Notches of the wheel, negative for up. Sent by the next [`Self::poll`].
-    pub fn scroll(&mut self, notches: i32, step: u32, max: u32) {
-        self.state.scroll(notches, step, max);
-        self.changed = true;
-    }
-
-    pub fn toggle_mute(&mut self) {
-        self.state.toggle_mute();
+    /// Changes what is shown and asks the server for it.
+    pub fn change(&mut self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state);
         self.changed = true;
     }
 
@@ -376,9 +551,11 @@ impl Client {
                     decoder: Decoder::default(),
                     out: Vec::new(),
                     tag: 0,
+                    version: protocol::OLDEST,
                     awaited: Vec::new(),
                     subscribed: false,
                     stale: false,
+                    cycle: None,
                     deadline: None,
                     since: Instant::now(),
                     told: false,
@@ -427,7 +604,7 @@ impl Client {
                 Poll::Ready(())
             }
             Connection::Connected(link) => {
-                let mut result = link.serve(cx, &mut self.state);
+                let mut result = link.serve(cx, &mut self.state, self.want);
                 if result == Ok(Poll::Ready(())) {
                     self.changed = true;
                 }

@@ -2,17 +2,25 @@
 //! nonsense. It speaks as much of PulseAudio's protocol as the bar uses. It is driven by lines:
 //!
 //! ```text
-//! sink NAME KEY=VALUE ...  add or change an output: vol=40 or vol=40,20 (percent per channel),
-//!                          mute=0|1, desc=TEXT (to the end of the line), bt=0|1
-//! remove NAME
-//! default NAME             NAME "none" for no default
-//! hang on | hang off       stop answering
-//! hold on | hold off       keep back the replies to writes, then send them
-//! refuse on | refuse off   answer writes with an error
-//! garbage | huge | cut     send nonsense, an absurd frame, half a frame
-//! unknown                  send messages and events that the bar does not know
-//! drop                     close all connections
-//! stop | start             remove the socket, and listen again
+//! sink NAME KEY=VALUE ...    add or change an output: vol=40 or vol=40,20 (percent per
+//!                            channel), mute=0|1, bt=0|1, desc=TEXT (to the end of the line)
+//! source NAME KEY=VALUE ...  the same for an input, and monitor=1 for an output's monitor
+//! remove NAME                an output or input
+//! default NAME               the default output; "none" for none
+//! input NAME                 the default input
+//! play ID SINK [server]      a stream that plays; "server" for one without a program
+//! record ID SOURCE KEY=VALUE ...  a stream that records: corked=1, meter=1, app=TEXT (to the
+//!                            end of the line)
+//! end ID                     a stream of either kind goes
+//! version N                  the protocol version said to the next client
+//! hang on | hang off         stop answering
+//! hold on | hold off         keep back the replies to writes, then send them
+//! refuse on | refuse off     answer writes with an error
+//! garbage | huge | cut       send nonsense, an absurd frame, half a frame
+//! badlist                    answer the next list with half of it
+//! unknown                    send messages and events that the bar does not know
+//! drop                       close all connections
+//! stop | start               remove the socket, and listen again
 //! ```
 #![allow(dead_code)] // each user takes its own part
 
@@ -24,7 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use specbar::volume::protocol::{self, Decoder, Message, Reader};
-use specbar::volume::{NORM, Sink, percent, scaled};
+use specbar::volume::{Device, NORM, Stream, percent, scaled};
 
 /// `invalid request` of PulseAudio's error codes, and `no such entity`.
 const INVALID: u32 = 3;
@@ -32,17 +40,27 @@ const NO_ENTITY: u32 = 5;
 
 #[derive(Default)]
 struct State {
-    sinks: Vec<Sink>,
-    default: Option<String>,
+    /// Outputs and inputs.
+    devices: [Vec<Device>; 2],
+    defaults: [Option<String>; 2],
+    /// Streams that play.
+    playing: Vec<Stream>,
+    /// Streams that record, with their properties and whether paused or a meter.
+    recording: Vec<(Stream, String, bool, bool)>,
     next: u32,
-    /// Connections that are open, and whether each has subscribed.
-    peers: Vec<(u64, UnixStream, bool)>,
+    version: Option<u32>,
+    /// Connections that are open, and what each has subscribed to.
+    peers: Vec<(u64, UnixStream, u32)>,
     accepted: u64,
     /// Every request that changes something, such as `volume NAME 40,20` or `mute NAME 1`.
     writes: Vec<String>,
+    /// Every subscription asked for, and every list.
+    masks: Vec<u32>,
+    lists: Vec<u32>,
     hang: bool,
     hold: bool,
     refuse: bool,
+    badlist: bool,
     held: Vec<(u64, Vec<u8>)>,
     listening: bool,
 }
@@ -81,7 +99,7 @@ impl Server {
                             let mut state = lock(&state);
                             state.accepted += 1;
                             let id = state.accepted;
-                            state.peers.push((id, peer.try_clone().unwrap(), false));
+                            state.peers.push((id, peer.try_clone().unwrap(), 0));
                             id
                         };
                         let state = Arc::clone(&state);
@@ -100,7 +118,17 @@ impl Server {
 
     /// How many clients have subscribed and are still there.
     pub fn subscribers(&self) -> usize {
-        lock(&self.state).peers.iter().filter(|p| p.2).count()
+        lock(&self.state).peers.iter().filter(|p| p.2 != 0).count()
+    }
+
+    /// The subscription masks asked for, in order.
+    pub fn masks(&self) -> Vec<u32> {
+        lock(&self.state).masks.clone()
+    }
+
+    /// The commands of the lists asked for, in order.
+    pub fn lists(&self) -> Vec<u32> {
+        lock(&self.state).lists.clone()
     }
 
     pub fn writes(&self) -> Vec<String> {
@@ -132,17 +160,34 @@ impl Server {
         }
         let mut state = lock(&self.state);
         match word {
-            "sink" => sink(&mut state, rest),
+            "sink" => device(&mut state, 0, rest),
+            "source" => device(&mut state, 1, rest),
             "remove" => {
-                if let Some(at) = state.sinks.iter().position(|s| s.name == rest.as_bytes()) {
-                    let index = state.sinks.remove(at).index;
-                    event(&mut state, 0x20, index);
+                for kind in 0..2 {
+                    let found = state.devices[kind]
+                        .iter()
+                        .position(|d| d.name == rest.as_bytes());
+                    if let Some(at) = found {
+                        let index = state.devices[kind].remove(at).index;
+                        event(&mut state, 0x20 | kind as u32, index);
+                    }
                 }
             }
-            "default" => {
-                state.default = (rest != "none").then(|| rest.to_owned());
+            "default" | "input" => {
+                let kind = usize::from(word == "input");
+                state.defaults[kind] = (rest != "none").then(|| rest.to_owned());
                 event(&mut state, 0x17, protocol::NONE);
             }
+            "play" | "record" => stream(&mut state, word == "record", rest),
+            "end" => {
+                let index: u32 = rest.parse().unwrap();
+                state.playing.retain(|s| s.index != index);
+                state.recording.retain(|s| s.0.index != index);
+                event(&mut state, 0x22, index);
+                event(&mut state, 0x23, index);
+            }
+            "version" => state.version = rest.parse().ok(),
+            "badlist" => state.badlist = true,
             "hang" => state.hang = on,
             "refuse" => state.refuse = on,
             "hold" => {
@@ -206,14 +251,16 @@ fn event(state: &mut State, kind: u32, index: u32) {
     message.u32(kind);
     message.u32(index);
     let frame = message.frame();
-    for (_, peer, subscribed) in &mut state.peers {
-        if *subscribed {
+    // Sink, source, sink input, source output; the server's facility 7 has bit 0x80.
+    let bit = 1 << (kind & 0x0f);
+    for (_, peer, mask) in &mut state.peers {
+        if *mask & bit != 0 {
             let _ = peer.write_all(&frame);
         }
     }
 }
 
-fn sink(state: &mut State, words: &str) {
+fn device(state: &mut State, kind: usize, words: &str) {
     let (words, description) = match words.split_once("desc=") {
         Some((words, description)) => (words, Some(description)),
         None => (words, None),
@@ -222,38 +269,84 @@ fn sink(state: &mut State, words: &str) {
     let Some(name) = words.next() else {
         return;
     };
-    let known = state.sinks.iter().position(|s| s.name == name.as_bytes());
+    let known = state.devices[kind]
+        .iter()
+        .position(|s| s.name == name.as_bytes());
     let at = known.unwrap_or_else(|| {
         state.next += 1;
-        state.sinks.push(Sink {
-            index: state.next,
+        let index = state.next;
+        state.devices[kind].push(Device {
+            index,
             name: name.as_bytes().to_vec(),
             description: name.to_owned(),
             volumes: vec![NORM / 2; 2],
             muted: false,
             bluetooth: false,
+            monitor: false,
         });
-        state.sinks.len() - 1
+        state.devices[kind].len() - 1
     });
-    let sink = &mut state.sinks[at];
+    let device = &mut state.devices[kind][at];
     for word in words {
         match word.split_once('=') {
             Some(("vol", value)) => {
-                sink.volumes = value
+                device.volumes = value
                     .split(',')
                     .map(|v| scaled(&[1], v.parse().unwrap())[0])
                     .collect();
             }
-            Some(("mute", value)) => sink.muted = value == "1",
-            Some(("bt", value)) => sink.bluetooth = value == "1",
-            _ => panic!("sink {name}: {word}?"),
+            Some(("mute", value)) => device.muted = value == "1",
+            Some(("bt", value)) => device.bluetooth = value == "1",
+            Some(("monitor", value)) => device.monitor = value == "1",
+            _ => panic!("{name}: {word}?"),
         }
     }
     if let Some(description) = description {
-        sink.description = description.to_owned();
+        device.description = description.to_owned();
     }
-    let index = sink.index;
-    event(state, if known.is_some() { 0x10 } else { 0 }, index);
+    let index = device.index;
+    let change = if known.is_some() { 0x10 } else { 0 };
+    event(state, change | kind as u32, index);
+}
+
+fn stream(state: &mut State, records: bool, words: &str) {
+    let (words, app) = match words.split_once("app=") {
+        Some((words, app)) => (words, app),
+        None => (words, "Recorder"),
+    };
+    let mut words = words.split_whitespace();
+    let index: u32 = words.next().unwrap().parse().unwrap();
+    let name = words.next().unwrap();
+    let kind = usize::from(records);
+    let device = state.devices[kind]
+        .iter()
+        .find(|d| d.name == name.as_bytes())
+        .map_or(protocol::NONE, |d| d.index);
+    let mut stream = Stream {
+        index,
+        device,
+        client: 1,
+    };
+    let (mut corked, mut meter) = (false, false);
+    for word in words {
+        match word {
+            "server" => stream.client = protocol::NONE,
+            "corked=1" => corked = true,
+            "meter=1" => meter = true,
+            _ => {}
+        }
+    }
+    if records {
+        state.recording.retain(|s| s.0.index != index);
+        state
+            .recording
+            .push((stream, app.to_owned(), corked, meter));
+        event(state, 0x03, index);
+    } else {
+        state.playing.retain(|s| s.index != index);
+        state.playing.push(stream);
+        event(state, 0x02, index);
+    }
 }
 
 fn serve(state: &Mutex<State>, id: u64, mut peer: UnixStream) {
@@ -280,12 +373,15 @@ fn answer(state: &mut State, id: u64, command: u32, tag: u32, mut request: Reade
         reply
     };
     let mut write = false;
+    let version = state.version.unwrap_or(35).min(protocol::VERSION);
     match command {
-        protocol::AUTH => reply.u32(35),
+        protocol::AUTH => reply.u32(state.version.unwrap_or(35)),
         protocol::SET_CLIENT_NAME => reply.u32(1),
         protocol::SUBSCRIBE => {
+            let mask = request.u32().unwrap();
+            state.masks.push(mask);
             if let Some(peer) = state.peers.iter_mut().find(|p| p.0 == id) {
-                peer.2 = true;
+                peer.2 = mask;
             }
         }
         protocol::GET_SERVER_INFO => {
@@ -293,42 +389,86 @@ fn answer(state: &mut State, id: u64, command: u32, tag: u32, mut request: Reade
                 reply.string(Some(text.as_bytes()));
             }
             reply.sample_spec(2, 48000);
-            reply.string(state.default.as_ref().map(|d| d.as_bytes()));
-            reply.string(None);
+            for default in &state.defaults {
+                reply.string(default.as_ref().map(|d| d.as_bytes()));
+            }
             reply.u32(0);
             reply.channel_map(2);
         }
         protocol::GET_SINK_INFO => {
             let _index = request.u32();
             let name = request.string().unwrap().unwrap_or_default();
-            match state.sinks.iter().find(|s| s.name == name) {
-                Some(sink) => protocol::write_sink(&mut reply, sink),
+            match state.devices[0].iter().find(|s| s.name == name) {
+                Some(sink) => protocol::write_device(&mut reply, sink, version, false),
                 None => reply = error(NO_ENTITY),
             }
         }
-        protocol::SET_SINK_VOLUME | protocol::SET_SINK_MUTE => {
+        protocol::GET_SINK_INFO_LIST | protocol::GET_SOURCE_INFO_LIST => {
+            state.lists.push(command);
+            let source = command == protocol::GET_SOURCE_INFO_LIST;
+            for device in &state.devices[usize::from(source)] {
+                protocol::write_device(&mut reply, device, version, source);
+            }
+        }
+        protocol::GET_SINK_INPUT_INFO_LIST => {
+            state.lists.push(command);
+            for stream in &state.playing {
+                protocol::write_sink_input(&mut reply, stream, version);
+            }
+        }
+        protocol::GET_SOURCE_OUTPUT_INFO_LIST => {
+            state.lists.push(command);
+            for (stream, app, corked, meter) in &state.recording {
+                let id = if *meter {
+                    "org.PulseAudio.pavucontrol"
+                } else {
+                    "a.program"
+                };
+                let properties = [("application.name", app.as_str()), ("application.id", id)];
+                protocol::write_source_output(
+                    &mut reply,
+                    stream,
+                    &properties,
+                    *corked,
+                    None,
+                    version,
+                );
+            }
+        }
+        protocol::SET_SINK_VOLUME
+        | protocol::SET_SINK_MUTE
+        | protocol::SET_SOURCE_VOLUME
+        | protocol::SET_SOURCE_MUTE => {
             write = true;
             let index = request.u32().unwrap();
             request.string().unwrap();
             let refuse = state.refuse;
+            let kind = usize::from(matches!(
+                command,
+                protocol::SET_SOURCE_VOLUME | protocol::SET_SOURCE_MUTE
+            ));
+            let volume = matches!(
+                command,
+                protocol::SET_SINK_VOLUME | protocol::SET_SOURCE_VOLUME
+            );
             let mut changed = None;
             let mut log = None;
-            if let Some(sink) = state.sinks.iter_mut().find(|s| s.index == index) {
-                let name = String::from_utf8_lossy(&sink.name).into_owned();
-                if command == protocol::SET_SINK_VOLUME {
+            if let Some(device) = state.devices[kind].iter_mut().find(|s| s.index == index) {
+                let name = String::from_utf8_lossy(&device.name).into_owned();
+                if volume {
                     let volumes = request.volumes().unwrap();
                     let each: Vec<String> =
                         volumes.iter().map(|v| percent(&[*v]).to_string()).collect();
                     log = Some(format!("volume {name} {}", each.join(",")));
                     if !refuse {
-                        sink.volumes = volumes;
+                        device.volumes = volumes;
                         changed = Some(index);
                     }
                 } else {
                     let mute = request.boolean().unwrap();
                     log = Some(format!("mute {name} {}", u8::from(mute)));
                     if !refuse {
-                        sink.muted = mute;
+                        device.muted = mute;
                         changed = Some(index);
                     }
                 }
@@ -337,14 +477,69 @@ fn answer(state: &mut State, id: u64, command: u32, tag: u32, mut request: Reade
             if refuse {
                 reply = error(INVALID);
             } else if let Some(index) = changed {
-                event(state, 0x10, index);
+                event(state, 0x10 | kind as u32, index);
             } else {
                 reply = error(NO_ENTITY);
             }
         }
+        protocol::SET_DEFAULT_SINK | protocol::SET_DEFAULT_SOURCE => {
+            write = true;
+            let kind = usize::from(command == protocol::SET_DEFAULT_SOURCE);
+            let name = request.string().unwrap().unwrap_or_default();
+            let name = String::from_utf8_lossy(name).into_owned();
+            let word = ["default", "default-input"][kind];
+            state.writes.push(format!("{word} {name}"));
+            if state.refuse {
+                reply = error(INVALID);
+            } else if state.devices[kind]
+                .iter()
+                .any(|d| d.name == name.as_bytes())
+            {
+                state.defaults[kind] = Some(name);
+                event(state, 0x17, protocol::NONE);
+            } else {
+                reply = error(NO_ENTITY);
+            }
+        }
+        protocol::MOVE_SINK_INPUT | protocol::MOVE_SOURCE_OUTPUT => {
+            let kind = usize::from(command == protocol::MOVE_SOURCE_OUTPUT);
+            let index = request.u32().unwrap();
+            request.u32().unwrap();
+            let name = request.string().unwrap().unwrap_or_default();
+            let found = state.devices[kind].iter().find(|d| d.name == name);
+            let found = found.map(|d| d.index);
+            let name = String::from_utf8_lossy(name).into_owned();
+            let word = ["play", "record"][kind];
+            state.writes.push(format!("move {word} {index} {name}"));
+            let stream = if kind == 0 {
+                state.playing.iter_mut().find(|s| s.index == index)
+            } else {
+                let mut streams = state.recording.iter_mut().map(|s| &mut s.0);
+                streams.find(|s| s.index == index)
+            };
+            match (stream, found) {
+                (Some(stream), Some(device)) => {
+                    stream.device = device;
+                    event(state, 0x12 | kind as u32, index);
+                }
+                _ => reply = error(NO_ENTITY),
+            }
+        }
         _ => reply = error(INVALID),
     }
-    let frame = reply.frame();
+    let mut frame = reply.frame();
+    let list = matches!(
+        command,
+        protocol::GET_SINK_INFO_LIST
+            | protocol::GET_SOURCE_INFO_LIST
+            | protocol::GET_SOURCE_OUTPUT_INFO_LIST
+    );
+    if list && std::mem::take(&mut state.badlist) {
+        // Whole as a frame, broken inside.
+        let length = (frame.len() - protocol::HEADER) / 2;
+        frame.truncate(protocol::HEADER + length);
+        frame[..4].copy_from_slice(&(length as u32).to_be_bytes());
+    }
     if write && state.hold {
         state.held.push((id, frame));
     } else {

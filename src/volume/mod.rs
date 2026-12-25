@@ -1,8 +1,12 @@
-//! The volume of the default output: what it is, the arithmetic of changing it, and the changes
-//! not yet confirmed. Nothing about sockets or drawing here; `client.rs` talks to the server.
+//! The sound devices and what records: what they are, the arithmetic of changing them, and the
+//! changes not yet confirmed. Nothing about sockets or drawing here; `client.rs` talks to the
+//! server and `view.rs` lays the panel out.
 
 pub mod client;
 pub mod protocol;
+pub mod view;
+
+use std::collections::HashMap;
 
 /// PulseAudio's volume of 100 %.
 pub const NORM: u32 = 0x10000;
@@ -11,9 +15,25 @@ const MAX_VOLUME: u32 = u32::MAX / 2;
 /// PulseAudio's most.
 pub const MAX_CHANNELS: usize = 32;
 
-/// An output as the server describes it.
+/// Of one list; a server with more is not believed beyond.
+pub const MAX_DEVICES: usize = 64;
+pub const MAX_STREAMS: usize = 128;
+
+/// An output (sink) or an input (source).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Output,
+    Input,
+}
+
+impl Kind {
+    pub const ALL: [Self; 2] = [Self::Output, Self::Input];
+}
+
+/// A device as the server describes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Sink {
+pub struct Device {
+    /// Its identity; a server does not use one again.
     pub index: u32,
     pub name: Vec<u8>,
     pub description: String,
@@ -21,9 +41,11 @@ pub struct Sink {
     pub volumes: Vec<u32>,
     pub muted: bool,
     pub bluetooth: bool,
+    /// An input that records what an output plays.
+    pub monitor: bool,
 }
 
-impl Sink {
+impl Device {
     /// Of the loudest channel, as pavucontrol shows it.
     pub fn percent(&self) -> u32 {
         percent(&self.volumes)
@@ -35,6 +57,38 @@ impl Sink {
         let description = crate::tooltip::one_line(&self.description, 80);
         format!("{description}\n{}%{muted}", self.percent())
     }
+}
+
+/// A program's stream that plays or records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stream {
+    pub index: u32,
+    /// The index of the device it plays to or records from.
+    pub device: u32,
+    /// [`protocol::NONE`] for a stream of the server's own.
+    pub client: u32,
+}
+
+/// A stream that records.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorder {
+    pub stream: Stream,
+    /// Of the program.
+    pub name: String,
+    /// Paused.
+    pub corked: bool,
+    /// Only shows a level, as mixers do.
+    pub meter: bool,
+}
+
+/// What the server said, of as much as was asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Snapshot {
+    /// The names of the default output and input.
+    pub defaults: [Option<Vec<u8>>; 2],
+    /// Outputs and inputs, monitors among them.
+    pub devices: [Vec<Device>; 2],
+    pub recorders: Vec<Recorder>,
 }
 
 pub fn percent(volumes: &[u32]) -> u32 {
@@ -72,111 +126,265 @@ pub fn scaled(shape: &[u32], percent: u32) -> Vec<u32> {
 /// A request that changes something.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Write {
-    Volume(u32, Vec<u32>),
-    Mute(u32, bool),
+    Volume(Kind, u32, Vec<u32>),
+    Mute(Kind, u32, bool),
+    /// The device of this name is to be the default.
+    Default(Kind, Vec<u8>),
 }
 
-/// The default sink as last read, and what has been asked of it since. What is asked is shown at
-/// once, and until a query sent after the last write has been answered; so a slow server neither
-/// makes the number jump back nor gets more than one write at a time.
-#[derive(Debug, Default)]
-pub struct State {
-    server: Option<Sink>,
+/// What was asked of one device and is not yet confirmed.
+#[derive(Debug)]
+struct Change {
+    kind: Kind,
+    index: u32,
     volumes: Option<Vec<u32>>,
     mute: Option<bool>,
     /// Not yet sent.
     send_volumes: bool,
     send_mute: bool,
-    /// The tag of the write not yet acknowledged.
-    in_flight: Option<u32>,
+    /// The tag of the last write.
     last_write: u32,
-    /// The channels as they were when last audible, for after silence.
-    shape: Vec<u32>,
+}
+
+/// A default asked for.
+#[derive(Debug)]
+struct Choice {
+    name: Vec<u8>,
+    send: bool,
+    last_write: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Device(Kind, u32),
+    Default(Kind),
+}
+
+/// The server's word, and what has been asked of it since. What is asked is shown at once, and
+/// until a query sent after the last write has been answered; so a slow server neither makes a
+/// number jump back nor gets more than one write at a time, of which the last one wins.
+#[derive(Debug, Default)]
+pub struct State {
+    server: Snapshot,
+    changes: Vec<Change>,
+    choices: [Option<Choice>; 2],
+    /// The tag of the write not yet acknowledged, and what it was for.
+    in_flight: Option<(u32, Target)>,
+    /// The channels of each device as they were when last audible, for after silence.
+    shapes: HashMap<(Kind, u32), Vec<u32>>,
+}
+
+/// Tags wrap around; a later one is less than half the range ahead.
+fn later(tag: u32, than: u32) -> bool {
+    tag.wrapping_sub(than) < u32::MAX / 2
 }
 
 impl State {
-    /// The sink as it is to be shown.
-    pub fn shown(&self) -> Option<Sink> {
-        let mut sink = self.server.clone()?;
-        if let Some(volumes) = &self.volumes {
-            sink.volumes.clone_from(volumes);
-        }
-        sink.muted = self.mute.unwrap_or(sink.muted);
-        Some(sink)
+    /// A device as it is to be shown.
+    pub fn device(&self, kind: Kind, index: u32) -> Option<Device> {
+        let mut device = self.server.devices[kind as usize]
+            .iter()
+            .find(|d| d.index == index)?
+            .clone();
+        self.apply(kind, &mut device);
+        Some(device)
     }
 
-    /// The reply to the query sent with `tag`; `None` if there is no default sink.
-    pub fn read(&mut self, sink: Option<Sink>, tag: u32) {
-        let other = sink.as_ref().map(|s| s.index) != self.server.as_ref().map(|s| s.index);
-        let settled = self.in_flight.is_none() && !self.send_volumes && !self.send_mute;
-        // Tags wrap around; a later one is less than half the range ahead.
-        let later = tag.wrapping_sub(self.last_write) < u32::MAX / 2;
-        if other {
-            self.forget();
-        } else if settled && later {
-            (self.volumes, self.mute) = (None, None);
-        }
-        self.server = sink;
-        if let Some(sink) = &self.server
-            && sink.volumes.iter().any(|v| *v > 0)
-        {
-            self.shape.clone_from(&sink.volumes);
+    fn apply(&self, kind: Kind, device: &mut Device) {
+        let change = self.change_of(kind, device.index);
+        if let Some(change) = change {
+            if let Some(volumes) = &change.volumes {
+                device.volumes.clone_from(volumes);
+            }
+            device.muted = change.mute.unwrap_or(device.muted);
         }
     }
 
-    /// Drops what was asked: the sink is another, or refused it.
-    pub fn forget(&mut self) {
-        (self.volumes, self.mute) = (None, None);
-        (self.send_volumes, self.send_mute) = (false, false);
+    fn change_of(&self, kind: Kind, index: u32) -> Option<&Change> {
+        self.changes
+            .iter()
+            .find(|c| c.kind == kind && c.index == index)
+    }
+
+    /// The outputs, or the inputs that are not monitors, as they are to be shown.
+    pub fn devices(&self, kind: Kind) -> Vec<Device> {
+        self.server.devices[kind as usize]
+            .iter()
+            .filter(|d| !d.monitor)
+            .map(|d| {
+                let mut device = d.clone();
+                self.apply(kind, &mut device);
+                device
+            })
+            .collect()
+    }
+
+    /// The default device, which may be one only just chosen; not a monitor.
+    pub fn default_device(&self, kind: Kind) -> Option<Device> {
+        let k = kind as usize;
+        let name = self.choices[k]
+            .as_ref()
+            .map(|c| &c.name)
+            .or(self.server.defaults[k].as_ref())?;
+        let found = self.server.devices[k]
+            .iter()
+            .find(|d| d.name == *name && !d.monitor)?;
+        self.device(kind, found.index)
+    }
+
+    /// The streams that record from a microphone, level meters and paused ones aside.
+    pub fn recorders(&self) -> impl Iterator<Item = &Recorder> {
+        let inputs = &self.server.devices[Kind::Input as usize];
+        self.server.recorders.iter().filter(|r| {
+            let from = inputs.iter().find(|d| d.index == r.stream.device);
+            !r.corked && !r.meter && from.is_some_and(|d| !d.monitor)
+        })
+    }
+
+    /// Whether this input records what is played.
+    pub fn is_monitor(&self, index: u32) -> bool {
+        let inputs = &self.server.devices[Kind::Input as usize];
+        inputs.iter().any(|d| d.index == index && d.monitor)
+    }
+
+    /// The reply to the queries begun with `tag`.
+    pub fn read(&mut self, snapshot: Snapshot, tag: u32) {
+        self.server = snapshot;
+        let devices = &self.server.devices;
+        let there = |kind: Kind, index| devices[kind as usize].iter().any(|d| d.index == index);
+        let writing = self.in_flight.map(|w| w.1);
+        self.changes.retain(|c| {
+            let settled =
+                !c.send_volumes && !c.send_mute && writing != Some(Target::Device(c.kind, c.index));
+            there(c.kind, c.index) && !(settled && later(tag, c.last_write))
+        });
+        for kind in Kind::ALL {
+            let k = kind as usize;
+            let gone = self.choices[k].as_ref().is_some_and(|c| {
+                let settled = !c.send && writing != Some(Target::Default(kind));
+                !devices[k].iter().any(|d| d.name == c.name) || settled && later(tag, c.last_write)
+            });
+            if gone {
+                self.choices[k] = None;
+            }
+        }
+        self.shapes.retain(|(kind, index), _| there(*kind, *index));
+        for kind in Kind::ALL {
+            for device in &devices[kind as usize] {
+                if device.volumes.iter().any(|v| *v > 0) {
+                    self.shapes
+                        .insert((kind, device.index), device.volumes.clone());
+                }
+            }
+        }
+    }
+
+    fn change(&mut self, kind: Kind, index: u32) -> &mut Change {
+        let found = self
+            .changes
+            .iter()
+            .position(|c| c.kind == kind && c.index == index);
+        let at = found.unwrap_or_else(|| {
+            self.changes.push(Change {
+                kind,
+                index,
+                volumes: None,
+                mute: None,
+                send_volumes: false,
+                send_mute: false,
+                last_write: 0,
+            });
+            self.changes.len() - 1
+        });
+        &mut self.changes[at]
+    }
+
+    /// Sets the loudest channel of a device to `percent`, keeping the balance.
+    pub fn set_percent(&mut self, kind: Kind, index: u32, percent: u32) {
+        let Some(device) = self.device(kind, index) else {
+            return;
+        };
+        if device.percent() == percent {
+            return;
+        }
+        let silent = device.volumes.iter().all(|v| *v == 0);
+        let shape = match self.shapes.get(&(kind, index)) {
+            Some(shape) if silent && shape.len() == device.volumes.len() => shape,
+            _ => &device.volumes,
+        };
+        let volumes = scaled(shape, percent);
+        if percent > 0 {
+            self.shapes.insert((kind, index), volumes.clone());
+        }
+        let change = self.change(kind, index);
+        change.volumes = Some(volumes);
+        change.send_volumes = true;
     }
 
     /// Notches of the wheel, negative for up.
-    pub fn scroll(&mut self, notches: i32, step: u32, max: u32) {
-        let Some(sink) = self.shown() else {
-            return;
-        };
-        let now = sink.percent();
-        let next = stepped(now, notches, step, max);
-        if next == now {
-            return;
+    pub fn scroll(&mut self, kind: Kind, index: u32, notches: i32, step: u32, max: u32) {
+        if let Some(device) = self.device(kind, index) {
+            let next = stepped(device.percent(), notches, step, max);
+            self.set_percent(kind, index, next);
         }
-        let silent = sink.volumes.iter().all(|v| *v == 0);
-        let shape = if silent && self.shape.len() == sink.volumes.len() {
-            &self.shape
-        } else {
-            &sink.volumes
-        };
-        let volumes = scaled(shape, next);
-        if next > 0 {
-            self.shape.clone_from(&volumes);
-        }
-        self.volumes = Some(volumes);
-        self.send_volumes = true;
     }
 
-    pub fn toggle_mute(&mut self) {
-        if let Some(sink) = self.shown() {
-            self.mute = Some(!sink.muted);
-            self.send_mute = true;
+    pub fn set_mute(&mut self, kind: Kind, index: u32, mute: bool) {
+        if self.device(kind, index).is_some_and(|d| d.muted != mute) {
+            let change = self.change(kind, index);
+            change.mute = Some(mute);
+            change.send_mute = true;
         }
+    }
+
+    /// Makes a device the default; `false` if it is already, or is not there.
+    pub fn choose(&mut self, kind: Kind, index: u32) -> bool {
+        let Some(device) = self.device(kind, index) else {
+            return false;
+        };
+        if self.default_device(kind).is_some_and(|d| d.index == index) {
+            return false;
+        }
+        self.choices[kind as usize] = Some(Choice {
+            name: device.name,
+            send: true,
+            last_write: 0,
+        });
+        true
     }
 
     /// The write to send now with `tag`, if none is in flight.
     pub fn write(&mut self, tag: u32) -> Option<Write> {
-        let index = self.server.as_ref()?.index;
         if self.in_flight.is_some() {
             return None;
         }
-        let write = if std::mem::take(&mut self.send_mute) {
-            Write::Mute(index, self.mute?)
-        } else if std::mem::take(&mut self.send_volumes) {
-            Write::Volume(index, self.volumes.clone()?)
-        } else {
-            return None;
-        };
-        self.in_flight = Some(tag);
-        self.last_write = tag;
-        Some(write)
+        for kind in Kind::ALL {
+            if let Some(choice) = &mut self.choices[kind as usize]
+                && std::mem::take(&mut choice.send)
+            {
+                choice.last_write = tag;
+                self.in_flight = Some((tag, Target::Default(kind)));
+                return Some(Write::Default(kind, choice.name.clone()));
+            }
+        }
+        for change in &mut self.changes {
+            let write = if std::mem::take(&mut change.send_mute) {
+                change
+                    .mute
+                    .map(|m| Write::Mute(change.kind, change.index, m))
+            } else if std::mem::take(&mut change.send_volumes) {
+                let volumes = change.volumes.clone();
+                volumes.map(|v| Write::Volume(change.kind, change.index, v))
+            } else {
+                None
+            };
+            if let Some(write) = write {
+                change.last_write = tag;
+                self.in_flight = Some((tag, Target::Device(change.kind, change.index)));
+                return Some(write);
+            }
+        }
+        None
     }
 
     /// A write is awaiting its reply.
@@ -184,13 +392,23 @@ impl State {
         self.in_flight.is_some()
     }
 
-    /// Whether `tag` answers the write in flight.
-    pub fn answered(&mut self, tag: u32) -> bool {
-        let ours = self.in_flight == Some(tag);
-        if ours {
-            self.in_flight = None;
+    /// Whether `tag` answers the write in flight. One refused is not so: what was asked of its
+    /// target is dropped.
+    pub fn answered(&mut self, tag: u32, refused: bool) -> bool {
+        let Some((_, target)) = self.in_flight.filter(|w| w.0 == tag) else {
+            return false;
+        };
+        self.in_flight = None;
+        if refused {
+            match target {
+                Target::Device(kind, index) => {
+                    self.changes
+                        .retain(|c| !(c.kind == kind && c.index == index));
+                }
+                Target::Default(kind) => self.choices[kind as usize] = None,
+            }
         }
-        ours
+        true
     }
 }
 
@@ -198,15 +416,31 @@ impl State {
 mod tests {
     use super::*;
 
-    fn sink(volumes: &[u32]) -> Sink {
-        Sink {
-            index: 1,
-            name: b"a".to_vec(),
+    const OUT: Kind = Kind::Output;
+    const IN: Kind = Kind::Input;
+
+    fn device(index: u32, name: &str, volumes: &[u32]) -> Device {
+        Device {
+            index,
+            name: name.as_bytes().to_vec(),
             description: "Speakers".to_owned(),
             volumes: volumes.to_vec(),
             muted: false,
             bluetooth: false,
+            monitor: false,
         }
+    }
+
+    fn snapshot(default: &str, outputs: &[Device]) -> Snapshot {
+        Snapshot {
+            defaults: [Some(default.as_bytes().to_vec()), None],
+            devices: [outputs.to_vec(), Vec::new()],
+            recorders: Vec::new(),
+        }
+    }
+
+    fn shown(state: &State) -> u32 {
+        state.default_device(OUT).unwrap().percent()
     }
 
     #[test]
@@ -237,68 +471,134 @@ mod tests {
         assert_eq!(scaled(&[NORM, NORM / 2], 50), [NORM / 2, NORM / 4]);
         assert_eq!(scaled(&[0, 0], 50), [NORM / 2, NORM / 2]);
         let mut state = State::default();
-        state.read(Some(sink(&[NORM / 10, NORM / 20])), 1);
-        state.scroll(5, 5, 100);
-        assert_eq!(state.shown().unwrap().volumes, [0, 0]);
-        state.scroll(-2, 5, 100);
-        let volumes = state.shown().unwrap().volumes;
+        state.read(snapshot("a", &[device(1, "a", &[NORM / 10, NORM / 20])]), 1);
+        state.scroll(OUT, 1, 5, 5, 100);
+        assert_eq!(state.device(OUT, 1).unwrap().volumes, [0, 0]);
+        state.scroll(OUT, 1, -2, 5, 100);
+        let volumes = state.device(OUT, 1).unwrap().volumes;
         assert_eq!(volumes, scaled(&[NORM / 10, NORM / 20], 10));
     }
 
     #[test]
-    fn rapid_scrolling_sends_one_write_at_a_time_and_never_jumps_back() {
+    fn rapid_changes_send_one_write_at_a_time_and_never_jump_back() {
         let mut state = State::default();
-        state.read(Some(sink(&[NORM / 2])), 1);
-        state.scroll(-1, 5, 100);
-        assert_eq!(state.write(2), Some(Write::Volume(1, scaled(&[1], 55))));
-        for _ in 0..4 {
-            state.scroll(-1, 5, 100);
+        let at = |p| snapshot("a", &[device(1, "a", &scaled(&[1], p))]);
+        state.read(at(50), 1);
+        state.scroll(OUT, 1, -1, 5, 100);
+        assert_eq!(
+            state.write(2),
+            Some(Write::Volume(OUT, 1, scaled(&[1], 55)))
+        );
+        for p in [60, 90, 70, 75] {
+            state.set_percent(OUT, 1, p);
             assert_eq!(state.write(3), None);
         }
-        assert_eq!(state.shown().unwrap().percent(), 75);
+        assert_eq!(shown(&state), 75);
         // A query of before the write answers with the old value.
-        state.read(Some(sink(&[NORM / 2])), 1);
-        assert_eq!(state.shown().unwrap().percent(), 75);
-        assert!(!state.answered(9));
-        assert!(state.answered(2));
-        // One write for the four notches.
-        assert_eq!(state.write(4), Some(Write::Volume(1, scaled(&[1], 75))));
-        assert!(state.answered(4));
+        state.read(at(50), 1);
+        assert_eq!(shown(&state), 75);
+        assert!(!state.answered(9, false));
+        assert!(state.answered(2, false));
+        // Only the last is sent.
+        assert_eq!(
+            state.write(4),
+            Some(Write::Volume(OUT, 1, scaled(&[1], 75)))
+        );
+        assert!(state.answered(4, false));
         assert_eq!(state.write(5), None);
-        state.read(Some(sink(&scaled(&[1], 55))), 3);
-        assert_eq!(state.shown().unwrap().percent(), 75);
+        state.read(at(55), 3);
+        assert_eq!(shown(&state), 75);
         // Now it is the server's word again.
-        state.read(Some(sink(&scaled(&[1], 74))), 6);
-        assert_eq!(state.shown().unwrap().percent(), 74);
+        state.read(at(74), 6);
+        assert_eq!(shown(&state), 74);
     }
 
     #[test]
-    fn another_sink_drops_what_was_asked_of_the_old_one() {
+    fn a_device_that_goes_takes_what_was_asked_of_it_along() {
         let mut state = State::default();
-        state.scroll(-1, 5, 100);
-        state.toggle_mute();
+        state.scroll(OUT, 1, -1, 5, 100);
         assert_eq!(state.write(1), None);
-        state.read(Some(sink(&[NORM / 2])), 1);
-        state.scroll(-1, 5, 100);
-        state.toggle_mute();
-        assert_eq!(state.write(2), Some(Write::Mute(1, true)));
-        let mut other = sink(&[NORM]);
-        other.index = 2;
-        state.read(Some(other.clone()), 3);
-        assert_eq!(state.shown(), Some(other));
-        assert!(state.answered(2));
+        let (a, b) = (device(1, "a", &[NORM / 2]), device(2, "b", &[NORM]));
+        state.read(snapshot("a", &[a.clone(), b.clone()]), 1);
+        state.set_percent(OUT, 1, 60);
+        state.set_mute(OUT, 2, true);
+        assert_eq!(
+            state.write(2),
+            Some(Write::Volume(OUT, 1, scaled(&[1], 60)))
+        );
+        state.read(snapshot("b", std::slice::from_ref(&b)), 3);
+        assert_eq!(state.device(OUT, 1), None);
+        assert!(state.answered(2, false));
+        // The other's write is still wanted, and no other was made of the gone one.
+        assert_eq!(state.write(4), Some(Write::Mute(OUT, 2, true)));
+        assert!(state.answered(4, true));
+        assert_eq!(state.default_device(OUT), Some(b));
+        state.read(Snapshot::default(), 5);
+        assert_eq!(state.default_device(OUT), None);
+    }
+
+    #[test]
+    fn a_choice_is_shown_at_once_and_dropped_if_refused_or_gone() {
+        let mut state = State::default();
+        let both = [device(1, "a", &[NORM]), device(2, "b", &[NORM])];
+        state.read(snapshot("a", &both), 1);
+        assert!(!state.choose(OUT, 1));
+        assert!(!state.choose(OUT, 7));
+        assert!(state.choose(OUT, 2));
+        assert_eq!(state.default_device(OUT).unwrap().index, 2);
+        assert_eq!(state.write(2), Some(Write::Default(OUT, b"b".to_vec())));
+        state.read(snapshot("a", &both), 1);
+        assert_eq!(state.default_device(OUT).unwrap().index, 2);
+        assert!(state.answered(2, true));
+        assert_eq!(state.default_device(OUT).unwrap().index, 1);
+        assert!(state.choose(OUT, 2));
+        state.read(snapshot("a", &both[..1]), 3);
+        assert_eq!(state.default_device(OUT).unwrap().index, 1);
         assert_eq!(state.write(4), None);
-        state.read(None, 5);
-        assert_eq!(state.shown(), None);
+    }
+
+    #[test]
+    fn monitors_are_no_microphones_and_only_real_recording_counts() {
+        let mut monitor = device(3, "a.monitor", &[NORM]);
+        monitor.monitor = true;
+        let recorder = |device, corked, meter| Recorder {
+            stream: Stream {
+                index: 0,
+                device,
+                client: 1,
+            },
+            name: "x".to_owned(),
+            corked,
+            meter,
+        };
+        let mut state = State::default();
+        state.read(
+            Snapshot {
+                defaults: [None, Some(b"a.monitor".to_vec())],
+                devices: [Vec::new(), vec![monitor, device(4, "mic", &[NORM])]],
+                recorders: vec![
+                    recorder(3, false, false),
+                    recorder(4, true, false),
+                    recorder(4, false, true),
+                    recorder(9, false, false),
+                ],
+            },
+            1,
+        );
+        assert_eq!(state.devices(IN).len(), 1);
+        assert_eq!(state.default_device(IN), None);
+        assert_eq!(state.recorders().count(), 0);
+        state.server.recorders.push(recorder(4, false, false));
+        assert_eq!(state.recorders().count(), 1);
     }
 
     #[test]
     fn the_tooltip() {
-        let mut sink = sink(&[NORM / 2]);
-        assert_eq!(sink.tooltip(), "Speakers\n50%");
-        sink.muted = true;
-        sink.description = "a\nb".to_owned();
-        assert_eq!(sink.tooltip().lines().count(), 2);
-        assert!(sink.tooltip().ends_with("\n50%, muted"));
+        let mut device = device(1, "a", &[NORM / 2]);
+        assert_eq!(device.tooltip(), "Speakers\n50%");
+        device.muted = true;
+        device.description = "a\nb".to_owned();
+        assert_eq!(device.tooltip().lines().count(), 2);
+        assert!(device.tooltip().ends_with("\n50%, muted"));
     }
 }

@@ -57,6 +57,7 @@ mod scripts;
 mod tooltips;
 mod tray;
 mod volume;
+mod volume_panel;
 
 use self::appmenu::AppMenuState;
 use self::battery::BatteryState;
@@ -69,6 +70,7 @@ use self::reload::Source;
 use self::tooltips::Tooltips;
 use self::tray::TrayState;
 use self::volume::VolumeState;
+use self::volume_panel::PanelState;
 use super::activation::{Activation, Click};
 use super::bar::Bar;
 use super::popup::Popup;
@@ -381,6 +383,9 @@ pub struct App {
     volume: VolumeState,
     /// Of the volume's two fonts.
     volume_metrics: Option<[LineMetrics; 2]>,
+    /// Of the font of the microphone in use.
+    microphone_metrics: Option<[LineMetrics; 2]>,
+    panel: PanelState,
     brightness: BrightnessState,
     /// Of the brightness' two fonts and of keep-awake's.
     brightness_metrics: Option<[LineMetrics; 2]>,
@@ -448,6 +453,8 @@ impl App {
             battery_metrics: None,
             volume: VolumeState::new(&config),
             volume_metrics: None,
+            microphone_metrics: None,
+            panel: PanelState::default(),
             brightness: BrightnessState::new(&config),
             brightness_metrics: None,
             keep_awake: KeepAwakeState::default(),
@@ -558,6 +565,9 @@ impl App {
             if self.calendar.on(bar) {
                 self.close_calendar();
             }
+            if self.panel.on(bar) {
+                self.close_volume_panel();
+            }
             if let Some(output) = self.outputs.iter_mut().find(|o| o.name == name) {
                 output.bar = None;
             }
@@ -607,6 +617,12 @@ impl App {
         let volume = self.volume.shown().map(|(mut face, symbol)| {
             if let Mark::Glyph(glyph) = &face.mark {
                 face.mark = mark(glyph, &self.config.volume.font, symbol);
+            }
+            face
+        });
+        let microphone = self.volume.microphone().map(|(mut face, symbol)| {
+            if let Mark::Glyph(glyph) = &face.mark {
+                face.mark = mark(glyph, &self.config.microphone_in_use.font, symbol);
             }
             face
         });
@@ -669,6 +685,12 @@ impl App {
             Some(_) => *self.volume_metrics.get_or_insert_with(|| {
                 let config = &self.config.volume;
                 [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
+            }),
+            None => Default::default(),
+        };
+        let microphone_metrics = match &microphone {
+            Some(_) => *self.microphone_metrics.get_or_insert_with(|| {
+                [self.text.line_metrics(&self.config.microphone_in_use.font); 2]
             }),
             None => Default::default(),
         };
@@ -748,6 +770,12 @@ impl App {
                         });
                         [glyph, number]
                     }),
+                    microphone: match microphone.as_ref().map(|face| &face.mark) {
+                        Some(Mark::Glyph(glyph)) => {
+                            [advance(glyph, &self.config.microphone_in_use.font), 0]
+                        }
+                        _ => [0; 2],
+                    },
                     brightness: brightness.as_ref().map_or([0; 2], |face| {
                         let config = &self.config.brightness;
                         let glyph = match &face.mark {
@@ -814,6 +842,8 @@ impl App {
                 battery_metrics,
                 volume: volume.as_ref(),
                 volume_metrics,
+                microphone: microphone.as_ref(),
+                microphone_metrics,
                 brightness: brightness.as_ref(),
                 brightness_metrics,
                 keep_awake: keep_awake.as_ref().map(|face| (face, on)),
@@ -1041,6 +1071,7 @@ impl App {
     fn scrolled(&mut self, seat: u32, queue: &QueueHandle<Self>) {
         self.menu_scrolled();
         self.calendar_scrolled();
+        self.panel_scrolled();
         let over = self.pointer.over();
         let notches = self.scroll.frame(over);
         let Some((bar, item)) = over else {
@@ -1140,7 +1171,8 @@ impl App {
                     self.children.borrow_mut().shell(command);
                 }
             }
-            Some(Item::Volume) => self.volume_click(button, (serial, seat), queue),
+            Some(Item::Volume) => self.volume_click(item, button, (serial, seat), queue),
+            Some(Item::MicrophoneInUse) => self.microphone_click(button),
             Some(Item::Brightness) => self.brightness_click(button, (serial, seat), queue),
             Some(Item::KeepAwake) => self.keep_awake_click(button),
             Some(Item::KeyboardLayout) if button == BTN_LEFT => self.ipc.switch(Step::Next),
@@ -1315,6 +1347,7 @@ impl event_loop::App for App {
         self.update_repeat(queue);
         self.update_menu(queue);
         self.update_calendar(changed, queue);
+        self.update_volume_panel(queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -1479,6 +1512,13 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 }) {
                     app.close_calendar();
                 }
+                if app
+                    .outputs
+                    .iter()
+                    .any(|o| o.name == name && o.bar.as_ref().is_some_and(|b| app.panel.on(b.id)))
+                {
+                    app.close_volume_panel();
+                }
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
                     if seat.name != name {
@@ -1622,6 +1662,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 if app.calendar.on(*id) {
                     app.close_calendar();
                 }
+                if app.panel.on(*id) {
+                    app.close_volume_panel();
+                }
                 let Some(output) = app
                     .outputs
                     .iter_mut()
@@ -1764,6 +1807,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.set_cursor(pointer, serial, scale, queue);
                     return;
                 }
+                if app.panel_enter(&surface, surface_x, surface_y) {
+                    let scale = app.panel.scale().div_ceil(crate::paint::UNSCALED);
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 let Some((id, scale)) = app.outputs.iter().find_map(|o| {
                     let bar = o.bar.as_ref().filter(|b| *b.surface() == surface)?;
                     Some((bar.id, bar.scale(o.scale).div_ceil(crate::paint::UNSCALED)))
@@ -1785,6 +1833,8 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.menu_motion(surface_x, surface_y);
                 } else if app.calendar.under {
                     app.calendar_motion(surface_x, surface_y);
+                } else if app.panel.under {
+                    app.panel_motion(surface_x, surface_y);
                 } else if let Some(id) = app.pointer_bar {
                     app.tooltips.dismissed &= app.pointer.holding();
                     app.pointer_at(id, surface_x, surface_y);
@@ -1793,6 +1843,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             wl_pointer::Event::Leave { .. } => {
                 app.menu_leave();
                 app.calendar_leave();
+                app.panel_leave();
                 app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
@@ -1812,11 +1863,17 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     } else if !app.calendar.under && app.calendar.is_open() {
                         // As with a menu: it closes, and nothing else.
                         app.close_calendar();
+                    } else if app.panel.under {
+                        app.panel_button(button, true, (serial, *seat), queue);
+                    } else if app.panel.is_open() {
+                        app.close_volume_panel();
                     } else {
                         app.pointer.pressed(button);
                     }
                 } else if app.menus.under.is_some() {
                     app.menu_click((serial, *seat), queue);
+                } else if app.panel.under {
+                    app.panel_button(button, false, (serial, *seat), queue);
                 } else if app.calendar.under {
                     if button == BTN_LEFT {
                         app.calendar_click((serial, *seat), queue);
@@ -1835,6 +1892,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.scroll.distance(value);
                 app.menus.scroll.distance(value);
                 app.calendar.scroll.distance(value);
+                app.panel.scroll.distance(value);
                 // Without frames, each event stands alone.
                 if pointer.version() < 5 {
                     app.scrolled(*seat, queue);
@@ -1848,6 +1906,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.scroll.value120(value120);
                 app.menus.scroll.value120(value120);
                 app.calendar.scroll.value120(value120);
+                app.panel.scroll.value120(value120);
             }
             wl_pointer::Event::AxisDiscrete {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
@@ -1857,6 +1916,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.scroll.discrete(discrete);
                 app.menus.scroll.discrete(discrete);
                 app.calendar.scroll.discrete(discrete);
+                app.panel.scroll.discrete(discrete);
             }
             wl_pointer::Event::AxisStop {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
@@ -1865,6 +1925,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.scroll.stop();
                 app.menus.scroll.stop();
                 app.calendar.scroll.stop();
+                app.panel.scroll.stop();
             }
             wl_pointer::Event::Frame => app.scrolled(*seat, queue),
             _ => {}
@@ -1895,6 +1956,7 @@ impl App {
             .filter_map(|o| o.bar.as_mut()?.popup.as_mut())
             .chain(self.menus.popups())
             .chain(self.calendar.popup())
+            .chain(self.panel.popup())
             .find(|p| p.id == id)
     }
 }
@@ -1933,6 +1995,7 @@ impl Dispatch<XdgPopup, u32> for App {
             }
             xdg_popup::Event::PopupDone if app.menus.has(*id) => app.close_menu(),
             xdg_popup::Event::PopupDone if app.calendar.has(*id) => app.close_calendar(),
+            xdg_popup::Event::PopupDone if app.panel.has(*id) => app.close_volume_panel(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
                 // Closed by the compositor: not to be opened again before the pointer moves.
                 app.tooltips.dismissed = true;

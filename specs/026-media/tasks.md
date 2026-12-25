@@ -5,7 +5,7 @@ Input: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 
 ## Phase 1: Foundations
 
-- [ ] T001 `Item::Media` and `[media]` (FR-001, FR-006, FR-008, FR-014) in `src/config.rs`, `examples/config.toml`, with tests in `tests/config.rs`
+- [ ] T001 `Item::Media` and `[media]` (FR-001, FR-003, FR-008, FR-014) in `src/config.rs`, `examples/config.toml`, with tests in `tests/config.rs`
 - [ ] T002 Players, choice and bounded texts (data-model.md `Player`, FR-007, FR-010) with unit tests in `src/media/mod.rs`
 - [ ] T003 The bus future: discovery, owners, signals, reads, exclusions, `playerctld`, commands, reconnect (FR-005, FR-008 to FR-013) in `src/media/bus.rs`
 

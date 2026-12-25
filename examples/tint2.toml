@@ -36,6 +36,7 @@ command = 'grim "$HOME/screenshot.png"' # run by sh, so $HOME works
 tooltip = "Screenshot"
 
 [battery]
+background = "active" # as in tint2's own configuration
 font = "UbuntuMono Nerd Font Mono 15"
 
 [volume]

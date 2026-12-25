@@ -876,7 +876,7 @@ is drawn. If you set `icons` alone, the other two keep their default glyphs.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `background` | background name | `"active"` | `"box"` | Behind the icon |
+| `background` | background name | `"box"` | `"active"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 15 points [without a size](#sizes-that-follow-the-bar) |
 | `icons` | 0 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level; `[]` for the drawn battery |

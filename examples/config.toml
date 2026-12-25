@@ -59,7 +59,7 @@ icon_background = "none" # tint2 has no hover effect here
 icon_asb = [100, 0, 0]
 
 [battery] # the laptop battery, from UPower; nothing is shown without one
-background = "active"
+background = "box"
 # padding = [1, 1] # inside the border
 font = "monospace" # 15 points at size 42
 # Glyphs from empty to full, for equal steps of the level: those of a Nerd Font. Where no

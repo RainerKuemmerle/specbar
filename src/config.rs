@@ -921,7 +921,7 @@ impl Config {
                 shutdown_command: None,
             },
             battery: Battery {
-                background: backgrounds.get("active").copied(),
+                background: box_,
                 padding: lengths([1, 1]),
                 font: on_bar(15.0),
                 icons: [
@@ -1777,7 +1777,7 @@ impl Config {
         config.tray.background = backgrounds.get("box").copied();
         config.menu.background = backgrounds.get("tooltip").copied();
         config.menu.item_background = backgrounds.get("item").copied();
-        config.battery.background = backgrounds.get("active").copied();
+        config.battery.background = backgrounds.get("box").copied();
         config.volume.background = backgrounds.get("box").copied();
         config.microphone_in_use.background = backgrounds.get("box").copied();
         config.brightness.background = backgrounds.get("box").copied();

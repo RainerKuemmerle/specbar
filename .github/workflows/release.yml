@@ -1,0 +1,53 @@
+# A tag such as v0.2.0, made by scripts/release.py and pushed, becomes a release on GitHub with a
+# package for each Ubuntu that packages.yml lists.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version, and the changelog has it
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qF "## $version (" CHANGELOG.md
+
+  package:
+    needs: [check, notes]
+    uses: ./.github/workflows/packages.yml
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: |
+          (cd packages && sha256sum *.deb >SHA256SUMS && cat SHA256SUMS)
+          version=${GITHUB_REF_NAME#v}
+          awk -v start="## $version (" '
+              /^## / { on = index($0, start) == 1; next }
+              on' CHANGELOG.md >notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "specbar $version" \
+              --notes-file notes.md packages/*

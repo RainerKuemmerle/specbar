@@ -17,7 +17,8 @@ scripts/release.py 0.2.0
    - builds the Debian package, and shows lintian's remarks if it is installed,
    - commits this as `chore(release): 0.2.0` and tags it `v0.2.0`.
 3. Try the package: `sudo apt install ./target/dist/0.2.0/specbar_0.2.0_amd64.deb`.
-4. Publish: the script pushes nothing. If there is a remote it prints the command.
+4. Publish: the script pushes nothing. If there is a remote it prints the command. Pushing the tag
+   to GitHub makes a [release there](#on-github).
 
 The package, an archive of the source and `SHA256SUMS` are in `target/dist/0.2.0/`. `cargo clean`
 deletes them.
@@ -27,3 +28,21 @@ run the script again. If you commit to `main` meanwhile, the script refuses to f
 
 The package needs `debhelper` and the other [build dependencies](../README.md#debian-package);
 Rust may come from rustup. `--no-package` leaves it out.
+
+## On GitHub
+
+A pushed tag `v0.2.0` starts `.github/workflows/release.yml`. It runs the checks of the CI, builds
+a package in a container of each Ubuntu that it lists, installs it there to see that the program
+starts, and publishes a release with the notes from `CHANGELOG.md`, the packages and `SHA256SUMS`.
+If anything fails, nothing is published; run the failed jobs again, or mend it and release the next
+version.
+
+- Every pull request builds and installs the same packages (`.github/workflows/packages.yml`) and
+  publishes nothing. They are at the bottom of the run's page for 14 days. The workflow "Packages"
+  can also be started by hand.
+- **When a new Ubuntu comes out**, change the list `ubuntu` in `packages.yml` and the numbers in the
+  [README](../README.md#debian-package). A release must have the Rust that `Cargo.toml` asks for.
+- To build one of these packages on your own machine, see the head of `scripts/ubuntu-package.sh`;
+  it needs only podman or docker.
+- These packages have versions such as `0.2.0+ubuntu26.04`, which apt takes for newer than the
+  `0.2.0` that the release script builds.

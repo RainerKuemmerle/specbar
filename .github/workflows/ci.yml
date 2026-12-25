@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    # Not for tags: the release workflow runs this for them.
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -19,3 +22,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  # That a release could be made of it. A release builds its packages itself.
+  package:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/packages.yml

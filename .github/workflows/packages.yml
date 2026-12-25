@@ -1,0 +1,32 @@
+# The Debian package for each Ubuntu below, built and installed in a container of it. Used for pull
+# requests (ci.yml) and releases (release.yml); started by hand it only builds. The packages are
+# kept with the run for a while.
+name: Packages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      # One that fails says nothing about the other.
+      fail-fast: false
+      matrix:
+        # The current LTS and the current release. Older ones have no Rust that is new enough.
+        ubuntu: ["26.04", "26.10"]
+    container: ubuntu:${{ matrix.ubuntu }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: mkdir out && scripts/ubuntu-package.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ubuntu-${{ matrix.ubuntu }}
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 14

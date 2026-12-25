@@ -157,7 +157,7 @@ try it beside your bar first ([switching](docs/switching.md)).
   without a session manager, so what WirePlumber does with a chosen device is untried. The
   microphone-in-use icon never saw a real program record. The calendar's clipboard was
   tried with `wl-paste`, not with a clipboard manager in daily use.
-- **CI** is set up but has never run.
+- **CI** and the packages it is to build for each release are set up but have never run on GitHub.
 
 ## Requirements
 
@@ -199,7 +199,12 @@ Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with
 
 ### Debian package
 
-`debian/` builds a package from a clone. It needs `debhelper`, `python3`, Rust 1.89 or newer and
+**Ready-made packages** for the current Ubuntu LTS and the current Ubuntu release (26.04 and 26.10,
+amd64) are to be attached to each release on GitHub, once there is a repository and a release.
+Take the file with your Ubuntu's number in its name and run `sudo apt install ./FILE.deb`. There
+is no package for 24.04: its Rust is too old to build specbar.
+
+**To build it yourself**, `debian/` makes a package from a clone. It needs `debhelper`, `python3`, Rust 1.89 or newer and
 `dpkg-dev`, and `dbus` for the tests.
 
 ```sh

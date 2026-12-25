@@ -18,3 +18,4 @@
   the bar's standard error. Unicode symbols come from whatever font has them and vary in size.
 - Not done: the script from a bar against the real service, a real network loss or suspend,
   `shellcheck` (not installed). `dash -n` and `bash --posix -n` are clean.
+- fmt, clippy and six full test runs pass, three of them with three test binaries at once.

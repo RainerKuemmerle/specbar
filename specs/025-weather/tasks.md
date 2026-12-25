@@ -25,6 +25,6 @@ Input: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 - [X] T009 [P] `docs/configuration.md` (weather section, `glyph`, `stale`), `docs/troubleshooting.md`, `README.md` (FR-012)
 - [X] T010 Made-up weather in `scripts/screenshots.sh`, `docs/images/`
 - [X] T011 Rig check per [quickstart.md](quickstart.md), pictures for review, results recorded
-- [ ] T012 fmt, clippy, repeated full test runs, clean up
+- [X] T012 fmt, clippy, repeated full test runs, clean up
 
 Order: T001 to T003, then T004 to T008, then the rest.

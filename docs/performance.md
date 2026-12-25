@@ -67,6 +67,32 @@ clock, one with the media item and the clock, 180 seconds each time.
 The item wakes nothing while no player says anything. A player that reports changes wakes the bar
 for each of them. PSS is lower than in the tables above since the two bars share the program.
 
+## Under load
+
+Measured on 2026-12-25 during the in-depth review, processor time of the bar in 5 seconds, before
+and after its changes. 40 windows, a tray item, a player and a made-up sound server; the machine
+was in other use too, so small differences mean nothing.
+
+| | before | after |
+|---|---|---|
+| the pointer moves within one task, 125 times a second | 24 ms | 12 ms |
+| a window changes its title 10 times a second | 4 ms | 4 ms |
+| a tray item changes its title 10 times a second | 25 ms | 26 ms |
+| the same, with an icon name that is in no theme and a large icon directory of its own | 1918 ms | 32 ms |
+| the volume changes 200 times a second | 123 ms | 89 ms |
+| about 100,000 D-Bus signals a second for the tray or the player | 0.9 to 1.4 s | 1.2 to 1.4 s |
+
+Clicks were answered as fast as when idle in all of these but the first, where the rig cannot
+click. Idle, old and new build side by side for 180 seconds: 5 and 6 wakeups, 3.6 and 3.7 ms.
+
+An SVG icon that a program names by its path is drawn by a process of its own, which takes about
+7 ms instead of 3, once for each icon and size.
+
+636 random steps in four and a half minutes (windows, reloads with another language, popups,
+colours, scales, an output going and coming, the sound server and the player leaving): RSS from
+16.7 to 17.3 MB in the first 40 seconds and level from then on, 20 to 23 descriptors, no child
+process left.
+
 ## Release profile
 
 `Cargo.toml` builds releases with full link-time optimisation, one codegen unit and stripped

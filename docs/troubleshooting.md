@@ -247,6 +247,8 @@ remove the files `weather-*` in `~/.cache/specbar`.
 |---|---|
 | `icon "NAME": no such icon` | The theme has no icon of this name. Set `panel.icon_theme` to an installed theme, or install the icon |
 | `icon "NAME": FILE: REASON` | The file is broken or not supported (only PNG and SVG; no `.svgz`; SVG text and embedded images are not drawn) |
+| `icon "NAME": FILE: takes too long to draw`, `… cannot be drawn` | An SVG that a program or desktop entry names by its path gets one second and 512 MB. A normal icon needs some milliseconds: replace the file |
+| `icon "NAME": FILE: not drawn, as others took too long` | Several such files came one after the other. The bar draws no more of them for a while, so that it goes on working |
 | `FILE.desktop: REASON` | A launcher entry was left out. Check the path in `launcher.apps` and the entry |
 
 There is no launcher until `launcher.apps` names desktop files; the default list is empty. A

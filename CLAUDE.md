@@ -227,7 +227,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/desktop.rs`, `src/launcher.rs`: desktop entries, and the commands that start them
 - `src/icons/`: theme lookup, bounded PNG/SVG decoding and the cache. All modules get icons from
   `Icons::get(name_or_path, device_pixels, adjust, color)`, drawn with `Op::Icon`; the colour is
-  for symbolic icons
+  for symbolic icons. An SVG that something names by its path (tray items, desktop entries) is
+  drawn by `helper.rs` in a process of its own, bounded in time and memory; `main` calls its
+  `serve` first
 - `src/asb.rs`: tint2's alpha/saturation/brightness (`*_asb`)
 - `src/file.rs`: bounded reading of files
 - `src/wayland/`: globals and events (`app.rs`), one layer surface per output (`bar.rs`), buffers,

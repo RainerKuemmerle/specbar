@@ -36,5 +36,9 @@ override_dh_auto_clean:
 override_dh_clean:
 	dh_clean -Xvendor/
 
+# The examples are to be copied and run; the translations beside the scripts are read as they are.
+override_dh_compress:
+	dh_compress -Xexamples/
+
 # Cargo has stripped the binary.
 override_dh_dwz:

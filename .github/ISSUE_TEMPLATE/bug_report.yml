@@ -1,0 +1,95 @@
+name: Bug report
+description: Something in specbar does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. `docs/troubleshooting.md` explains every message that specbar
+        prints and may already have the answer. "Status" in the README lists what is known to be
+        missing or untested.
+
+        **Everything here is public.** Please look through what you paste for names, addresses,
+        window titles and coordinates (the weather script) that you do not want to show.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: For a problem you can see, a screenshot helps. You can drag it in here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen?
+      description: Also say if it happens always or sometimes, and if it began with an update or a change of the configuration.
+      placeholder: |
+        1. Open two windows
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: info
+    attributes:
+      label: Output of `specbar --info`
+      description: |
+        Run it in a terminal of the session where the problem is, with the same `-c FILE` if you use one. It starts no second bar. Your home directory is shown as `~`; the names of your scripts are in it.
+        If your specbar does not know `--info`, give its version or commit and your compositor instead.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: messages
+    attributes:
+      label: What specbar printed
+      description: |
+        The lines that start with `specbar:`, on standard error. If the bar is started as the README says, they are in `~/.cache/specbar.log`. Otherwise stop the bar with `pkill -x specbar`, start `specbar` in a terminal and make the problem happen again.
+        For a crash, include the lines before `specbar: crashed`.
+      render: text
+
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration
+      description: Your `~/.config/specbar/config.toml`, best cut down to the smallest one that still shows the problem. Leave it empty if you have none.
+      render: toml
+
+  - type: input
+    id: system
+    attributes:
+      label: Distribution, and compositor with its version
+      description: For labwc, `labwc --version`. Say if it is the fork with the IPC.
+      placeholder: Ubuntu 26.04, labwc 0.9.3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: installed
+    attributes:
+      label: How was specbar installed?
+      options:
+        - Ubuntu package from the releases
+        - Debian package that I built
+        - cargo install, or built from source
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: |
+        What helps for some problems:
+        - **Size, position, blur:** the monitors with their resolution and scale (`wlr-randr`).
+        - **Tray:** the application, and whether its icon shows in another bar.
+        - **Icons:** the icon theme, and the application's `.desktop` file.
+        - **Volume:** PipeWire or PulseAudio (`pactl info`; leave out the user and host name).
+        - **Battery:** `upower -d`, without the serial numbers.
+        - **A script:** what it prints when you run it by hand.
+        - **High CPU or memory use:** how long the bar has been running, and what `top` shows.

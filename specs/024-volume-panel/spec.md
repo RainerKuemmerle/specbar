@@ -19,7 +19,10 @@
 5. **When** Left or Right is pressed, **then** the slider the keyboard is on (the output's at first)
    changes by `step`; holding the key repeats.
 6. **When** the mute button is clicked, **then** mute is toggled.
-7. **Given** a server that answers slowly, **then** no more than one change is under way, the last
+7. **When** Up or Down is pressed, **then** a mark moves over the panel's controls (mute buttons,
+   sliders, devices, mixer entry); Enter or Space activates the marked one, `m` toggles mute of
+   the marked section, and Home and End set a slider to 0 and `volume.max`.
+8. **Given** a server that answers slowly, **then** no more than one change is under way, the last
    one wins, and the slider never jumps back.
 
 ### User Story 2 - Choose the output (P1)

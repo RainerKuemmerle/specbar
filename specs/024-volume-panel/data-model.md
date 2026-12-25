@@ -1,8 +1,9 @@
 # Data model
 
 - **Device** (output or input): index (identity, not reused by the server), name, description,
-  volume per channel, muted, bluetooth, monitor (inputs only).
-- **Recorder**: the input it records from, the program's name, corked, level meter.
+  volume per channel (1 to 32), muted, bluetooth, monitor (inputs only). At most 64 of each kind are
+  kept; name at most 512 bytes (longer: left out), description at most 256.
+- **Recorder**: the input it records from, the program's name, corked, level meter. At most 128; the name at most 256 bytes.
 - **Snapshot**: the server's word after a whole cycle: default names, outputs, inputs, recorders.
   Only as much of it is filled as is wanted.
 - **Change**: per device, a wanted volume and mute, shown instead of the server's until no write

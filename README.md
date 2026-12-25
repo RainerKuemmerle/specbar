@@ -139,8 +139,8 @@ specbar shows one list of all windows. The workspace indicator works without it,
 marks on workspaces with windows.
 
 **The keyboard layout item needs more of that IPC**: its requests for input devices, which are
-on a branch of the fork that is not published yet (`rainer/ipc-keyboard-layout`). With the
-published branch and everywhere else the item is not shown.
+in the maintainer's own `rainer/ipc` branch (commit `f9a2afa4` or later) but not published yet.
+With the published branch and everywhere else the item is not shown.
 
 ## Build and install
 

@@ -133,6 +133,8 @@ struct Entry {
     player: Option<Player>,
     /// Its name for itself, once read and until it says it changed.
     identity: Option<String>,
+    /// It said so while being read: what that read found may be the old one.
+    renamed: bool,
     reading: bool,
     /// Changed while being read, or not read at all yet.
     stale: bool,
@@ -280,6 +282,7 @@ impl Session<'_> {
             owner: None,
             player: None,
             identity: None,
+            renamed: false,
             reading: false,
             stale: true,
             failures: 0,
@@ -347,6 +350,7 @@ impl Session<'_> {
             return;
         }
         entry.stale = false;
+        entry.renamed = false;
         let identity = entry.identity.clone();
         let fallback = entry
             .name
@@ -387,7 +391,7 @@ impl Session<'_> {
                             player.used = next_use;
                             used = true;
                         }
-                        entry.identity = Some(player.identity.clone());
+                        entry.identity = (!entry.renamed).then(|| player.identity.clone());
                         entry.player = Some(*player);
                         entry.failures = 0;
                     }
@@ -447,10 +451,6 @@ impl Session<'_> {
             return;
         };
         let reread = self.timing.reread;
-        // Already to be read again: what else it says does not matter.
-        if self.entry(id).is_none_or(|e| e.reading && e.stale) {
-            return;
-        }
         let body = message.body();
         let Ok((of, changed, gone)) =
             body.deserialize::<(&str, HashMap<String, OwnedVariant>, Vec<String>)>()
@@ -465,6 +465,7 @@ impl Session<'_> {
             entry.failures = 0;
             if of == ROOT_INTERFACE {
                 entry.identity = None;
+                entry.renamed = entry.reading;
             }
         }
         self.read(id, reread);

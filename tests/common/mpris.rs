@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! status Playing|Paused|Stopped
-//! title TEXT | album TEXT | identity TEXT
+//! title TEXT | album TEXT | identity TEXT | rename-on-read TEXT
 //! artist NAME, NAME ...
 //! can KEY=0|1 ...      KEY is control, play, pause, next or previous
 //! odd                  every value of another type than its own
@@ -45,6 +45,8 @@ struct World {
     can: [bool; 5],
     odd: bool,
     hang: bool,
+    /// A new identity, taken and told just before the next answer about the player.
+    rename: Option<String>,
     /// The methods of the player interface that were called.
     asked: Vec<String>,
     /// Of `GetAll`, for the player interface.
@@ -70,6 +72,7 @@ impl Player {
             can: [true; 5],
             odd: false,
             hang: false,
+            rename: None,
             asked: Vec::new(),
             reads: 0,
         };
@@ -161,6 +164,11 @@ impl Player {
                 let of: String = message.body().deserialize()?;
                 if of == PLAYER {
                     self.world.borrow_mut().reads += 1;
+                    let rename = self.world.borrow_mut().rename.take();
+                    if let Some(name) = rename {
+                        self.world.borrow_mut().identity = name;
+                        self.changed(ROOT, &["Identity"]).await?;
+                    }
                 }
                 let all = self.properties(&of);
                 self.connection.reply(&header, &all).await
@@ -208,6 +216,10 @@ impl Player {
                     _ => world.artists = rest.split(", ").map(str::to_owned).collect(),
                 }
                 &["Metadata"]
+            }
+            "rename-on-read" => {
+                self.world.borrow_mut().rename = Some(rest.to_owned());
+                return Ok(());
             }
             "identity" => {
                 self.world.borrow_mut().identity = rest.to_owned();

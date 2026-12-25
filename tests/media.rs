@@ -170,6 +170,9 @@ fn the_playing_player_wins_else_the_one_used_last() {
 
             say(alpha, &["identity Alpha Player"]).await;
             wait("its new name", &media, named("Alpha Player")).await;
+            // A new name while the player is being read, which began with the old one.
+            say(alpha, &["rename-on-read Alpha Again", "title Next"]).await;
+            wait("the name told during a read", &media, named("Alpha Again")).await;
 
             say(alpha, &["vanish"]).await;
             wait("beta", &media, named("beta")).await;

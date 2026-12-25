@@ -140,7 +140,7 @@ fn rows() -> Vec<Row> {
     for line in read(GUIDE).lines() {
         if let Some(heading) = line.strip_prefix("## ") {
             section = code(heading).map(|h| h.trim_matches(['[', ']']).to_owned());
-            if heading == "Theme and palette" {
+            if heading == "Theme and palette" || heading == "Language" {
                 section = Some("top level".to_owned());
             }
             continue;
@@ -172,7 +172,7 @@ fn keys() -> Vec<(String, String)> {
     let mut keys = Vec::new();
     let mut add = |section: &str, key: String| keys.push((section.to_owned(), key));
     for section in accepted("unknown = 1") {
-        if section == "theme" || section == "accent" {
+        if section == "theme" || section == "accent" || section == "language" {
             add("top level", section);
             continue;
         }

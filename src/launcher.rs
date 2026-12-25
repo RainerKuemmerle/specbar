@@ -9,15 +9,14 @@ use crate::desktop::{self, Entry};
 /// Where the activation token goes: the Wayland name and the older X11 one.
 const TOKEN_VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 
-/// Reads the entries of the configured files. One that cannot be used is reported and left out.
-pub fn load(files: &[String]) -> Vec<Entry> {
+/// Reads the entries of the configured files, their names for `locale`. One that cannot be used is reported and left out.
+pub fn load(files: &[String], locale: &str) -> Vec<Entry> {
     let home = std::env::var_os("HOME");
-    let locale = desktop::locale();
     files
         .iter()
         .filter_map(|file| {
             let path = expand(file, home.as_deref());
-            desktop::load(&path, &locale)
+            desktop::load(&path, locale)
                 .map_err(|e| eprintln!("specbar: {}: {e}", path.display()))
                 .ok()
         })
@@ -117,7 +116,7 @@ mod tests {
 
     #[test]
     fn missing_files_are_left_out_and_tilde_is_home() {
-        assert!(load(&["/nonexistent.desktop".to_owned()]).is_empty());
+        assert!(load(&["/nonexistent.desktop".to_owned()], "").is_empty());
         let home = Some(OsStr::new("/home/u"));
         assert_eq!(expand("~/a/b", home), PathBuf::from("/home/u/a/b"));
         assert_eq!(expand("/a/~", home), PathBuf::from("/a/~"));

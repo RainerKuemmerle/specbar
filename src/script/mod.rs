@@ -27,6 +27,7 @@ use zruntime::{AsyncIo, Runtime, Shared};
 
 pub use output::{Output, clean};
 
+use crate::i18n::{Key, Words};
 use crate::spawn::Children;
 
 /// `$1` is the command.
@@ -59,6 +60,8 @@ pub struct Spec {
     pub interval: Option<Duration>,
     /// Of one run; only with an interval.
     pub timeout: Duration,
+    /// What it is told besides the bar's own environment.
+    pub environment: Rc<Vec<(String, String)>>,
 }
 
 type Sleep = Pin<Box<dyn Future<Output = ()>>>;
@@ -166,6 +169,40 @@ fn take_lines(buffer: &mut Vec<u8>, skipping: &mut bool, read: &[u8], last: &mut
     }
 }
 
+/// Why a run failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// What the system said of it.
+    Start(String),
+    /// After so many seconds.
+    Timeout(u64),
+    /// A script that keeps running did not.
+    Ended,
+    Status(i32),
+    Signal(i32),
+}
+
+impl Failure {
+    /// What the tooltip of the script `name` says.
+    pub fn tooltip(&self, name: &str, words: &Words) -> String {
+        let name = ("name", name);
+        match self {
+            Self::Start(reason) => words.fill(Key::FailedStart, &[name, ("reason", reason)]),
+            Self::Timeout(seconds) => words.fill(
+                Key::FailedTimeout,
+                &[name, ("seconds", &seconds.to_string())],
+            ),
+            Self::Ended => words.fill(Key::FailedEnded, &[name]),
+            Self::Status(code) => {
+                words.fill(Key::FailedStatus, &[name, ("code", &code.to_string())])
+            }
+            Self::Signal(signal) => {
+                words.fill(Key::FailedSignal, &[name, ("signal", &signal.to_string())])
+            }
+        }
+    }
+}
+
 struct Runner {
     spec: Spec,
     running: Option<Running>,
@@ -175,7 +212,7 @@ struct Runner {
     backoff: Duration,
     output: Option<Output>,
     /// Why the last run failed.
-    failed: Option<String>,
+    failed: Option<Failure>,
 }
 
 impl Runner {
@@ -198,6 +235,12 @@ impl Runner {
         let mut command = Command::new("sh");
         command
             .args(["-c", GUARD, "specbar-script", &self.spec.exec])
+            .envs(
+                self.spec
+                    .environment
+                    .iter()
+                    .map(|(name, value)| (name, value)),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .process_group(0);
@@ -262,7 +305,7 @@ impl Runner {
                 self.wait = None;
             }
             if let Err(e) = self.start(runtime, children) {
-                let why = format!("cannot run: {e}");
+                let why = Failure::Start(e.to_string());
                 self.ended(runtime, Some(why), Duration::ZERO);
             }
         }
@@ -324,10 +367,7 @@ impl Runner {
         let status = running.finish();
         self.running = None;
         let why = if over.is_pending() {
-            Some(format!(
-                "did not end within {} s",
-                self.spec.timeout.as_secs()
-            ))
+            Some(Failure::Timeout(self.spec.timeout.as_secs()))
         } else {
             status.and_then(failure)
         };
@@ -339,14 +379,14 @@ impl Runner {
     }
 
     /// Notes how the run ended and sets the wait for the next.
-    fn ended(&mut self, runtime: &Runtime<Shared>, why: Option<String>, ran: Duration) {
+    fn ended(&mut self, runtime: &Runtime<Shared>, why: Option<Failure>, ran: Duration) {
         let wait = match self.spec.interval {
             Some(interval) => {
                 self.failed = why;
                 interval
             }
             None => {
-                self.failed = Some(why.unwrap_or_else(|| "has ended".to_owned()));
+                self.failed = Some(why.unwrap_or(Failure::Ended));
                 if ran >= MAX_BACKOFF {
                     self.backoff = Duration::from_secs(1);
                 }
@@ -360,12 +400,12 @@ impl Runner {
 }
 
 /// Why `status` is that of a failure.
-fn failure(status: ExitStatus) -> Option<String> {
+fn failure(status: ExitStatus) -> Option<Failure> {
     match (status.code(), status.signal()) {
         (Some(0), _) => None,
-        (Some(code), _) => Some(format!("ended with status {code}")),
-        (None, Some(signal)) => Some(format!("ended by signal {signal}")),
-        (None, None) => Some("ended".to_owned()),
+        (Some(code), _) => Some(Failure::Status(code)),
+        (None, Some(signal)) => Some(Failure::Signal(signal)),
+        (None, None) => Some(Failure::Ended),
     }
 }
 
@@ -416,9 +456,9 @@ impl Scripts {
     }
 
     /// What the script last said, and why it last failed.
-    pub fn state(&self, name: &str) -> (Option<&Output>, Option<&str>) {
+    pub fn state(&self, name: &str) -> (Option<&Output>, Option<&Failure>) {
         match self.runners.get(name) {
-            Some(runner) => (runner.output.as_ref(), runner.failed.as_deref()),
+            Some(runner) => (runner.output.as_ref(), runner.failed.as_ref()),
             None => (None, None),
         }
     }
@@ -433,5 +473,29 @@ impl Scripts {
             runner.wait = Some(Box::pin(self.runtime.sleep(AFTER_CLICK)));
         }
         poked
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_is_said_in_the_bars_language() {
+        let english = Words::english();
+        assert_eq!(
+            Failure::Status(3).tooltip("s", &english),
+            "script s ended with status 3"
+        );
+        assert_eq!(
+            Failure::Timeout(10).tooltip("s", &english),
+            "script s did not end within 10 s"
+        );
+        let german = Words::choose("de", |_| None);
+        // A name or a reason with braces stays as it is.
+        assert_eq!(
+            Failure::Start("{name}".to_owned()).tooltip("{reason}", &german),
+            "Skript {reason} kann nicht ausgeführt werden: {name}"
+        );
     }
 }

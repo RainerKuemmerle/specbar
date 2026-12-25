@@ -6,6 +6,7 @@ use zruntime::{Runtime, Shared};
 use super::App;
 use crate::battery::{self, Alert, Alerts, Battery, Reading, Status, Timing};
 use crate::config::{self, Config, Item};
+use crate::i18n::Words;
 use crate::style::Color;
 use crate::symbols::Symbol;
 
@@ -59,6 +60,12 @@ impl BatteryState {
 
     pub(super) fn tooltip(&self) -> Option<String> {
         self.tooltip.clone()
+    }
+
+    /// The bar speaks another language now.
+    pub(super) fn retext(&mut self, words: &Words) {
+        let snapshot = self.battery.snapshot();
+        self.tooltip = snapshot.and_then(|s| s.tooltip(words));
     }
 }
 
@@ -119,7 +126,7 @@ impl App {
             }
         }
         let reading = snapshot.as_ref().and_then(|s| s.reading());
-        let tooltip = snapshot.as_ref().and_then(|s| s.tooltip());
+        let tooltip = snapshot.as_ref().and_then(|s| s.tooltip(&self.words));
         if reading != self.battery.reading || tooltip != self.battery.tooltip {
             (self.battery.reading, self.battery.tooltip) = (reading, tooltip);
             // Redrawn only if the glyph or its colour differ.

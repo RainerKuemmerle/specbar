@@ -12,6 +12,7 @@ use wayland_client::QueueHandle;
 use super::{App, Cell};
 use crate::clock;
 use crate::config::Item;
+use crate::i18n::Key as Word;
 use crate::layout::{ItemId, Part};
 use crate::tooltip::{self, Delay, Hover, Tip};
 use crate::wayland::popup::{self, Place};
@@ -72,14 +73,14 @@ impl App {
             (Item::Clock, _) => {
                 let clock = &self.config.clock;
                 let zone = clock.tooltip_zone.as_ref().unwrap_or(&self.time_zone);
-                let names = clock.names.as_deref();
+                let names = clock.names.as_deref().or(self.words.clock_names());
                 clock::format(&clock.tooltip, Timestamp::now(), zone, names)
             }
             (Item::Tray, Part::Tray(key)) => self.tray.tooltip(key)?,
             (Item::Battery, _) if self.config.battery.tooltip => self.battery.tooltip()?,
-            (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip()?,
+            (Item::Volume, _) if self.config.volume.tooltip => self.volume.tooltip(&self.words)?,
             (Item::MicrophoneInUse, _) if self.config.microphone_in_use.tooltip => {
-                self.volume.microphone_tooltip()?
+                self.volume.microphone_tooltip(&self.words)?
             }
             (Item::Script(_), _) => self.script_tooltip(bar, item)?,
             (Item::Brightness, _) => self.brightness_tooltip()?,
@@ -92,7 +93,10 @@ impl App {
                 let name = tooltip::one_line(&list[at].name, MAX_NAME_CHARS);
                 match tooltip::prepare(&name) {
                     Some(_) => name,
-                    None => format!("Workspace {}", at + 1),
+                    None => {
+                        let number = (at + 1).to_string();
+                        self.words.fill(Word::Workspace, &[("number", &number)])
+                    }
                 }
             }
             (Item::Taskbar, Part::Window(window)) => self.windows.get(window)?.title.clone(),

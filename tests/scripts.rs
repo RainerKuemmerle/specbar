@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use specbar::script::{Output, Scripts, Spec};
+use specbar::script::{Failure, Output, Scripts, Spec};
 use specbar::spawn::Children;
 use zruntime::SharedRuntime;
 
@@ -74,6 +74,7 @@ fn spec(dir: &Path, exec: &str, interval: Option<u64>, timeout_ms: u64) -> Spec 
         exec: format!("cd '{}' || exit; {NOTE_GROUP} {exec}", dir.display()),
         interval: interval.map(Duration::from_millis),
         timeout: Duration::from_millis(timeout_ms),
+        environment: Default::default(),
     }
 }
 
@@ -119,7 +120,7 @@ fn text(scripts: &Scripts) -> Option<&str> {
     scripts.state("s").0.map(|o| o.text.as_str())
 }
 
-fn failure(scripts: &Scripts) -> Option<&str> {
+fn failure(scripts: &Scripts) -> Option<&Failure> {
     scripts.state("s").1
 }
 
@@ -146,7 +147,7 @@ fn a_failure_is_told_and_the_last_output_kept() {
         failure(s).is_some()
     });
     assert_eq!(text(&scripts), Some("good"));
-    assert_eq!(failure(&scripts), Some("ended with status 3"));
+    assert_eq!(failure(&scripts), Some(&Failure::Status(3)));
 }
 
 #[test]
@@ -156,7 +157,7 @@ fn a_run_that_hangs_is_killed_with_all_it_started() {
     let (_, scripts) = run(one(spec(&dir.0, exec, Some(60_000), 300)), |s, _| {
         failure(s).is_some()
     });
-    assert!(failure(&scripts).unwrap().starts_with("did not end"));
+    assert!(matches!(failure(&scripts), Some(Failure::Timeout(_))));
     all_gone(&dir.groups());
 }
 
@@ -212,7 +213,7 @@ fn a_lasting_script_that_ends_is_started_again_more_and_more_slowly() {
     });
     // At 0, 1 and 3 seconds.
     assert_eq!(dir.read("runs").lines().count(), 3);
-    assert_eq!(failure(&scripts), Some("ended with status 1"));
+    assert_eq!(failure(&scripts), Some(&Failure::Status(1)));
     assert_eq!(text(&scripts), Some("up"));
     drop(scripts);
     all_gone(&dir.groups());

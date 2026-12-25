@@ -12,6 +12,7 @@ use common::session::{LEFT, Popups, RIGHT, Request, Session};
 use common::{Fake, event};
 use pulse::Server;
 use specbar::config::Config;
+use specbar::i18n::Words;
 use specbar::layout::Mark;
 use specbar::paint::UNSCALED;
 use specbar::text::Text;
@@ -74,7 +75,9 @@ fn section(devices: &[Device]) -> Option<Section<'_>> {
 /// The panel that lists these devices, the first of each being the default.
 fn layout(outputs: &[u32], inputs: &[u32]) -> View {
     let config = Config::default();
+    let words = Words::english();
     let looks = Looks {
+        words: &words,
         menu: &config.menu,
         volume: &config.volume,
         microphone: &config.microphone_in_use,

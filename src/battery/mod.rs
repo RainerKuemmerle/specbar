@@ -12,6 +12,8 @@ use std::task::{Context, Poll};
 
 use zruntime::{Runtime, Shared};
 
+use crate::i18n::{Key, Words};
+
 pub use self::upower::Timing;
 
 /// Laptop batteries beyond this many are ignored.
@@ -162,47 +164,62 @@ fn estimate(all: &[Device], state: u32, left: impl Fn(&Device) -> f64) -> i64 {
 impl Snapshot {
     /// The text of the tooltip: all batteries as one, then a line for each if there are several,
     /// in the order of the list. `None` without a battery.
-    pub fn tooltip(&self) -> Option<String> {
-        let mut text = self.reading()?.tooltip();
+    pub fn tooltip(&self, words: &Words) -> Option<String> {
+        let mut text = self.reading()?.tooltip(words);
         if self.batteries.len() > 1 {
             for (number, battery) in (1..).zip(&self.batteries) {
-                let percent = battery.percentage.round();
-                let state = self.state_of(battery);
-                text.push_str(&format!("\nBattery {number}: {percent}%, {state}"));
+                let line = words.fill(
+                    Key::BatteryLine,
+                    &[
+                        ("number", &number.to_string()),
+                        ("percent", &battery.percentage.round().to_string()),
+                        ("state", words.text(self.state_of(battery))),
+                    ],
+                );
+                text.push('\n');
+                text.push_str(&line);
             }
         }
         Some(text)
     }
 
     /// What one of several batteries does.
-    fn state_of(&self, battery: &Device) -> &'static str {
+    fn state_of(&self, battery: &Device) -> Key {
         match battery.state {
-            CHARGING => "charging",
-            DISCHARGING | EMPTY => "discharging",
-            FULL => "fully charged",
-            _ if self.on_battery => "not in use",
-            _ if battery.percentage.round() >= 100.0 => "fully charged",
-            _ => "not charging",
+            CHARGING => Key::StateCharging,
+            DISCHARGING | EMPTY => Key::StateDischarging,
+            FULL => Key::StateFull,
+            _ if self.on_battery => Key::StateNotInUse,
+            _ if battery.percentage.round() >= 100.0 => Key::StateFull,
+            _ => Key::StateNotCharging,
         }
     }
 }
 
 impl Reading {
     /// The first lines of the tooltip.
-    pub fn tooltip(&self) -> String {
-        let time = |minutes: u32| match (minutes / 60, minutes % 60) {
-            (0, m) => format!("{m} min"),
-            (h, m) => format!("{h} h {m} min"),
+    pub fn tooltip(&self, words: &Words) -> String {
+        let time = |minutes: u32| {
+            let (hours, minutes) = (minutes / 60, (minutes % 60).to_string());
+            let key = if hours == 0 {
+                Key::TimeMinutes
+            } else {
+                Key::TimeHours
+            };
+            words.fill(key, &[("hours", &hours.to_string()), ("minutes", &minutes)])
         };
+        let timed = |key: Key, minutes: u32| words.fill(key, &[("time", &time(minutes))]);
         let state = match (self.status, self.minutes) {
-            (Status::Discharging, Some(m)) => format!("Discharging, {} left", time(m)),
-            (Status::Discharging, None) => "Discharging".to_owned(),
-            (Status::Charging, Some(m)) => format!("Charging, {} until full", time(m)),
-            (Status::Charging, None) => "Charging".to_owned(),
-            (Status::Full, _) => "Fully charged".to_owned(),
-            (Status::Plugged, _) => "Plugged in, not charging".to_owned(),
+            (Status::Discharging, Some(m)) => timed(Key::BatteryDischargingLeft, m),
+            (Status::Discharging, None) => words.text(Key::BatteryDischarging).to_owned(),
+            (Status::Charging, Some(m)) => timed(Key::BatteryChargingUntil, m),
+            (Status::Charging, None) => words.text(Key::BatteryCharging).to_owned(),
+            (Status::Full, _) => words.text(Key::BatteryFull).to_owned(),
+            (Status::Plugged, _) => words.text(Key::BatteryPlugged).to_owned(),
         };
-        format!("Battery {}%\n{state}", self.percent)
+        let percent = self.percent.to_string();
+        let first = words.fill(Key::BatteryPercent, &[("percent", &percent)]);
+        format!("{first}\n{state}")
     }
 }
 
@@ -400,7 +417,7 @@ mod tests {
         };
         let reading = snapshot(true, &[timed]).reading().unwrap();
         assert_eq!(
-            reading.tooltip(),
+            reading.tooltip(&Words::english()),
             "Battery 57%\nDischarging, 2 h 5 min left"
         );
         let charging = Device {
@@ -409,7 +426,7 @@ mod tests {
         };
         let reading = snapshot(false, &[charging]).reading().unwrap();
         assert_eq!(
-            reading.tooltip(),
+            reading.tooltip(&Words::english()),
             "Battery 57%\nCharging, 45 min until full"
         );
         assert_eq!(snapshot(false, &[]).reading(), None);
@@ -441,10 +458,13 @@ mod tests {
     #[test]
     fn the_tooltip_has_a_line_for_each_of_several_batteries() {
         let one = snapshot(true, &[device(80.0, DISCHARGING)]);
-        assert_eq!(one.tooltip().unwrap(), "Battery 80%\nDischarging");
+        assert_eq!(
+            one.tooltip(&Words::english()).unwrap(),
+            "Battery 80%\nDischarging"
+        );
         let two = snapshot(true, &[device(80.0, DISCHARGING), device(30.4, 6)]);
         assert_eq!(
-            two.tooltip().unwrap(),
+            two.tooltip(&Words::english()).unwrap(),
             "Battery 55%\nDischarging\nBattery 1: 80%, discharging\nBattery 2: 30%, not in use"
         );
         let mains = [
@@ -453,7 +473,7 @@ mod tests {
             device(50.0, 5),
             device(100.0, FULL),
         ];
-        let text = snapshot(false, &mains).tooltip().unwrap();
+        let text = snapshot(false, &mains).tooltip(&Words::english()).unwrap();
         let lines: Vec<&str> = text.lines().skip(2).collect();
         assert_eq!(
             lines,
@@ -464,7 +484,7 @@ mod tests {
                 "Battery 4: 100%, fully charged",
             ]
         );
-        assert_eq!(snapshot(false, &[]).tooltip(), None);
+        assert_eq!(snapshot(false, &[]).tooltip(&Words::english()), None);
     }
 
     #[test]

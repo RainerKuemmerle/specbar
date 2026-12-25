@@ -161,6 +161,7 @@ fn samples(format: &str, zone: &TimeZone, names: &Names) -> Vec<String> {
 impl App {
     fn calendar_names(&mut self) -> Names {
         let config = &self.config.calendar;
+        let words = &self.words;
         self.calendar
             .names
             .get_or_insert_with(|| {
@@ -168,7 +169,7 @@ impl App {
                     .names
                     .as_deref()
                     .cloned()
-                    .unwrap_or_else(|| Names::from_env(|name| std::env::var(name).ok()))
+                    .unwrap_or_else(|| words.calendar_names().clone())
             })
             .clone()
     }

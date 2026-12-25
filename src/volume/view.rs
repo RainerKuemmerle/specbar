@@ -3,6 +3,7 @@
 
 use super::{Device, Kind};
 use crate::config::{self, Font};
+use crate::i18n::{Key, Words};
 use crate::layout::Mark;
 use crate::scene::{Align, Op, Rect, Scene};
 use crate::style::{Color, Paint, State};
@@ -39,6 +40,7 @@ pub enum Hit {
 /// The tables of the configuration that say how it looks.
 #[derive(Clone, Copy)]
 pub struct Looks<'a> {
+    pub words: &'a Words,
     pub menu: &'a config::Menu,
     pub volume: &'a config::Volume,
     pub microphone: &'a config::Microphone,
@@ -133,9 +135,9 @@ fn fit(fonts: &mut Text, text: &str, font: &Font, scale: u32, width: i32) -> Str
 }
 
 /// A name from the server, made fit to show.
-fn name(description: &str) -> String {
+fn name(description: &str, unnamed: &str) -> String {
     let clean = crate::tooltip::prepare(description).map(|(text, _)| text);
-    crate::tooltip::one_line(&clean.unwrap_or_else(|| "Unnamed device".to_owned()), 80)
+    crate::tooltip::one_line(&clean.unwrap_or_else(|| unnamed.to_owned()), 80)
 }
 
 struct Painter<'a, 'b> {
@@ -185,7 +187,8 @@ impl Painter<'_, '_> {
     fn slider(&mut self, row: Rect, kind: Kind, section: &Section<'_>, page: &Page<'_>) {
         let Some(device) = section.default else {
             let color = self.looks.menu.disabled_color;
-            self.text(row, "No default device", color, Align::Center);
+            let words = self.looks.words;
+            self.text(row, words.text(Key::VolumeNoDevice), color, Align::Center);
             return;
         };
         let looks = self.looks;
@@ -235,9 +238,14 @@ impl Painter<'_, '_> {
                 color,
             }),
         }
+        let percent = |n: u32| {
+            looks
+                .words
+                .fill(Key::VolumePercent, &[("percent", &n.to_string())])
+        };
         let widest = self
             .fonts
-            .advance("150%", &looks.menu.font, self.scale)
+            .advance(&percent(150), &looks.menu.font, self.scale)
             .max(1);
         let number = Rect {
             x: row.x + row.width - widest,
@@ -284,7 +292,7 @@ impl Painter<'_, '_> {
             },
             filled,
         );
-        let percent = format!("{}%", device.percent());
+        let percent = percent(device.percent());
         let color = if device.muted {
             looks.menu.disabled_color
         } else {
@@ -311,7 +319,10 @@ impl Painter<'_, '_> {
         let menu = self.looks.menu;
         let name = fit(
             self.fonts,
-            &name(&device.description),
+            &name(
+                &device.description,
+                self.looks.words.text(Key::UnnamedDevice),
+            ),
             &menu.font,
             self.scale,
             text.width,
@@ -361,7 +372,9 @@ pub fn view(looks: Looks<'_>, page: &Page<'_>, scale: u32, fonts: &mut Text) -> 
             separator(&mut painter, line(top, SEPARATOR));
             top += SEPARATOR;
         }
-        let title = ["Output", "Microphone"][kind as usize];
+        let title = looks
+            .words
+            .text([Key::VolumeOutput, Key::VolumeMicrophone][kind as usize]);
         let color = menu.disabled_color;
         painter.text(line(top, row), title, color, Align::Left);
         top += row;
@@ -431,7 +444,8 @@ pub fn view(looks: Looks<'_>, page: &Page<'_>, scale: u32, fonts: &mut Text) -> 
             width: rect.width - 4,
             ..rect
         };
-        painter.text(text, "Open mixer", menu.color, Align::Left);
+        let mixer = looks.words.text(Key::VolumeOpenMixer);
+        painter.text(text, mixer, menu.color, Align::Left);
         top += row;
     }
     let height = top + y + border;
@@ -483,7 +497,9 @@ mod tests {
 
     fn laid_out(outputs: &[Device], inputs: &[Device], first: usize, rows: usize) -> View {
         let config = Config::default();
+        let words = Words::english();
         let looks = Looks {
+            words: &words,
             menu: &config.menu,
             volume: &config.volume,
             microphone: &config.microphone_in_use,
@@ -590,7 +606,9 @@ mod tests {
     #[test]
     fn the_rows_follow_the_room() {
         let config = Config::default();
+        let words = Words::english();
         let looks = Looks {
+            words: &words,
             menu: &config.menu,
             volume: &config.volume,
             microphone: &config.microphone_in_use,
@@ -606,8 +624,8 @@ mod tests {
 
     #[test]
     fn names_from_the_server_are_cleaned() {
-        assert_eq!(name("a\nb\u{202e}c\u{7}"), "a bc");
-        assert_eq!(name(" \n"), "Unnamed device");
-        assert_eq!(name(""), "Unnamed device");
+        assert_eq!(name("a\nb\u{202e}c\u{7}", "Unnamed device"), "a bc");
+        assert_eq!(name(" \n", "Unnamed device"), "Unnamed device");
+        assert_eq!(name("", "Unnamed device"), "Unnamed device");
     }
 }

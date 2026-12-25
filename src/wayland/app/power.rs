@@ -7,6 +7,7 @@ use wayland_client::QueueHandle;
 use super::{App, BTN_LEFT};
 use crate::brightness::{self, Backlight};
 use crate::config::{self, Config, Item};
+use crate::i18n::Key;
 use crate::layout::{Mark, VolumeFace};
 
 pub(super) struct BrightnessState {
@@ -112,7 +113,8 @@ impl App {
 
     pub(super) fn brightness_tooltip(&self) -> Option<String> {
         let backlight = self.brightness.backlight.as_ref()?;
-        let text = format!("Brightness {}%", backlight.percent()?);
+        let percent = backlight.percent()?.to_string();
+        let text = self.words.fill(Key::Brightness, &[("percent", &percent)]);
         self.config.brightness.tooltip.then_some(text)
     }
 
@@ -124,11 +126,12 @@ impl App {
     }
 
     pub(super) fn keep_awake_tooltip(&self) -> Option<String> {
-        let text = if self.keep_awake.on {
-            "Keep awake: on"
+        let key = if self.keep_awake.on {
+            Key::KeepAwakeOn
         } else {
-            "Keep awake: off"
+            Key::KeepAwakeOff
         };
+        let text = self.words.text(key);
         self.config.keep_awake.tooltip.then(|| text.to_owned())
     }
 

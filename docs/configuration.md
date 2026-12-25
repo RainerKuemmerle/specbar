@@ -137,6 +137,31 @@ All other settings, such as colours, launcher entries and the clock, are the sam
 | `size` | integer, 1 to 1000 | inherited | `36` | As `panel.size` |
 | `items` | list | inherited | `["taskbar", "clock"]` | As `panel.items` |
 
+## Language
+
+The words that the bar writes itself are in your language: English, German, French, Spanish,
+Italian, Portuguese (European), Dutch and Polish. All but English are machine-made: see
+[translating](translating.md). This key belongs at the top of the file, before the first
+`[table]`.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `language` | code | `""` | `"de"` | Of the bar's words: a language such as `"fr"` or `"pt_BR"`, `"C"` for English, or `""` for the session's |
+
+- **The session's** is that of the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set, and
+  English for `C` and `POSIX`. Otherwise the first language in `LANGUAGE` that specbar has
+  comes before it.
+- A language or region without a file of its own: `de_AT` is German, `pt_BR` European
+  Portuguese, anything else English.
+- **What it covers:** tooltips, the application menu, the volume panel, the words of the
+  [example scripts](#a-script-and-the-bars-language), and the names of applications from their `.desktop`
+  files. Not messages on standard error, and not names that come from elsewhere: devices,
+  players, keyboard layouts, tray menus, your own labels.
+- **Month and day names** follow `clock.locale` and `calendar.locale` where you set them.
+  Without them, an English bar has English names on the clock and those of `LC_TIME` in the
+  calendar. A bar in another language has on both the names of `LC_TIME` if the language is the
+  session's, and those of the language if `language` sets it.
+
 ## Theme and palette
 
 Colours come in three layers; each wins over the one before:
@@ -158,7 +183,7 @@ fill = "surface"           # a name, wherever a colour is accepted
 border = "outline 50"      # with an opacity that replaces the name's
 ```
 
-These two keys belong at the top of the file, before the first `[table]`.
+`theme` and `accent` belong at the top of the file, before the first `[table]`.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
@@ -471,6 +496,19 @@ A **cell** is a string, a number or an object:
 - Each script runs in a process group of its own, which specbar kills when the script's item
   goes, its table changes, a run ends, or specbar itself ends, however it ends. A program that
   leaves the group (`setsid`) is on its own.
+
+### A script and the bar's language
+
+A script is told the [language](#language) of the bar in `SPECBAR_LANG`, such as `en` or `de`.
+In a translation the bar also hands over the words of the example scripts
+(`SPECBAR_TR_memory_tooltip` and so on), the short day names (`SPECBAR_DAYS`) and which plural
+form each number takes (`SPECBAR_PLURAL`): see
+[translating](translating.md#what-a-script-is-told). A script of your own can ignore all of
+them. The example scripts speak English without them, so a copy works by hand as before; take
+the new copies to have them in your language.
+
+A change of `language` starts the scripts again. The weather script then answers from what it
+has kept and asks the service nothing new.
 
 ### The weather
 
@@ -1161,7 +1199,7 @@ your buttons (their `tooltip`), workspace cells (the name), tray icons (the titl
 | `command` | string | `"calendar"` | `"gsimplecal"` | What a left click does: `"calendar"` opens the built-in [calendar](#calendar), `""` does nothing, anything else is run by `sh -c` |
 | `timezone` | time zone | `""` | `"America/New_York"` | Of the clock, its tooltip and the calendar. See [time zones](#time-zones) |
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
-| `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
+| `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` for that of the [bar's language](#language): English names on the clock of an English bar |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
 | `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace" }, { format = "%H:%M", font = "monospace" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock of a vertical bar shows. `+N` uses the first line's font, on every edge |
 | `horizontal_lines` | 1 to 4 lines | `[{ format = "%d %b  %H:%M", font = "monospace" }]` | `[{ format = "%H:%M", font = "monospace 9" }, { format = "%a %d", font = "monospace 8" }]` | What the clock of a horizontal bar shows: one line by default; give two to stack them. Written like `lines` |
@@ -1226,7 +1264,7 @@ numbers. It closes on Escape, on a click elsewhere or on the clock again.
 | `first_weekday` | string | `"auto"` | `"sunday"` | First column: `"auto"` for the locale's, or an English day name in lower case |
 | `weekdays` | string | `"short"` | `"single"` | Weekday names: `"short"` (Mo), `"single"` (M), `"long"` (Montag) or `"none"` |
 | `date_format` | time format | `"%Y-%m-%d"` | `"%d.%m.%Y"` | What a click on a day copies |
-| `locale` | locale | `""` | `"de_DE"` | Of the calendar; `""` for `clock.locale`, or else the system's |
+| `locale` | locale | `""` | `"de_DE"` | Of the calendar; `""` for `clock.locale`, or else as [`language`](#language) says |
 | `timezone` | time zone | `""` | `"Europe/Berlin"` | Which day is today; `""` for `clock.timezone` |
 | `clocks` | up to 8 clocks | `[]` | `[{ label = "Tokyo", timezone = "Asia/Tokyo" }]` | [Further clocks](#calendarclocks) below the month |
 
@@ -1274,9 +1312,8 @@ an error; without a tz database only `"UTC"` and `"local"` can be named.
 
 A locale is named as glibc does: `"de_DE"`, `"en_GB"`, `"C"`; a codeset such as `.UTF-8` is
 ignored. The names come with specbar, so the locale need not be installed. Only `%a %A %b %B %h`
-are translated; `%c`, `%x`, `%X` and `%p` stay English. The calendar without a `locale` of its own
-or of the clock takes the system's (`LC_ALL`, `LC_TIME`, `LANG`), and English if that one is
-unknown.
+are translated; `%c`, `%x`, `%X` and `%p` stay English. Which names a clock or calendar without
+a `locale` has is said under [Language](#language).
 
 ## `[background.NAME]`
 

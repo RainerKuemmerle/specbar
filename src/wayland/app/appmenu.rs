@@ -73,6 +73,11 @@ impl AppMenuState {
         woken
     }
 
+    /// The applications are read again when the menu is next opened.
+    pub(super) fn forget(&mut self) {
+        self.apps = None;
+    }
+
     /// Lets the loop have a turn, after which icons are loaded. Only once all is drawn, as for
     /// the keyboard's repeat.
     pub(super) fn arm(&mut self, runtime: &Runtime<Shared>) {
@@ -142,7 +147,7 @@ impl App {
             max_height: room,
             scale,
             width: Some(width),
-            header: Some(header("")),
+            header: Some(header("", &self.words)),
             ..Params::default()
         };
         let mut height = |entries: &[Entry]| {
@@ -167,7 +172,7 @@ impl App {
         let watch = self.app_menu.watch.get_or_insert_with(|| {
             Files::directories(&self.runtime, dirs.clone(), "the applications")
         });
-        let (apps, read) = Apps::read(&dirs, &Reader::from_env());
+        let (apps, read) = Apps::read(&dirs, &Reader::from_env(self.words.desktop_locale()));
         watch.set_directories(read);
         self.app_menu.apps = Some(apps);
     }
@@ -198,11 +203,11 @@ impl App {
             return Entry::default();
         };
         if !query.trim().is_empty() {
-            return apps.search(query);
+            return apps.search(query, &self.words);
         }
         let icons = &mut self.icons;
         // Of what would do, what the icon theme has, if anything.
-        apps.tree(&session, |names| {
+        apps.tree(&session, &self.words, |names| {
             names
                 .iter()
                 .flat_map(|name| [(*name).to_owned(), format!("{name}-symbolic")])

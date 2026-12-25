@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::desktop::{self, Entry as Application, Found, Listed, MAX_FILES, Reader};
+use crate::i18n::{Key, Words};
 use crate::icons::theme;
 use crate::tray::menu::Entry;
 
@@ -20,6 +21,7 @@ const SESSION_ID: i32 = 20_000;
 /// the `Categories` of the files that belong to it.
 type Category = (
     &'static str,
+    Key,
     &'static [&'static str],
     &'static [&'static str],
 );
@@ -27,41 +29,63 @@ type Category = (
 const CATEGORIES: [Category; 12] = [
     (
         "Accessories",
+        Key::Accessories,
         &["applications-accessories", "applications-utilities"],
         &["Utility"],
     ),
     (
         "Development",
+        Key::Development,
         &["applications-development", "applications-engineering"],
         &["Development"],
     ),
     (
         "Education",
+        Key::Education,
         &["applications-education", "accessories-dictionary"],
         &["Education"],
     ),
-    ("Games", &["applications-games"], &["Game"]),
-    ("Graphics", &["applications-graphics"], &["Graphics"]),
+    ("Games", Key::Games, &["applications-games"], &["Game"]),
+    (
+        "Graphics",
+        Key::Graphics,
+        &["applications-graphics"],
+        &["Graphics"],
+    ),
     (
         "Internet",
+        Key::Internet,
         &["applications-internet", "web-browser"],
         &["Network"],
     ),
     (
         "Multimedia",
+        Key::Multimedia,
         &["applications-multimedia"],
         &["AudioVideo", "Audio", "Video"],
     ),
     (
         "Office",
+        Key::Office,
         &["applications-office", "x-office-document"],
         &["Office"],
     ),
-    ("Science", &["applications-science"], &["Science"]),
-    ("Settings", &["preferences-system"], &["Settings"]),
-    ("System", &["applications-system"], &["System"]),
+    (
+        "Science",
+        Key::Science,
+        &["applications-science"],
+        &["Science"],
+    ),
+    (
+        "Settings",
+        Key::Settings,
+        &["preferences-system"],
+        &["Settings"],
+    ),
+    ("System", Key::System, &["applications-system"], &["System"]),
     (
         "Other",
+        Key::Other,
         &["applications-other", "application-x-executable"],
         &[],
     ),
@@ -102,13 +126,13 @@ impl Session {
     ];
 
     /// The label and the icons that would do.
-    fn face(self) -> (&'static str, &'static [&'static str]) {
+    fn face(self) -> (Key, &'static [&'static str]) {
         match self {
-            Self::Lock => ("Lock", &["system-lock-screen"]),
-            Self::LogOut => ("Log out", &["system-log-out"]),
-            Self::Suspend => ("Suspend", &["system-suspend", "weather-clear-night"]),
-            Self::Restart => ("Restart", &["system-reboot"]),
-            Self::ShutDown => ("Shut down", &["system-shutdown"]),
+            Self::Lock => (Key::Lock, &["system-lock-screen"]),
+            Self::LogOut => (Key::LogOut, &["system-log-out"]),
+            Self::Suspend => (Key::Suspend, &["system-suspend", "weather-clear-night"]),
+            Self::Restart => (Key::Restart, &["system-reboot"]),
+            Self::ShutDown => (Key::ShutDown, &["system-shutdown"]),
         }
     }
 }
@@ -149,6 +173,22 @@ pub fn directories() -> Vec<PathBuf> {
     .collect()
 }
 
+/// A label as it is sorted: without case, and an accented letter as its plain one.
+fn sort_key(label: &str) -> String {
+    label
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'î' => 'i',
+            'ó' | 'ô' | 'ö' => 'o',
+            'ú' | 'ü' => 'u',
+            c => c,
+        })
+        .collect()
+}
+
 fn category(categories: &str) -> usize {
     let other = CATEGORIES.len() - 1;
     PRECEDENCE
@@ -157,7 +197,7 @@ fn category(categories: &str) -> usize {
         .find(|i| {
             categories
                 .split(';')
-                .any(|name| CATEGORIES[*i].2.contains(&name))
+                .any(|name| CATEGORIES[*i].3.contains(&name))
         })
         .unwrap_or(other)
 }
@@ -222,9 +262,19 @@ impl Apps {
 
     /// The first level: the categories that are not empty, and the commands of `session`.
     /// `icon` picks the name of each of theirs from those that would do.
-    pub fn tree(&self, session: &[Session], mut icon: impl FnMut(&[&str]) -> String) -> Entry {
+    pub fn tree(
+        &self,
+        session: &[Session],
+        words: &Words,
+        mut icon: impl FnMut(&[&str]) -> String,
+    ) -> Entry {
         let mut root = Entry::default();
-        for (index, (label, icons, _)) in CATEGORIES.iter().enumerate() {
+        // By the name shown, the rest last. In English that is the order of the list.
+        let mut order: Vec<usize> = (0..CATEGORIES.len()).collect();
+        order[..CATEGORIES.len() - 1]
+            .sort_by_cached_key(|i| sort_key(words.text(CATEGORIES[*i].1)));
+        for index in order {
+            let (_, label, icons, _) = &CATEGORIES[index];
             let children: Vec<Entry> = (0..self.apps.len())
                 .filter(|i| self.apps[*i].category == index)
                 .map(|i| self.entry(i))
@@ -234,7 +284,7 @@ impl Apps {
             }
             root.children.push(Entry {
                 id: CATEGORY_ID + index as i32,
-                label: (*label).to_owned(),
+                label: words.text(*label).to_owned(),
                 enabled: true,
                 icon_name: icon(icons),
                 submenu: true,
@@ -243,7 +293,7 @@ impl Apps {
             });
         }
         if root.children.is_empty() {
-            root.children.push(note("No applications found"));
+            root.children.push(note(words.text(Key::MenuNoApps)));
         }
         if !session.is_empty() {
             root.children.push(Entry {
@@ -255,7 +305,7 @@ impl Apps {
             let (label, icons) = which.face();
             root.children.push(Entry {
                 id: SESSION_ID + *which as i32,
-                label: label.to_owned(),
+                label: words.text(label).to_owned(),
                 enabled: true,
                 icon_name: icon(icons),
                 ..Entry::default()
@@ -266,13 +316,13 @@ impl Apps {
 
     /// The first level while `query` is typed: the applications that have every word of it in
     /// their name, generic name or keywords, those whose name starts with it first.
-    pub fn search(&self, query: &str) -> Entry {
+    pub fn search(&self, query: &str, words: &Words) -> Entry {
         let query = query.to_lowercase();
-        let words: Vec<&str> = query.split_whitespace().collect();
-        let query = words.join(" ");
+        let typed: Vec<&str> = query.split_whitespace().collect();
+        let query = typed.join(" ");
         let rank = |app: &App| {
-            let first = words.first()?;
-            if !words.iter().all(|word| app.text.contains(word)) {
+            let first = typed.first()?;
+            if !typed.iter().all(|word| app.text.contains(word)) {
                 return None;
             }
             Some(if app.name.starts_with(&query) {
@@ -283,7 +333,7 @@ impl Apps {
                 .any(|part| part.starts_with(first))
             {
                 1
-            } else if words.iter().all(|word| app.name.contains(word)) {
+            } else if typed.iter().all(|word| app.name.contains(word)) {
                 2
             } else {
                 3
@@ -302,7 +352,7 @@ impl Apps {
             .map(|(_, i)| self.entry(*i))
             .collect();
         if children.is_empty() {
-            children.push(note("No matches"));
+            children.push(note(words.text(Key::MenuNoMatches)));
         }
         Entry {
             children,
@@ -387,7 +437,11 @@ mod tests {
         temp.write("system/junk.desktop", [0xff, 0, 0xfe]);
         let apps = read(&temp);
         assert_eq!(apps.len(), 6);
-        let tree = apps.tree(&[Session::Lock, Session::ShutDown], first);
+        let tree = apps.tree(
+            &[Session::Lock, Session::ShutDown],
+            &Words::english(),
+            first,
+        );
         assert_eq!(
             labels(&tree),
             [
@@ -418,8 +472,46 @@ mod tests {
     }
 
     #[test]
+    fn categories_are_sorted_by_their_name_in_the_language() {
+        let temp = Temp::new("sorted");
+        for (n, category) in ["Utility", "Game", "Education", "Office", "Nothing"]
+            .iter()
+            .enumerate()
+        {
+            write(
+                &temp,
+                &format!("system/{n}.desktop"),
+                category,
+                &format!("Categories={category};\n"),
+            );
+        }
+        let apps = read(&temp);
+        let french = Words::choose("fr", |_| None);
+        let tree = apps.tree(&[Session::ShutDown], &french, first);
+        assert_eq!(
+            labels(&tree),
+            [
+                "Accessoires",
+                "Bureautique",
+                "Éducation",
+                "Jeux",
+                "Autres",
+                "",
+                "Éteindre"
+            ]
+        );
+        // What is chosen does not depend on the order.
+        let office = &tree.children[1];
+        assert_eq!(office.children[0].label, "Office");
+        assert_eq!(
+            labels(&apps.search("nothing at all", &french)),
+            ["Aucun résultat"]
+        );
+    }
+
+    #[test]
     fn nothing_installed_says_so() {
-        let tree = Apps::default().tree(&[], first);
+        let tree = Apps::default().tree(&[], &Words::english(), first);
         assert_eq!(labels(&tree), ["No applications found"]);
         assert!(!tree.children[0].enabled);
     }
@@ -435,16 +527,25 @@ mod tests {
         write(&temp, "system/6.desktop", "Calc", "");
         let apps = read(&temp);
         assert_eq!(
-            labels(&apps.search("edit")),
+            labels(&apps.search("edit", &Words::english())),
             ["Editor of Pictures", "Text Editor", "Meditor", "Pad", "Zed"]
         );
-        assert_eq!(labels(&apps.search(" TEXT  ed ")), ["Text Editor"]);
         assert_eq!(
-            labels(&apps.search("pictures editor")),
+            labels(&apps.search(" TEXT  ed ", &Words::english())),
+            ["Text Editor"]
+        );
+        assert_eq!(
+            labels(&apps.search("pictures editor", &Words::english())),
             ["Editor of Pictures"]
         );
-        assert_eq!(labels(&apps.search("nothing")), ["No matches"]);
-        assert_eq!(labels(&apps.search("  ")), ["No matches"]);
+        assert_eq!(
+            labels(&apps.search("nothing", &Words::english())),
+            ["No matches"]
+        );
+        assert_eq!(
+            labels(&apps.search("  ", &Words::english())),
+            ["No matches"]
+        );
     }
 
     #[test]
@@ -458,6 +559,9 @@ mod tests {
                 "",
             );
         }
-        assert_eq!(read(&temp).search("app").children.len(), MAX_MATCHES);
+        assert_eq!(
+            read(&temp).search("app", &Words::english()).children.len(),
+            MAX_MATCHES
+        );
     }
 }

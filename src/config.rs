@@ -167,6 +167,8 @@ pub enum ButtonFace {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    /// Of the bar's own words; `""` for the session's. See `i18n::Words`.
+    pub language: String,
     pub panel: Panel,
     pub clock: Clock,
     pub calendar: Calendar,
@@ -795,6 +797,7 @@ impl Config {
         };
         let calendar_font = mono(10.0);
         Self {
+            language: String::new(),
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
             scripts: BTreeMap::new(),
@@ -1066,6 +1069,7 @@ impl Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct File {
+    language: Option<Spanned<String>>,
     theme: Option<Spanned<String>>,
     accent: Option<Spanned<ColorRef>>,
     palette: BTreeMap<String, Spanned<ColorRef>>,
@@ -1728,6 +1732,16 @@ impl Config {
         };
         let sizes = section.unwrap_or(general);
         let mut config = Self::themed(&palette, sizes);
+        if let Some(language) = file.language {
+            if !crate::i18n::valid(language.get_ref()) {
+                let what = format!(
+                    "language: expected a code such as \"de\" or \"pt_BR\", not {:?}",
+                    language.get_ref()
+                );
+                return Err(invalid_at(text, language.span().start, what));
+            }
+            config.language = language.into_inner();
+        }
         let mut backgrounds = builtin_backgrounds(&palette);
         // The colour of a key, which `target` keeps without one.
         let colour = |key: &str, value: Named, target: &mut Color| {
@@ -1869,6 +1883,7 @@ impl Config {
                     exec,
                     interval: (interval > 0).then(|| Duration::from_secs(interval.into())),
                     timeout: Duration::from_secs(table.timeout.map_or(10, |t| t.0).into()),
+                    environment: Default::default(),
                 },
                 background,
                 padding: table

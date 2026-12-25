@@ -1,0 +1,146 @@
+# English: the source and the fallback. Each entry says where it appears.
+# See docs/translating.md.
+
+[language]
+plural = "one_other"
+locale = "en_US"
+
+[text]
+
+# Battery
+battery_percent = { where = "Battery tooltip, first line", text = "Battery {percent}%" }
+battery_discharging_left = { where = "Battery tooltip, second line", text = "Discharging, {time} left" }
+battery_discharging = { where = "Battery tooltip, second line", text = "Discharging" }
+battery_charging_until = { where = "Battery tooltip, second line", text = "Charging, {time} until full" }
+battery_charging = { where = "Battery tooltip, second line", text = "Charging" }
+battery_full = { where = "Battery tooltip, second line", text = "Fully charged" }
+battery_plugged = { where = "Battery tooltip, second line", text = "Plugged in, not charging" }
+battery_line = { where = "Battery tooltip, one line per battery when there are several", text = "Battery {number}: {percent}%, {state}" }
+battery_state_charging = { where = "State of one of several batteries", text = "charging" }
+battery_state_discharging = { where = "State of one of several batteries", text = "discharging" }
+battery_state_full = { where = "State of one of several batteries", text = "fully charged" }
+battery_state_not_charging = { where = "State of one of several batteries, on mains", text = "not charging" }
+battery_state_not_in_use = { where = "State of one of several batteries, running on another", text = "not in use" }
+time_minutes = { where = "Time left or until full, under an hour", text = "{minutes} min" }
+time_hours = { where = "Time left or until full, an hour or more", text = "{hours} h {minutes} min" }
+
+# Volume and microphone
+volume_percent = { where = "Volume panel beside each slider; volume tooltip", text = "{percent}%" }
+volume_muted = { where = "Volume tooltip while muted", text = "{percent}%, muted" }
+volume_output = { where = "Volume panel, heading of the outputs", text = "Output" }
+volume_microphone = { where = "Volume panel, heading of the inputs", text = "Microphone" }
+volume_no_device = { where = "Volume panel, in place of a slider", text = "No default device" }
+volume_open_mixer = { where = "Volume panel, last entry", text = "Open mixer" }
+unnamed_device = { where = "Volume panel, a device without a name", text = "Unnamed device" }
+microphone_in_use = { where = "Tooltip of the microphone in use, above the programs", text = "Microphone in use" }
+unknown_program = { where = "Tooltip of the microphone in use, a program without a name", text = "Unknown program" }
+
+# Other tooltips
+brightness = { where = "Brightness tooltip", text = "Brightness {percent}%" }
+keep_awake_on = { where = "Keep-awake tooltip", text = "Keep awake: on" }
+keep_awake_off = { where = "Keep-awake tooltip", text = "Keep awake: off" }
+workspace = { where = "Tooltip of a workspace without a name", text = "Workspace {number}" }
+
+# Application menu
+menu_search = { where = "Line above the menu, before anything is typed", text = "Type to search" }
+menu_no_matches = { where = "Menu, when a search finds nothing", text = "No matches" }
+menu_no_apps = { where = "Menu, when there is no application at all", text = "No applications found" }
+category_accessories = { where = "Menu, category", text = "Accessories" }
+category_development = { where = "Menu, category", text = "Development" }
+category_education = { where = "Menu, category", text = "Education" }
+category_games = { where = "Menu, category", text = "Games" }
+category_graphics = { where = "Menu, category", text = "Graphics" }
+category_internet = { where = "Menu, category", text = "Internet" }
+category_multimedia = { where = "Menu, category", text = "Multimedia" }
+category_office = { where = "Menu, category", text = "Office" }
+category_science = { where = "Menu, category", text = "Science" }
+category_settings = { where = "Menu, category", text = "Settings" }
+category_system = { where = "Menu, category", text = "System" }
+category_other = { where = "Menu, category", text = "Other" }
+session_lock = { where = "Menu, session entry", text = "Lock" }
+session_log_out = { where = "Menu, session entry", text = "Log out" }
+session_suspend = { where = "Menu, session entry", text = "Suspend" }
+session_restart = { where = "Menu, session entry", text = "Restart" }
+session_shut_down = { where = "Menu, session entry", text = "Shut down" }
+
+# Tooltip of a script that failed; {name} is its name in the configuration
+failed_start = { where = "Script tooltip; {reason} is the system's", text = "script {name} cannot run: {reason}" }
+failed_timeout = { where = "Script tooltip", text = "script {name} did not end within {seconds} s" }
+failed_ended = { where = "Script tooltip", text = "script {name} has ended" }
+failed_status = { where = "Script tooltip", text = "script {name} ended with status {code}" }
+failed_signal = { where = "Script tooltip", text = "script {name} ended by signal {signal}" }
+
+# Words of the example scripts (examples/scripts). The bar hands them over; see docs.
+script_not_installed = { where = "notifications.sh, updates.sh, weather.sh: tooltip", text = "{program} is not installed" }
+script_decimal = { where = "memory.sh, disk.sh: the mark before the decimals of a number", text = "." }
+script_cpu_tooltip = { where = "cpu.sh: tooltip", text = "Processor load {load} %" }
+script_memory_tooltip = { where = "memory.sh: tooltip", text = "Memory {used} of {total} GiB" }
+script_temperature_tooltip = { where = "temperature.sh: tooltip", text = "Temperature {degrees} °C" }
+script_disk_line = { where = "disk.sh: tooltip, one line per path", text = "{path}: {used} % used, {free} GiB free" }
+script_disk_unreadable = { where = "disk.sh: tooltip", text = "{path}: cannot be read" }
+script_notifications_paused = { where = "notifications.sh: tooltip while do not disturb is on", text = "Do not disturb: {count} waiting" }
+script_notifications_shown = { where = "notifications.sh: tooltip", text = "Notifications are shown, {count} waiting" }
+script_notifications_no_bus = { where = "notifications.sh: tooltip", text = "cannot reach the session bus" }
+script_updates_count = { where = "updates.sh: tooltip, first line", one = "{count} update", other = "{count} updates" }
+script_updates_security = { where = "updates.sh: tooltip, after the count", text = "{count} for security" }
+script_updates_change = { where = "updates.sh: tooltip, after a package's name", text = "{old} to {new}" }
+script_updates_more = { where = "updates.sh: tooltip, last line", text = "and {count} more" }
+script_updates_unknown = { where = "updates.sh: tooltip", text = "apt-get cannot tell what is pending" }
+
+# weather.sh: the weather, by the service's (WMO) code
+script_weather_code_0 = { where = "weather.sh: tooltip and panel", text = "Clear sky" }
+script_weather_code_1 = { where = "weather.sh: tooltip and panel", text = "Mostly clear" }
+script_weather_code_2 = { where = "weather.sh: tooltip and panel", text = "Partly cloudy" }
+script_weather_code_3 = { where = "weather.sh: tooltip and panel", text = "Overcast" }
+script_weather_code_45 = { where = "weather.sh: tooltip and panel", text = "Fog" }
+script_weather_code_48 = { where = "weather.sh: tooltip and panel", text = "Freezing fog" }
+script_weather_code_51 = { where = "weather.sh: tooltip and panel", text = "Light drizzle" }
+script_weather_code_53 = { where = "weather.sh: tooltip and panel", text = "Drizzle" }
+script_weather_code_55 = { where = "weather.sh: tooltip and panel", text = "Heavy drizzle" }
+script_weather_code_56 = { where = "weather.sh: tooltip and panel", text = "Light freezing drizzle" }
+script_weather_code_57 = { where = "weather.sh: tooltip and panel", text = "Freezing drizzle" }
+script_weather_code_61 = { where = "weather.sh: tooltip and panel", text = "Light rain" }
+script_weather_code_63 = { where = "weather.sh: tooltip and panel", text = "Rain" }
+script_weather_code_65 = { where = "weather.sh: tooltip and panel", text = "Heavy rain" }
+script_weather_code_66 = { where = "weather.sh: tooltip and panel", text = "Light freezing rain" }
+script_weather_code_67 = { where = "weather.sh: tooltip and panel", text = "Freezing rain" }
+script_weather_code_71 = { where = "weather.sh: tooltip and panel", text = "Light snow" }
+script_weather_code_73 = { where = "weather.sh: tooltip and panel", text = "Snow" }
+script_weather_code_75 = { where = "weather.sh: tooltip and panel", text = "Heavy snow" }
+script_weather_code_77 = { where = "weather.sh: tooltip and panel", text = "Snow grains" }
+script_weather_code_80 = { where = "weather.sh: tooltip and panel", text = "Light rain showers" }
+script_weather_code_81 = { where = "weather.sh: tooltip and panel", text = "Rain showers" }
+script_weather_code_82 = { where = "weather.sh: tooltip and panel", text = "Violent rain showers" }
+script_weather_code_85 = { where = "weather.sh: tooltip and panel", text = "Light snow showers" }
+script_weather_code_86 = { where = "weather.sh: tooltip and panel", text = "Heavy snow showers" }
+script_weather_code_95 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm" }
+script_weather_code_96 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm with hail" }
+script_weather_code_97 = { where = "weather.sh: tooltip and panel", text = "Heavy thunderstorm" }
+script_weather_code_99 = { where = "weather.sh: tooltip and panel", text = "Thunderstorm with heavy hail" }
+script_weather_code = { where = "weather.sh: a code that has no words", text = "Weather code {code}" }
+
+# weather.sh: tooltip and panel
+script_weather_feels = { where = "weather.sh: tooltip and panel", text = "Feels like {temperature}" }
+script_weather_wind = { where = "weather.sh: tooltip and panel", text = "Wind {speed} {unit}" }
+script_weather_humidity = { where = "weather.sh: tooltip and panel", text = "Humidity {percent} %" }
+script_weather_percent = { where = "weather.sh: chance of rain in the panel", text = "{percent} %" }
+script_weather_rain_now = { where = "weather.sh: tooltip, part of the chance of rain", text = "{percent} % now" }
+script_weather_rain_today = { where = "weather.sh: tooltip, part of the chance of rain", text = "up to {percent} % today" }
+script_weather_rain_chance = { where = "weather.sh: tooltip", text = "Chance of rain: {chances}" }
+script_weather_rain = { where = "weather.sh: tooltip, in the line of a coming day", text = "rain {percent} %" }
+script_weather_sunrise = { where = "weather.sh: tooltip; capitalised if first", text = "sunrise {time}" }
+script_weather_sunset = { where = "weather.sh: tooltip", text = "sunset {time}" }
+script_weather_range = { where = "weather.sh: tooltip, lowest to highest of a coming day", text = "{min} to {max}" }
+script_weather_today = { where = "weather.sh: panel, the first of the coming days", text = "Today" }
+script_weather_not_updated = { where = "weather.sh: old data, tooltip and panel", one = "Not updated for {count} minute", other = "Not updated for {count} minutes" }
+script_weather_footer = { where = "weather.sh: last line of tooltip and panel", text = "Weather data by Open-Meteo.com (CC BY 4.0)" }
+script_weather_none = { where = "weather.sh: tooltip without weather; {reason} is one of the next four", text = "No weather: {reason}." }
+script_weather_offline = { where = "weather.sh: reason", text = "the weather service cannot be reached" }
+script_weather_refused = { where = "weather.sh: reason", text = "the weather service refused the request" }
+script_weather_failed = { where = "weather.sh: reason", text = "the request failed" }
+script_weather_nothing = { where = "weather.sh: reason", text = "nothing has been fetched yet" }
+script_weather_usage = { where = "weather.sh: tooltip when set up wrongly", text = "give latitude and longitude, as in: weather.sh 51.48 0.00. Nothing has been sent" }
+script_weather_bad_temperature = { where = "weather.sh: tooltip when set up wrongly", text = "TEMPERATURE is C or F" }
+script_weather_bad_wind = { where = "weather.sh: tooltip when set up wrongly", text = "WIND is kmh, ms or mph" }
+script_weather_bad_symbols = { where = "weather.sh: tooltip when set up wrongly", text = "SYMBOLS is nerd or unicode" }
+script_weather_no_cache = { where = "weather.sh: tooltip", text = "cannot write to its cache directory, so asks for nothing" }

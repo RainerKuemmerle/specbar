@@ -20,14 +20,6 @@ pub struct Entry {
     pub terminal: bool,
 }
 
-/// The `lang_COUNTRY@MODIFIER` of the messages, from the environment.
-pub fn locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default()
-}
-
 /// The locale keys to look for, best first.
 fn locale_keys(locale: &str) -> Vec<String> {
     let (rest, modifier) = locale.split_once('@').map_or((locale, None), |(l, m)| {
@@ -152,10 +144,11 @@ pub struct Reader {
 }
 
 impl Reader {
-    pub fn from_env() -> Self {
+    /// The environment's, with `.desktop` files read for `locale`.
+    pub fn from_env(locale: &str) -> Self {
         let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         Self {
-            locale: locale(),
+            locale: locale.to_owned(),
             desktops: desktops
                 .split(':')
                 .filter(|d| !d.is_empty())

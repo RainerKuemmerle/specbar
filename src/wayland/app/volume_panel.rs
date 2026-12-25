@@ -217,6 +217,7 @@ impl App {
         let defaults = Kind::ALL.map(|kind| state.default_device(kind));
         let config = &self.config;
         let looks = Looks {
+            words: &self.words,
             menu: &config.menu,
             volume: &config.volume,
             microphone: &config.microphone_in_use,

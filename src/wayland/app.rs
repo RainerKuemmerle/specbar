@@ -84,6 +84,7 @@ use crate::apps::Apps;
 use crate::clock::{self, Zone};
 use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Item};
 use crate::desktop::Entry;
+use crate::i18n::Words;
 use crate::icons::Icons;
 use crate::indicator::{self, Asked};
 use crate::ipc::client::{Client, Step, Timing, Update, Wants};
@@ -137,8 +138,13 @@ struct Drawn {
     boxes: Vec<Vec<Face>>,
 }
 
+/// The language of the configuration, or else of the session.
+fn words(config: &Config) -> Words {
+    Words::choose(&config.language, |name| std::env::var(name).ok())
+}
+
 impl Entries {
-    fn load(config: &Config, sections: &[Config], text: &mut Text) -> Self {
+    fn load(config: &Config, sections: &[Config], locale: &str, text: &mut Text) -> Self {
         let mut launcher = Vec::new();
         if config.shows(Item::Launcher) {
             for app in &config.launcher.apps {
@@ -149,7 +155,7 @@ impl Entries {
                     ),
                     // One that cannot be used is reported and left out.
                     None => launcher.extend(
-                        launcher::load(std::slice::from_ref(app))
+                        launcher::load(std::slice::from_ref(app), locale)
                             .into_iter()
                             .map(Cell::App),
                     ),
@@ -404,6 +410,9 @@ pub struct App {
     keyboard: LayoutState,
     /// The commands of the `script:` items.
     scripts: Scripts,
+    /// The bar's own words, and what scripts are told of them.
+    words: Words,
+    script_environment: Rc<Vec<(String, String)>>,
 
     pub(super) workspaces: Workspaces,
     pub(super) ext: ExtWorkspaces,
@@ -442,6 +451,7 @@ impl App {
         children: Rc<RefCell<Children>>,
     ) -> io::Result<Self> {
         let zone = Zone::from_env();
+        let words = words(&config);
         // Before reading the zone, so that no change is missed.
         let zone_watch = zone.file().and_then(|file| {
             Watch::new(runtime, file)
@@ -465,6 +475,8 @@ impl App {
             keep_awake: KeepAwakeState::default(),
             keyboard: LayoutState::default(),
             scripts: Scripts::new(runtime, Rc::clone(&children)),
+            script_environment: Rc::new(words.script_environment()),
+            words,
             boxes: None,
             workspaces: Workspaces::default(),
             ext: ExtWorkspaces::default(),
@@ -665,9 +677,14 @@ impl App {
             })
             .filter(|_| self.config.shows(Item::KeepAwake));
         let keyboard_layout = self.keyboard.text(&self.config.keyboard_layout);
-        let entries = self
-            .entries
-            .get_or_insert_with(|| Entries::load(&self.config, &self.sections, &mut self.text));
+        let entries = self.entries.get_or_insert_with(|| {
+            Entries::load(
+                &self.config,
+                &self.sections,
+                self.words.desktop_locale(),
+                &mut self.text,
+            )
+        });
         let now = Timestamp::now();
         for output in &mut self.outputs {
             let Some(bar) = &mut output.bar else {
@@ -714,7 +731,11 @@ impl App {
                 config_lines,
                 now,
                 &self.time_zone,
-                self.config.clock.names.as_deref(),
+                self.config
+                    .clock
+                    .names
+                    .as_deref()
+                    .or(self.words.clock_names()),
             );
             // Across a vertical bar of another thickness, what follows it is made to fit.
             let room = (!horizontal && config.panel.size != sizes::REFERENCE).then(|| {

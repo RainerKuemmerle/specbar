@@ -2,6 +2,7 @@
 //! bar runs. Windows, tray items, what was warned of the battery and started programs stay.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use wayland_client::QueueHandle;
@@ -101,6 +102,13 @@ impl App {
             self.icons = Icons::new(&self.config.panel.icon_theme);
         }
         self.entries = None;
+        if self.config.language != old.language {
+            self.words = super::words(&self.config);
+            self.script_environment = Rc::new(self.words.script_environment());
+            // With the applications' names in it, and the tooltip kept of the battery.
+            self.app_menu.forget();
+            self.battery.retext(&self.words);
+        }
         // The rules are read again with the next name.
         self.keyboard = Default::default();
         self.steps = steps(&self.config);

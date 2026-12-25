@@ -17,6 +17,7 @@ use bus::Bus;
 use common::session::{Popups, REGISTRY, Session};
 use common::{Fake, global};
 use specbar::battery::{Battery, Snapshot, Status, Timing};
+use specbar::i18n::Words;
 use upower::UPower;
 use zruntime::SharedRuntime;
 
@@ -271,7 +272,7 @@ fn several_batteries_have_lines_in_the_order_of_their_paths() {
         let say = async |line: &str| upower.command(line).await.unwrap();
         let shows = async |want: &str| {
             wait(want, &battery, |s| {
-                s.and_then(Snapshot::tooltip).as_deref() == Some(want)
+                s.and_then(|s| s.tooltip(&Words::english())).as_deref() == Some(want)
             })
             .await;
         };

@@ -9,7 +9,7 @@ use wayland_client::QueueHandle;
 use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 use crate::config::{self, Item};
 use crate::layout::{ItemId, ScriptFace, ScriptMark};
-use crate::script::{Output, Spec};
+use crate::script::{Failure, Output, Spec};
 use crate::text::Text;
 use crate::tooltip;
 
@@ -117,7 +117,7 @@ fn mark(table: &config::Script, output: Option<&Output>) -> Option<ScriptMark> {
 /// `None` in a horizontal one. `None` for nothing to show.
 pub(super) fn face(
     table: &config::Script,
-    (output, failed): (Option<&Output>, Option<&str>),
+    (output, failed): (Option<&Output>, Option<&Failure>),
     width: Option<i32>,
     scale: u32,
     fonts: &mut Text,
@@ -188,7 +188,9 @@ impl App {
                     && let Some(name) = config.script_items.get(*n)
                     && let Some(table) = config.scripts.get(name)
                 {
-                    wanted.insert(name.clone(), table.spec.clone());
+                    let mut spec = table.spec.clone();
+                    spec.environment = Rc::clone(&self.script_environment);
+                    wanted.insert(name.clone(), spec);
                 }
             }
         }
@@ -217,7 +219,7 @@ impl App {
         let name = self.script_at(bar, item)?;
         let (output, failed) = self.scripts.state(name);
         if let Some(why) = failed {
-            return Some(format!("script {name} {why}"));
+            return Some(why.tooltip(name, &self.words));
         }
         output
             .and_then(|o| o.tooltip.clone())

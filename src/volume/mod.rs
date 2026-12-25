@@ -6,6 +6,7 @@ pub mod client;
 pub mod protocol;
 pub mod view;
 
+use crate::i18n::{Key, Words};
 use std::collections::HashMap;
 
 /// PulseAudio's volume of 100 %.
@@ -52,10 +53,15 @@ impl Device {
     }
 
     /// What the tooltip says.
-    pub fn tooltip(&self) -> String {
-        let muted = if self.muted { ", muted" } else { "" };
+    pub fn tooltip(&self, words: &Words) -> String {
+        let key = if self.muted {
+            Key::VolumeMuted
+        } else {
+            Key::VolumePercent
+        };
         let description = crate::tooltip::one_line(&self.description, 80);
-        format!("{description}\n{}%{muted}", self.percent())
+        let percent = words.fill(key, &[("percent", &self.percent().to_string())]);
+        format!("{description}\n{percent}")
     }
 }
 
@@ -595,10 +601,10 @@ mod tests {
     #[test]
     fn the_tooltip() {
         let mut device = device(1, "a", &[NORM / 2]);
-        assert_eq!(device.tooltip(), "Speakers\n50%");
+        assert_eq!(device.tooltip(&Words::english()), "Speakers\n50%");
         device.muted = true;
         device.description = "a\nb".to_owned();
-        assert_eq!(device.tooltip().lines().count(), 2);
-        assert!(device.tooltip().ends_with("\n50%, muted"));
+        assert_eq!(device.tooltip(&Words::english()).lines().count(), 2);
+        assert!(device.tooltip(&Words::english()).ends_with("\n50%, muted"));
     }
 }

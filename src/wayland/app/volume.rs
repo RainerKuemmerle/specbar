@@ -8,6 +8,7 @@ use zruntime::{Runtime, Shared};
 
 use super::{App, BTN_LEFT, BTN_MIDDLE};
 use crate::config::{self, Config, Item};
+use crate::i18n::{Key, Words};
 use crate::layout::{ItemId, Mark, VolumeFace};
 use crate::symbols::Symbol;
 use crate::volume::client::{Client, Timing, Want, server_address};
@@ -54,8 +55,8 @@ impl VolumeState {
         self.shown.clone()
     }
 
-    pub(super) fn tooltip(&self) -> Option<String> {
-        Some(self.client.sink()?.tooltip())
+    pub(super) fn tooltip(&self, words: &Words) -> Option<String> {
+        Some(self.client.sink()?.tooltip(words))
     }
 
     /// The same as [`Self::shown`] for the microphone in use.
@@ -64,10 +65,11 @@ impl VolumeState {
     }
 
     /// Who records.
-    pub(super) fn microphone_tooltip(&self) -> Option<String> {
+    pub(super) fn microphone_tooltip(&self, words: &Words) -> Option<String> {
         let recorders = self.client.state().recorders();
-        let names = names_of(recorders);
-        (!names.is_empty()).then(|| format!("Microphone in use\n{}", names.join("\n")))
+        let names = names_of(recorders, words.text(Key::UnknownProgram));
+        let title = words.text(Key::MicrophoneInUse);
+        (!names.is_empty()).then(|| format!("{title}\n{}", names.join("\n")))
     }
 
     /// The inputs that are recorded from, as they are to be shown.
@@ -84,12 +86,12 @@ impl VolumeState {
 }
 
 /// Of the programs that record, each once.
-fn names_of<'a>(recorders: impl Iterator<Item = &'a Recorder>) -> Vec<String> {
+fn names_of<'a>(recorders: impl Iterator<Item = &'a Recorder>, unknown: &str) -> Vec<String> {
     const MOST: usize = 8;
     let mut names: Vec<String> = Vec::new();
     for recorder in recorders {
         let clean = crate::tooltip::prepare(&recorder.name);
-        let name = clean.map_or_else(|| "Unknown program".to_owned(), |(name, _)| name);
+        let name = clean.map_or_else(|| unknown.to_owned(), |(name, _)| name);
         let name = crate::tooltip::one_line(&name, 60);
         if names.len() < MOST && !names.contains(&name) {
             names.push(name);

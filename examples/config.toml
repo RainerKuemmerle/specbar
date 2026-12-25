@@ -13,6 +13,7 @@
 
 # The colours: "default" (tint2's), "catppuccin-latte", "-frappe", "-macchiato", "-mocha", or
 # the name of themes/NAME.toml beside this file.
+language = ""                # of the bar's own words, such as "de"; "" for the session's (LANG)
 theme = "default"
 # accent = "mauve"           # the accent of a Catppuccin theme
 # [palette] can give colours names of your own, and change those of the theme; it is shown

@@ -16,6 +16,7 @@ pub mod desktop;
 pub mod error;
 pub mod event_loop;
 pub mod file;
+pub mod i18n;
 pub mod icons;
 pub mod indicator;
 pub mod ipc;

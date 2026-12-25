@@ -15,6 +15,7 @@ use wayland_client::protocol::{wl_seat, wl_surface};
 
 use super::{App, FALLBACK_HEIGHT, output_size};
 use crate::config::Edge;
+use crate::i18n::{Key, Words};
 use crate::layout::{ItemId, Part};
 use crate::menu::{self, Hit, Params, View};
 use crate::pointer::Scroll;
@@ -398,7 +399,7 @@ impl App {
         };
         let config = &self.config.menu;
         let search = open.search.as_ref().filter(|_| open.levels.is_empty());
-        let params = level_params(open.height, open.scale, search);
+        let params = level_params(open.height, open.scale, search, &self.words);
         let view = menu::view(config, &node.children, params, &mut self.text);
         let Some(anchor) = anchor(config, open, open.levels.len(), node.id, view.size.1) else {
             return false;
@@ -471,7 +472,7 @@ impl App {
             return;
         };
         let search = open.search.as_ref().filter(|_| index == 0);
-        let mut params = level_params(open.height, open.scale, search);
+        let mut params = level_params(open.height, open.scale, search, &self.words);
         params.first = level.first;
         params.highlight = level.highlight;
         if search.is_none() && !level.stale_width {
@@ -638,7 +639,7 @@ impl App {
         let Some(level) = open.levels.get_mut(index) else {
             return;
         };
-        let mut params = level_params(open.height, open.scale, search);
+        let mut params = level_params(open.height, open.scale, search, &self.words);
         params.first = level.first;
         params.highlight = level.highlight;
         params.width = Some(level.view.size.0);
@@ -753,7 +754,12 @@ impl App {
 }
 
 /// How a level is laid out; `search` is that of the first level of the application menu.
-fn level_params(height: i32, scale: u32, search: Option<&Search>) -> Params<'_> {
+fn level_params<'a>(
+    height: i32,
+    scale: u32,
+    search: Option<&'a Search>,
+    words: &'a Words,
+) -> Params<'a> {
     let mut params = Params {
         max_height: height,
         scale,
@@ -762,15 +768,15 @@ fn level_params(height: i32, scale: u32, search: Option<&Search>) -> Params<'_> 
     if let Some(search) = search {
         params.width = Some(search.width);
         params.height = Some(search.height);
-        params.header = Some(header(&search.query));
+        params.header = Some(header(&search.query, words));
     }
     params
 }
 
 /// The line above the applications: what was typed, or a hint.
-pub(super) fn header(query: &str) -> (&str, bool) {
+pub(super) fn header<'a>(query: &'a str, words: &'a Words) -> (&'a str, bool) {
     if query.is_empty() {
-        ("Type to search", true)
+        (words.text(Key::MenuSearch), true)
     } else {
         (query, false)
     }

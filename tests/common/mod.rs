@@ -56,6 +56,8 @@ impl Fake {
             .args(args)
             .env_clear()
             .env("WAYLAND_DISPLAY", self.socket())
+            // Not the language of whoever runs the tests.
+            .env("LANG", "C.UTF-8")
             // Never the system's own bus, which has the machine's battery.
             .env(
                 "DBUS_SYSTEM_BUS_ADDRESS",

@@ -1,7 +1,9 @@
 //! The battery, the speaker, the sun and the cup, drawn by the bar where no installed font has the glyph that the
 //! configuration names.
 
-use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use tiny_skia::{
+    BlendMode, FillRule, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
+};
 
 use crate::style::Color;
 
@@ -10,9 +12,16 @@ use crate::style::Color;
 pub enum Symbol {
     /// Running on it, or full: filled to the percentage.
     Battery(u8),
-    Charging,
-    /// On mains, neither charging nor full.
-    Plugged,
+    /// Filled likewise, with a bolt of the colour `sign` on it.
+    Charging {
+        percent: u8,
+        sign: Color,
+    },
+    /// On mains, neither charging nor full: with a plug on it.
+    Plugged {
+        percent: u8,
+        sign: Color,
+    },
     /// With one to three waves.
     Speaker(u8),
     Muted,
@@ -38,6 +47,29 @@ const SHARE: f32 = 0.8;
 
 /// Draws `symbol` in the middle of the given rectangle of `pixmap`, in physical pixels.
 pub fn draw(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), symbol: Symbol, color: Color) {
+    match symbol {
+        // In whole pixels and of its own shape, not on the grid.
+        Symbol::Battery(percent) => return battery(pixmap, (x, y, w, h), percent, color, None),
+        Symbol::Charging { percent, sign } => {
+            return battery(
+                pixmap,
+                (x, y, w, h),
+                percent,
+                color,
+                Some((Sign::Bolt, sign)),
+            );
+        }
+        Symbol::Plugged { percent, sign } => {
+            return battery(
+                pixmap,
+                (x, y, w, h),
+                percent,
+                color,
+                Some((Sign::Plug, sign)),
+            );
+        }
+        _ => {}
+    }
     let side = w.min(h).max(0) as f32 * SHARE;
     let scale = side / GRID;
     if scale <= 0.0 {
@@ -63,6 +95,151 @@ pub fn draw(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), symbol: Sym
     }
 }
 
+/// What lies on the battery.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sign {
+    Bolt,
+    Plug,
+}
+
+/// The outline of `sign` in a square of `side` pixels, whose battery ends at `bottom` and
+/// begins at `top`.
+fn outline(sign: Sign, side: f32, top: f32) -> Option<Path> {
+    let mut path = PathBuilder::new();
+    let middle = side / 2.0;
+    let height = side - top;
+    match sign {
+        Sign::Bolt => {
+            // In parts of the square's width and of the battery's height.
+            let points = [
+                (0.12, 0.10),
+                (-0.20, 0.57),
+                (-0.02, 0.57),
+                (-0.12, 0.92),
+                (0.20, 0.45),
+                (0.02, 0.45),
+            ];
+            for (i, (x, y)) in points.into_iter().enumerate() {
+                let (x, y) = (middle + x * side, top + y * height);
+                if i == 0 {
+                    path.move_to(x, y);
+                } else {
+                    path.line_to(x, y);
+                }
+            }
+            path.close();
+        }
+        Sign::Plug => {
+            // Two pins, a body and a cord, on whole pixels: it has to be told from the bolt
+            // where the square is a dozen pixels.
+            let pin = (side / 13.0).round().max(1.0);
+            let width = (side * 0.34).floor() + (side - (side * 0.34).floor()).rem_euclid(2.0);
+            let left = (side - width) / 2.0;
+            let first = (top + height * 0.14).round();
+            let body = (top + height * 0.38).round();
+            let cord = (top + height * 0.66).round();
+            let end = (top + height * 0.92).round();
+            // The body stands out past the pins where there is room for that.
+            let lip = (pin / 2.0).floor();
+            let thin = pin + (side - pin).rem_euclid(2.0);
+            for (x, y, w, h) in [
+                (left, first, pin, body - first),
+                (left + width - pin, first, pin, body - first),
+                (left - lip, body, width + 2.0 * lip, cord - body),
+                ((side - thin) / 2.0, cord, thin, end - cord),
+            ] {
+                path.push_rect(Rect::from_xywh(x, y, w, h)?);
+            }
+        }
+    }
+    path.finish()
+}
+
+fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, paint: &Paint<'_>) {
+    if let Some(rect) = Rect::from_xywh(x, y, w, h) {
+        pixmap.fill_rect(rect, paint, Transform::identity(), None);
+    }
+}
+
+/// How much of the line the battery takes.
+const BATTERY_SHARE: f32 = 0.95;
+
+/// A battery filled to `percent`, in a square of whole pixels, with `sign` over it. A gap
+/// around the sign is left clear, so that it stands out from the fill in any colours.
+fn battery(
+    pixmap: &mut Pixmap,
+    (x, y, w, h): (i32, i32, i32, i32),
+    percent: u8,
+    color: Color,
+    sign: Option<(Sign, Color)>,
+) {
+    let side = (w.min(h).max(0) as f32 * BATTERY_SHARE).round() as u32;
+    let Some(mut square) = Pixmap::new(side, side) else {
+        return;
+    };
+    let s = side as f32;
+    let line = (s / 14.0).round().max(1.0);
+    // Of the same parity as the square, so that it is in its middle.
+    let even = |v: f32, of: f32| v.round() + (of - v.round()).rem_euclid(2.0);
+    let body = even(s * 0.84, s);
+    let nub = (s / 10.0).round().max(1.0);
+    let left = (s - body) / 2.0;
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(color.r, color.g, color.b, color.a);
+    paint.anti_alias = true;
+    // Between the case and its filling.
+    let space = (s / 30.0).round();
+    let inset = line + space;
+    let height = s - nub;
+    let room = height - 2.0 * inset;
+    let level = room * f32::from(percent.min(100)) / 100.0;
+    fill_rect(
+        &mut square,
+        left + inset,
+        s - inset - level,
+        body - 2.0 * inset,
+        level,
+        &paint,
+    );
+    let sign = sign.and_then(|(kind, color)| Some((outline(kind, s, nub)?, color)));
+    let clear = Paint {
+        blend_mode: BlendMode::Clear,
+        anti_alias: true,
+        ..Paint::default()
+    };
+    if let Some((path, _)) = &sign {
+        let gap = Stroke {
+            width: 2.0 * (s / 24.0).round().max(1.0),
+            ..Stroke::default()
+        };
+        square.stroke_path(path, &clear, &gap, Transform::identity(), None);
+    }
+    let tip = even(body * 0.45, body);
+    for (x, y, w, h) in [
+        ((s - tip) / 2.0, 0.0, tip, nub),
+        (left, nub, body, line),
+        (left, s - line, body, line),
+        (left, nub + line, line, height - 2.0 * line),
+        (left + body - line, nub + line, line, height - 2.0 * line),
+    ] {
+        fill_rect(&mut square, x, y, w, h, &paint);
+    }
+    if let Some((path, color)) = &sign {
+        // What is under a translucent sign would show through it.
+        square.fill_path(path, &clear, FillRule::Winding, Transform::identity(), None);
+        paint.set_color_rgba8(color.r, color.g, color.b, color.a);
+        square.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
+    pixmap.draw_pixmap(
+        x + (w - side as i32) / 2,
+        y + (h - side as i32) / 2,
+        square.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+}
+
 /// The shapes to fill and the lines to stroke, on the grid.
 fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
     let mut filled = Vec::new();
@@ -83,43 +260,9 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
         }
         path.finish()
     };
-    // The case of a battery with its nub.
-    let case = |filled: &mut Vec<Path>, stroked: &mut Vec<Path>| {
-        filled.extend(rect(6.0, 0.5, 4.0, 2.0));
-        stroked.extend(rect(3.75, 3.25, 8.5, 12.0));
-    };
     match symbol {
-        Symbol::Battery(percent) => {
-            case(&mut filled, &mut stroked);
-            let height = 9.5 * f32::from(percent.min(100)) / 100.0;
-            filled.extend(rect(5.25, 14.0 - height, 5.5, height));
-        }
-        Symbol::Charging => {
-            case(&mut filled, &mut stroked);
-            let bolt = [
-                (9.5, 4.5),
-                (5.5, 10.0),
-                (7.75, 10.0),
-                (6.5, 14.0),
-                (10.5, 8.5),
-                (8.25, 8.5),
-            ];
-            filled.extend(line(&bolt, true));
-        }
-        Symbol::Plugged => {
-            filled.extend(rect(5.0, 0.5, 1.75, 4.5));
-            filled.extend(rect(9.25, 0.5, 1.75, 4.5));
-            let body = [
-                (3.0, 5.0),
-                (13.0, 5.0),
-                (13.0, 8.0),
-                (10.0, 12.0),
-                (6.0, 12.0),
-                (3.0, 8.0),
-            ];
-            filled.extend(line(&body, true));
-            filled.extend(rect(7.0, 12.0, 2.0, 3.5));
-        }
+        // Drawn by `battery`, in whole pixels.
+        Symbol::Battery(_) | Symbol::Charging { .. } | Symbol::Plugged { .. } => {}
         Symbol::Speaker(_) | Symbol::Muted => {
             let cone = [
                 (0.5, 5.5),
@@ -231,6 +374,27 @@ mod tests {
         pixmap.take()
     }
 
+    const SIGN: Color = Color {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+
+    fn charging(percent: u8) -> Symbol {
+        Symbol::Charging {
+            percent,
+            sign: SIGN,
+        }
+    }
+
+    fn plugged(percent: u8) -> Symbol {
+        Symbol::Plugged {
+            percent,
+            sign: SIGN,
+        }
+    }
+
     fn covered(data: &[u8]) -> usize {
         data.chunks(4).filter(|p| p[3] > 0).count()
     }
@@ -242,8 +406,12 @@ mod tests {
             Battery(0),
             Battery(50),
             Battery(100),
-            Charging,
-            Plugged,
+            charging(0),
+            charging(50),
+            charging(100),
+            plugged(0),
+            plugged(50),
+            plugged(100),
             Speaker(1),
             Speaker(2),
             Speaker(3),
@@ -271,7 +439,25 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_keeps_the_level_readable_beside_it() {
+        // At the size of a bar 24 thick, of 100 % scale.
+        for symbol in [charging as fn(u8) -> Symbol, plugged] {
+            let levels: Vec<_> = [0, 25, 50, 75, 100].map(|p| drawn(symbol(p), 12)).into();
+            for pair in levels.windows(2) {
+                assert!(covered(&pair[0]) <= covered(&pair[1]));
+                assert!(pair[0] != pair[1], "{:?} hides a step", symbol(0));
+            }
+            // The sign is there in its own colour, at both ends.
+            for level in [&levels[0], &levels[4]] {
+                let signs = level.chunks(4).filter(|p| p[0] > 128 && p[1] < 64).count();
+                // A bolt in a square of 11 pixels has few that are not anti-aliased.
+                assert!(signs >= 5, "{signs}");
+            }
+        }
+    }
+
+    #[test]
     fn no_room_draws_nothing() {
-        assert_eq!(covered(&drawn(Symbol::Charging, 0)), 0);
+        assert_eq!(covered(&drawn(charging(50), 0)), 0);
     }
 }

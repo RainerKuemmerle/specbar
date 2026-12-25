@@ -258,3 +258,127 @@ fn a_running_bar_runs_each_command_once_for_all_monitors() {
     service.join().unwrap();
     session.end();
 }
+
+#[test]
+fn several_batteries_have_lines_in_the_order_of_their_paths() {
+    let Some(bus) = Bus::new() else {
+        return;
+    };
+    zruntime::block_on(async {
+        let upower = UPower::new(&bus.address()).await.unwrap();
+        let runtime = SharedRuntime::current().unwrap();
+        let battery = RefCell::new(Battery::new(&runtime, bus.address(), timing()));
+        let say = async |line: &str| upower.command(line).await.unwrap();
+        let shows = async |want: &str| {
+            wait(want, &battery, |s| {
+                s.and_then(Snapshot::tooltip).as_deref() == Some(want)
+            })
+            .await;
+        };
+        drive(&battery, &upower, async {
+            // The second by path comes first.
+            say("set BAT1 percentage=20 state=2 energy=4 energy_full=20").await;
+            say("set keyboard percentage=3 type=6 supply=0").await;
+            say("set mouse percentage=4").await;
+            say("set headset percentage=5 type=17 supply=0").await;
+            say("ac off").await;
+            upower.appear().await.unwrap();
+            shows("Battery 20%\nDischarging").await;
+            // By capacity: 4 + 54 of 80 Wh.
+            say("set BAT0 percentage=90 state=6 energy=54 energy_full=60").await;
+            shows(
+                "Battery 73%\nDischarging\nBattery 1: 90%, not in use\n\
+                 Battery 2: 20%, discharging",
+            )
+            .await;
+            // A capacity that is not known: the plain mean.
+            say("set BAT0 energy_full=0").await;
+            shows(
+                "Battery 55%\nDischarging\nBattery 1: 90%, not in use\n\
+                 Battery 2: 20%, discharging",
+            )
+            .await;
+            // Unplugged from the machine, and back.
+            say("set BAT0 present=0").await;
+            shows("Battery 20%\nDischarging").await;
+            say("set BAT0 present=1 state=4 percentage=100").await;
+            shows(
+                "Battery 60%\nDischarging\nBattery 1: 100%, fully charged\n\
+                 Battery 2: 20%, discharging",
+            )
+            .await;
+            say("ac on").await;
+            say("set BAT1 state=1").await;
+            shows(
+                "Battery 60%\nCharging\nBattery 1: 100%, fully charged\n\
+                 Battery 2: 20%, charging",
+            )
+            .await;
+            say("remove BAT0").await;
+            shows("Battery 20%\nCharging").await;
+        })
+        .await;
+    });
+}
+
+#[test]
+fn a_running_bar_takes_up_and_drops_its_own_battery() {
+    let Some(bus) = Bus::new() else {
+        return;
+    };
+    let mut fake = Fake::new();
+    fake.set_env("DBUS_SYSTEM_BUS_ADDRESS", &bus.address());
+    fake.set_env("PATH", "/usr/bin:/bin");
+    let log = fake.file("commands");
+    // The warning, at once, tells that the bar has the battery.
+    let low = format!("'echo low >> {}'", log.display());
+    let config = |icons: &str| {
+        format!(
+            "[panel]\nitems = [\"battery\"]\n[battery]\nicons = {icons}\nlow = 50\n\
+             low_command = {low}\nac_connected_command = \"\"\nac_disconnected_command = \"\"\n"
+        )
+    };
+    let (stop, stopped) = mpsc::channel::<()>();
+    let address = bus.address();
+    let service = std::thread::spawn(move || {
+        zruntime::block_on(async {
+            let upower = UPower::new(&address).await.unwrap();
+            upower.command("set BAT0 percentage=40").await.unwrap();
+            upower.appear().await.unwrap();
+            let runtime = SharedRuntime::current().unwrap();
+            let mut serve = pin!(upower.serve());
+            let mut over = pin!(async {
+                while stopped.try_recv() != Err(mpsc::TryRecvError::Disconnected) {
+                    runtime.sleep(Duration::from_millis(5)).await;
+                }
+            });
+            poll_fn(|cx| {
+                let _ = serve.as_mut().poll(cx);
+                over.as_mut().poll(cx)
+            })
+            .await;
+        });
+    });
+    let mut session = Session::start_all(
+        false,
+        false,
+        None,
+        fake,
+        Popups {
+            config: &config("[]"),
+            version: None,
+        },
+    );
+    let surface = session.surface;
+    assert_eq!(words(&log, 1), ["low"]);
+    session.drain();
+    // A glyph every font has, then the drawing again: each is a new picture.
+    for icons in ["[\"A\"]", "[]"] {
+        session.save(&config(icons));
+        session.until(surface, 6);
+        session.drain();
+    }
+    drop(stop);
+    service.join().unwrap();
+    session.end();
+}

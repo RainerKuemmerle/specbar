@@ -159,8 +159,36 @@ fn estimate(all: &[Device], state: u32, left: impl Fn(&Device) -> f64) -> i64 {
     }
 }
 
+impl Snapshot {
+    /// The text of the tooltip: all batteries as one, then a line for each if there are several,
+    /// in the order of the list. `None` without a battery.
+    pub fn tooltip(&self) -> Option<String> {
+        let mut text = self.reading()?.tooltip();
+        if self.batteries.len() > 1 {
+            for (number, battery) in (1..).zip(&self.batteries) {
+                let percent = battery.percentage.round();
+                let state = self.state_of(battery);
+                text.push_str(&format!("\nBattery {number}: {percent}%, {state}"));
+            }
+        }
+        Some(text)
+    }
+
+    /// What one of several batteries does.
+    fn state_of(&self, battery: &Device) -> &'static str {
+        match battery.state {
+            CHARGING => "charging",
+            DISCHARGING | EMPTY => "discharging",
+            FULL => "fully charged",
+            _ if self.on_battery => "not in use",
+            _ if battery.percentage.round() >= 100.0 => "fully charged",
+            _ => "not charging",
+        }
+    }
+}
+
 impl Reading {
-    /// The text of the tooltip.
+    /// The first lines of the tooltip.
     pub fn tooltip(&self) -> String {
         let time = |minutes: u32| match (minutes / 60, minutes % 60) {
             (0, m) => format!("{m} min"),
@@ -408,6 +436,35 @@ mod tests {
         let bare = [device(10.0, DISCHARGING), device(31.0, DISCHARGING)];
         let reading = snapshot(true, &bare).reading().unwrap();
         assert_eq!((reading.percent, reading.minutes), (21, None));
+    }
+
+    #[test]
+    fn the_tooltip_has_a_line_for_each_of_several_batteries() {
+        let one = snapshot(true, &[device(80.0, DISCHARGING)]);
+        assert_eq!(one.tooltip().unwrap(), "Battery 80%\nDischarging");
+        let two = snapshot(true, &[device(80.0, DISCHARGING), device(30.4, 6)]);
+        assert_eq!(
+            two.tooltip().unwrap(),
+            "Battery 55%\nDischarging\nBattery 1: 80%, discharging\nBattery 2: 30%, not in use"
+        );
+        let mains = [
+            device(10.0, CHARGING),
+            device(99.7, 0),
+            device(50.0, 5),
+            device(100.0, FULL),
+        ];
+        let text = snapshot(false, &mains).tooltip().unwrap();
+        let lines: Vec<&str> = text.lines().skip(2).collect();
+        assert_eq!(
+            lines,
+            [
+                "Battery 1: 10%, charging",
+                "Battery 2: 100%, fully charged",
+                "Battery 3: 50%, not charging",
+                "Battery 4: 100%, fully charged",
+            ]
+        );
+        assert_eq!(snapshot(false, &[]).tooltip(), None);
     }
 
     #[test]

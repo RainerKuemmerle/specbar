@@ -380,12 +380,15 @@ pub struct Battery {
     /// `[x, y]`, inside the border.
     pub padding: [u32; 2],
     pub font: Font,
-    /// Glyphs from empty to full, for equal steps of the level.
+    /// Glyphs from empty to full, for equal steps of the level. Empty: the bar draws the battery.
     pub icons: Vec<String>,
-    pub charging_icon: String,
-    /// On mains, neither charging nor full.
-    pub plugged_icon: String,
+    /// `None`: drawn.
+    pub charging_icon: Option<String>,
+    /// On mains, neither charging nor full. `None`: drawn.
+    pub plugged_icon: Option<String>,
     pub color: Color,
+    /// Of the bolt and the plug on a drawn battery.
+    pub sign_color: Color,
     pub warning_color: Color,
     pub critical_color: Color,
     /// Percent; a discharging battery at or below these gets their colours.
@@ -929,9 +932,10 @@ impl Config {
                 ]
                 .map(str::to_owned)
                 .to_vec(),
-                charging_icon: "\u{f0084}".to_owned(),
-                plugged_icon: "\u{f1e6}".to_owned(),
+                charging_icon: Some("\u{f0084}".to_owned()),
+                plugged_icon: Some("\u{f1e6}".to_owned()),
                 color: role("good"),
+                sign_color: role("text"),
                 warning_color: role("warning"),
                 critical_color: role("critical"),
                 warning: 10,
@@ -1109,6 +1113,7 @@ struct FileBattery {
     charging_icon: Option<Glyph>,
     plugged_icon: Option<Glyph>,
     color: Option<Spanned<ColorRef>>,
+    sign_color: Option<Spanned<ColorRef>>,
     warning_color: Option<Spanned<ColorRef>>,
     critical_color: Option<Spanned<ColorRef>>,
     warning: Option<Bounded<0, 100>>,
@@ -2042,18 +2047,24 @@ impl Config {
             font.set(&mut target.font);
         }
         if let Some(icons) = battery.icons {
-            target.icons = glyphs(text, "battery.icons", icons)?;
+            if icons.get_ref().is_empty() {
+                // The bar's own battery, in every state that the file names no glyph for.
+                (target.icons, target.charging_icon, target.plugged_icon) = Default::default();
+            } else {
+                target.icons = glyphs(text, "battery.icons", icons)?;
+            }
         }
         for (value, glyph) in [
             (battery.charging_icon, &mut target.charging_icon),
             (battery.plugged_icon, &mut target.plugged_icon),
         ] {
             if let Some(value) = value {
-                *glyph = value.0;
+                *glyph = Some(value.0);
             }
         }
         for (key, value, color) in [
             ("color", battery.color, &mut target.color),
+            ("sign_color", battery.sign_color, &mut target.sign_color),
             (
                 "warning_color",
                 battery.warning_color,

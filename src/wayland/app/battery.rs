@@ -15,6 +15,7 @@ pub(super) struct BatteryState {
     pub(super) battery: Battery,
     alerts: Alerts,
     reading: Option<Reading>,
+    tooltip: Option<String>,
 }
 
 impl BatteryState {
@@ -24,6 +25,7 @@ impl BatteryState {
             started: !config.shows(Item::Battery),
             alerts: Alerts::default(),
             reading: None,
+            tooltip: None,
         }
     }
 
@@ -44,36 +46,38 @@ impl BatteryState {
         }
     }
 
-    /// The configured glyph and its colour, and the symbol that says the same.
+    /// The configured glyph, `None` where the bar draws the battery, its colour, and the symbol
+    /// that says the same.
     pub(super) fn shown<'a>(
         &self,
         config: &'a config::Battery,
-    ) -> Option<(&'a str, Symbol, Color)> {
+    ) -> Option<(Option<&'a str>, Symbol, Color)> {
         let reading = self.reading?;
         let (glyph, color) = glyph(config, reading);
-        Some((glyph, symbol(reading), color))
+        Some((glyph, symbol(config, reading), color))
     }
 
     pub(super) fn tooltip(&self) -> Option<String> {
-        Some(self.reading?.tooltip())
+        self.tooltip.clone()
     }
 }
 
-/// What is drawn for `reading` where no font has its glyph.
-fn symbol(reading: Reading) -> Symbol {
+/// The drawn battery for `reading`.
+fn symbol(config: &config::Battery, reading: Reading) -> Symbol {
+    let (percent, sign) = (reading.percent, config.sign_color);
     match reading.status {
-        Status::Charging => Symbol::Charging,
-        Status::Plugged => Symbol::Plugged,
-        Status::Discharging | Status::Full => Symbol::Battery(reading.percent),
+        Status::Charging => Symbol::Charging { percent, sign },
+        Status::Plugged => Symbol::Plugged { percent, sign },
+        Status::Discharging | Status::Full => Symbol::Battery(percent),
     }
 }
 
 /// The glyph for `reading` and its colour, as waybar chooses them.
-fn glyph(config: &config::Battery, reading: Reading) -> (&str, Color) {
+fn glyph(config: &config::Battery, reading: Reading) -> (Option<&str>, Color) {
     let percent = u32::from(reading.percent);
     match reading.status {
-        Status::Charging => (&config.charging_icon, config.color),
-        Status::Plugged => (&config.plugged_icon, config.color),
+        Status::Charging => (config.charging_icon.as_deref(), config.color),
+        Status::Plugged => (config.plugged_icon.as_deref(), config.color),
         Status::Discharging | Status::Full => {
             let count = config.icons.len();
             let step = (percent as usize * count / 100).min(count.saturating_sub(1));
@@ -86,7 +90,7 @@ fn glyph(config: &config::Battery, reading: Reading) -> (&str, Color) {
             } else {
                 config.color
             };
-            (config.icons.get(step).map_or("", String::as_str), color)
+            (config.icons.get(step).map(String::as_str), color)
         }
     }
 }
@@ -114,9 +118,10 @@ impl App {
                 self.children.borrow_mut().shell(command);
             }
         }
-        let reading = snapshot.and_then(|s| s.reading());
-        if reading != self.battery.reading {
-            self.battery.reading = reading;
+        let reading = snapshot.as_ref().and_then(|s| s.reading());
+        let tooltip = snapshot.as_ref().and_then(|s| s.tooltip());
+        if reading != self.battery.reading || tooltip != self.battery.tooltip {
+            (self.battery.reading, self.battery.tooltip) = (reading, tooltip);
             // Redrawn only if the glyph or its colour differ.
             self.dirty = true;
         }
@@ -137,7 +142,7 @@ mod tests {
                 minutes: None,
             };
             let (glyph, color) = glyph(&config, reading);
-            (glyph.chars().next().unwrap() as u32, color)
+            (glyph.unwrap().chars().next().unwrap() as u32, color)
         };
         let (green, orange, red) = (config.color, config.warning_color, config.critical_color);
         for (percent, code, color) in [
@@ -160,5 +165,28 @@ mod tests {
         assert_eq!(at(3, Status::Charging), (0xf0084, green));
         assert_eq!(at(3, Status::Plugged), (0xf1e6, green));
         assert_eq!(at(3, Status::Full), (0xf008e, green));
+    }
+
+    #[test]
+    fn without_icons_every_state_is_drawn_with_its_level() {
+        let mut config = Config::default().battery;
+        (config.icons, config.charging_icon, config.plugged_icon) = Default::default();
+        let sign = config.sign_color;
+        let at = |status| {
+            let reading = Reading {
+                percent: 7,
+                status,
+                minutes: None,
+            };
+            (glyph(&config, reading), symbol(&config, reading))
+        };
+        let (low, symbol_of) = at(Status::Discharging);
+        assert_eq!(low, (None, config.warning_color));
+        assert_eq!(symbol_of, Symbol::Battery(7));
+        assert_eq!(at(Status::Full).1, Symbol::Battery(7));
+        let charging = Symbol::Charging { percent: 7, sign };
+        assert_eq!(at(Status::Charging), ((None, config.color), charging));
+        let plugged = Symbol::Plugged { percent: 7, sign };
+        assert_eq!(at(Status::Plugged), ((None, config.color), plugged));
     }
 }

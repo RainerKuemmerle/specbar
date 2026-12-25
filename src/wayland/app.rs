@@ -619,7 +619,11 @@ impl App {
         let battery = self
             .battery
             .shown(&self.config.battery)
-            .map(|(glyph, symbol, color)| (mark(glyph, &self.config.battery.font, symbol), color));
+            .map(|(glyph, symbol, color)| {
+                let font = &self.config.battery.font;
+                let mark = glyph.map_or(Mark::Symbol(symbol), |glyph| mark(glyph, font, symbol));
+                (mark, color)
+            });
         let volume = self.volume.shown().map(|(mut face, symbol)| {
             if let Mark::Glyph(glyph) = &face.mark {
                 face.mark = mark(glyph, &self.config.volume.font, symbol);

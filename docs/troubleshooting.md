@@ -219,6 +219,23 @@ buffer its output; many programs have an option for that, such as `grep --line-b
 The disk, update and notification scripts say what is wrong in their tooltip. The notification
 item is hidden while no notification daemon runs, and with one that is not dunst.
 
+## A script speaks English
+
+Its words come from a folder `translations` [beside the script](configuration.md#a-script-and-the-bars-language),
+or from the one that `translations` in its table names. A folder that is not beside the script, or
+a command in which the script cannot be seen, is not reported: check the rule there, or set
+`translations`. A language without a file is not reported either.
+
+| Message | Meaning |
+|---|---|
+| `translations: DIR: No such file or directory`, `… DIR: not a directory` | What `translations = "DIR"` names is not there |
+| `translations: FILE: not TOML: line N: …`, `… no [text] table`, `… not UTF-8` | Nothing of the file can be used |
+| `translations: FILE: larger than 65536 bytes`, `… not a regular file`, `… Permission denied` | The file cannot be read |
+| `translations: FILE: NAME: …`, `… [language] plural: missing or unknown`, `… more than 256 texts` | That part is left out and the rest is used; `(and N more)` counts further mistakes. The file format is in [translating](translating.md#translations-for-scripts) |
+| `cannot watch the scripts' translations: …; changes need a restart` | inotify failed, often `fs.inotify.max_user_instances` is used up |
+
+Each is said once, and again only after it was mended in between.
+
 ## The weather shows `?` or `–`
 
 The tooltip of [the weather script](configuration.md#the-weather) says why.

@@ -154,8 +154,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/style.rs`: colours, backgrounds, pointer states
 - `src/i18n.rs`: the bar's own words. A new text that a user sees is a `Key` there and an entry
   in every `translations/*.toml` (`en.toml` says where it appears; `tests/translations.rs`
-  checks them), never a literal in a module; take `&Words`. An example script's words are the
-  entries `script_…`. `build.rs` lists the files
+  checks them), never a literal in a module; take `&Words`. An example script's words are in
+  `examples/scripts/translations/` (every language, same checks), found beside the script as any
+  script's are. `build.rs` lists the files
 - `src/theme.rs`: the palette, the built-in themes and theme files; nothing after `config.rs`
   knows of them. A new default colour is a role there, never a literal in `config.rs`
 - `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;
@@ -208,7 +209,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   click and wheel
 - `src/script/`: the commands of `[script.NAME]`: `output.rs` reads what they print, `mod.rs`
   runs them on the loop, each in a process group under a guard shell. No Wayland.
-  `src/wayland/app/scripts.rs` decides which run and what their items show
+  `src/wayland/app/scripts.rs` decides which run and what their items show.
+  `translations.rs` finds and reads a script's words; `src/wayland/app/script_words.rs` watches
+  them
 - A script's `panel`: `src/script/panel.rs` bounds it, `view.rs` lays it out (no Wayland),
   `src/wayland/app/script_panel.rs` is its popup. The bar knows nothing of what is in it
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD

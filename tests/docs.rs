@@ -5,6 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use specbar::Config;
+use specbar::i18n::Words;
+use specbar::script::translations::Folder;
 
 const GUIDE: &str = "docs/configuration.md";
 
@@ -332,4 +334,49 @@ fn relative_links_and_images_exist() {
         }
     }
     assert!(count > 5, "only {count} links found");
+}
+
+/// The block after `<!-- example: NAME -->`.
+fn example<'a>(text: &'a str, name: &str) -> &'a str {
+    let marker = format!("<!-- example: {name} -->\n```");
+    let at = text
+        .find(&marker)
+        .unwrap_or_else(|| panic!("no example {name}"));
+    let block = text[at + marker.len()..].split_once('\n').unwrap().1;
+    block.split_once("\n```").unwrap().0
+}
+
+#[test]
+fn the_example_of_a_translated_script_does_what_the_guide_says() {
+    let guide = read("docs/translating.md");
+    let dir = std::env::temp_dir().join(format!("specbar-guide-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("translations")).unwrap();
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    for name in ["downloads.sh", "translations/de.toml"] {
+        std::fs::write(dir.join(name), format!("{}\n", example(&guide, name))).unwrap();
+    }
+    let script = dir.join("downloads.sh");
+    let folder = Folder::of(None, &format!("sh '{}'", script.display()), None, &dir);
+    let run = |language: &str| {
+        let words = Words::choose(language, |_| None);
+        let (told, problems) = folder.read(&words).expect("the folder beside it");
+        assert!(problems.is_empty(), "{problems:?}");
+        let out = std::process::Command::new("sh")
+            .arg(&script)
+            .arg(dir.join("files"))
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .envs(told)
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(run("de"), "0\n0 Dateien in Downloads\n");
+    assert_eq!(run("en"), "0\n0 files in Downloads\n");
+    std::fs::write(dir.join("files/a"), "").unwrap();
+    assert_eq!(run("de"), "1\n1 Datei in Downloads\n");
+    assert_eq!(run("en"), "1\n1 file in Downloads\n");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -72,7 +72,9 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   from JSON written for waybar, and a small [panel](docs/configuration.md#a-panel-on-a-click) on
   a click; [examples](examples/scripts) for processor, memory,
   temperature, the weather, dunst's notifications, full disks and pending apt updates
-  ([the last three](docs/configuration.md#notifications-disks-and-updates)).
+  ([the last three](docs/configuration.md#notifications-disks-and-updates)). A script brings its
+  [translations](docs/translating.md#translations-for-scripts) in a folder beside it: copy the
+  examples together with their folder `translations`, or they speak English.
 - **Weather**, as such a script ([setting it up](docs/configuration.md#the-weather)): symbol
   and temperature, the forecast for three days in the tooltip, and a click for a panel with the
   next hours and the coming days. specbar itself never goes
@@ -130,6 +132,7 @@ try it beside your bar first ([switching](docs/switching.md)).
   real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
   keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, and
   the search does not ignore accents.
+  Translations beside a script of one's own were tried in tests and the headless rig only.
   **All translations are machine-made.** No native speaker has
   checked French, Spanish, Italian, Portuguese, Dutch or Polish. They were looked at
   in headless screenshots only.

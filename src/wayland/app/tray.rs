@@ -21,8 +21,8 @@ pub(super) struct TrayState {
     /// Nothing more to start: it runs, or is not wanted.
     started: bool,
     icons: Vec<TrayIcon>,
-    /// Icons in directories of the items' own.
-    found: themed::Found,
+    /// Where the items' icons were found.
+    pub(super) found: themed::Found,
     /// Menus that arrived, and items whose open menu changed, for the menu to take.
     pub(super) menus: Vec<(u64, i32, Option<Rc<Entry>>)>,
     pub(super) changed_menus: Vec<u64>,
@@ -93,7 +93,7 @@ fn picture(
     if let Some(path) = own.as_deref().and_then(|p| p.to_str()) {
         return named(path, revision(path));
     }
-    if !name.is_empty() && icons.has(name) {
+    if !name.is_empty() && found.in_theme(name, |name| icons.has(name)) {
         return named(name, 0);
     }
     match icon.image(px) {

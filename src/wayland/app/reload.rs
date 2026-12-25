@@ -100,6 +100,7 @@ impl App {
         self.sections = sections(&self.config);
         if self.config.panel.icon_theme != old.panel.icon_theme {
             self.icons = Icons::new(&self.config.panel.icon_theme);
+            self.tray.found = Default::default();
         }
         self.entries = None;
         if self.config.language != old.language {

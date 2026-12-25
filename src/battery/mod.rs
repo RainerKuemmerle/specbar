@@ -363,6 +363,20 @@ mod tests {
     }
 
     #[test]
+    fn the_tooltip_is_in_the_bars_language() {
+        let german = Words::choose("de", |_| None);
+        let two = snapshot(
+            true,
+            &[device(42.0, DISCHARGING), device(36.0, DISCHARGING)],
+        );
+        assert_eq!(
+            two.tooltip(&german).unwrap(),
+            "Akku 39\u{a0}%\nWird entladen\n\
+             Akku 1: 42\u{a0}%, wird entladen\nAkku 2: 36\u{a0}%, wird entladen"
+        );
+    }
+
+    #[test]
     fn hostile_values_are_bounded() {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             assert_eq!(device(bad, 2).checked(), None);

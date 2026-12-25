@@ -62,6 +62,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   while a program records.
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
 - **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
+- **Media**, if you add it: the title and artist of what a player plays (MPRIS), click to play or
+  pause, wheel for the next or previous track ([`[media]`](docs/configuration.md#media)).
 - **Keyboard layout**, if you add it: `EU`, `DE` and so on, click or wheel to switch (needs a
   [labwc fork](#requirements)).
 - **Scripts** of your own, if you add them ([`[script.NAME]`](docs/configuration.md#scriptname)):
@@ -78,8 +80,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Calendar** on a click on the clock: week numbers, weekend colour, today marked, months by
   arrows, wheel and keys, further clocks of other zones; a click on a day copies its date. Or a
   command of your choice instead.
-- **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume and the
-  clock.
+- **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume, the
+  media player and the clock.
 - **Themes** and a palette of named colours, see above.
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
   the bar follows; no restart.
@@ -100,6 +102,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   The script module was tried with its examples and test scripts, not with other people's.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
+  The media item was tried only against made-up players on a private bus, never against a real
+  player or browser.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
   keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
   The keyboard layout was tried in a headless labwc and one nested in it, never with a real

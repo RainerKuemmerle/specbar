@@ -309,7 +309,7 @@ mod tests {
         let of = |json: &str| match mark(table, Some(&Output::of_line(json.as_bytes()))) {
             Some(ScriptMark::Icon(name)) => format!("icon {name}"),
             Some(ScriptMark::Glyph(glyph)) => format!("glyph {glyph}"),
-            None => "none".to_owned(),
+            _ => "none".to_owned(),
         };
         assert_eq!(of("{}"), "icon table");
         assert_eq!(of(r#"{"glyph":"*"}"#), "glyph *");

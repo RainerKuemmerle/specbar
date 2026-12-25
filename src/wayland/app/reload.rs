@@ -132,6 +132,9 @@ impl App {
         if toggled(Item::Battery) {
             self.battery.renew(&self.config);
         }
+        if toggled(Item::Media) || self.config.media.exclude != old.media.exclude {
+            self.media = super::MediaState::new(&self.config);
+        }
         if ipc_use(&self.config) != ipc_use(&old) {
             self.ipc = ipc_client(&self.runtime, &self.config);
             self.placement.reset(&mut self.windows);

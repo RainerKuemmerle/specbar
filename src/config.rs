@@ -55,6 +55,8 @@ pub enum Item {
     KeepAwake,
     /// The keyboard's layout; nothing with one layout, or without the compositor's IPC for it.
     KeyboardLayout,
+    /// What a media player plays; nothing without a player.
+    Media,
     /// The workspaces and which one is current; nothing without the workspace protocol.
     Workspaces,
     Clock,
@@ -65,7 +67,7 @@ pub enum Item {
 }
 
 /// The names of the items in the file.
-const ITEMS: [(&str, Item); 11] = [
+const ITEMS: [(&str, Item); 12] = [
     ("launcher", Item::Launcher),
     ("taskbar", Item::Taskbar),
     ("tray", Item::Tray),
@@ -75,6 +77,7 @@ const ITEMS: [(&str, Item); 11] = [
     ("brightness", Item::Brightness),
     ("keep-awake", Item::KeepAwake),
     ("keyboard-layout", Item::KeyboardLayout),
+    ("media", Item::Media),
     ("workspaces", Item::Workspaces),
     ("clock", Item::Clock),
 ];
@@ -178,6 +181,7 @@ pub struct Config {
     pub brightness: Brightness,
     pub keep_awake: KeepAwake,
     pub keyboard_layout: KeyboardLayout,
+    pub media: Media,
     pub workspaces: Indicator,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
@@ -338,6 +342,28 @@ pub struct KeyboardLayout {
     pub tooltip: bool,
     /// What to show in place of a layout's short name, by its full or XKB name.
     pub names: BTreeMap<String, String>,
+}
+
+/// What a media player plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Media {
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Of the title and artist, in a horizontal bar.
+    pub font: Font,
+    pub glyph_font: Font,
+    /// While it plays.
+    pub color: Color,
+    pub paused_color: Color,
+    pub playing_icon: String,
+    /// While it is paused or stopped.
+    pub paused_icon: String,
+    /// Characters of the title and artist.
+    pub max_length: u32,
+    pub tooltip: bool,
+    /// Bus names without their common prefix, of players to leave out.
+    pub exclude: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -944,6 +970,25 @@ impl Config {
                 tooltip: true,
                 names: BTreeMap::new(),
             },
+            media: Media {
+                background: box_,
+                padding: [1, 3],
+                font: Font {
+                    family: "monospace".to_owned(),
+                    size: 9.0,
+                },
+                glyph_font: Font {
+                    family: "monospace".to_owned(),
+                    size: 15.0,
+                },
+                color: role("text"),
+                paused_color: role("subtext"),
+                playing_icon: "\u{f040a}".to_owned(),
+                paused_icon: "\u{f03e4}".to_owned(),
+                max_length: 30,
+                tooltip: true,
+                exclude: Vec::new(),
+            },
             keep_awake: KeepAwake {
                 background: box_,
                 active_background: backgrounds.get("active").copied(),
@@ -1015,6 +1060,7 @@ struct File {
     brightness: FileBrightness,
     keep_awake: FileKeepAwake,
     keyboard_layout: FileKeyboardLayout,
+    media: FileMedia,
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     script: BTreeMap<String, Spanned<FileScript>>,
@@ -1222,6 +1268,22 @@ struct FileKeyboardLayout {
     color: Option<Spanned<ColorRef>>,
     tooltip: Option<bool>,
     names: BTreeMap<String, Glyph>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileMedia {
+    background: Option<Spanned<String>>,
+    padding: Option<[Bounded<0, 1000>; 2]>,
+    font: Option<Font>,
+    glyph_font: Option<Font>,
+    color: Option<Spanned<ColorRef>>,
+    paused_color: Option<Spanned<ColorRef>>,
+    playing_icon: Option<Glyph>,
+    paused_icon: Option<Glyph>,
+    max_length: Option<Bounded<1, 256>>,
+    tooltip: Option<bool>,
+    exclude: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1659,6 +1721,7 @@ impl Config {
         config.brightness.background = backgrounds.get("box").copied();
         config.keep_awake.background = backgrounds.get("box").copied();
         config.keyboard_layout.background = backgrounds.get("box").copied();
+        config.media.background = backgrounds.get("box").copied();
         config.keep_awake.active_background = backgrounds.get("active").copied();
         config.calendar.background = backgrounds.get("tooltip").copied();
         config.calendar.header_background = backgrounds.get("active").copied();
@@ -2121,6 +2184,38 @@ impl Config {
             .into_iter()
             .map(|(name, short)| (name, short.0))
             .collect();
+
+        let media = file.media;
+        let target = &mut config.media;
+        if let Some(name) = media.background {
+            target.background = lookup("media.background", name)?;
+        }
+        if let Some(padding) = media.padding {
+            target.padding = padding.map(|p| p.0);
+        }
+        if let Some(font) = media.font {
+            target.font = font;
+        }
+        if let Some(font) = media.glyph_font {
+            target.glyph_font = font;
+        }
+        colour("media.color", media.color, &mut target.color)?;
+        colour(
+            "media.paused_color",
+            media.paused_color,
+            &mut target.paused_color,
+        )?;
+        for (value, glyph) in [
+            (media.playing_icon, &mut target.playing_icon),
+            (media.paused_icon, &mut target.paused_icon),
+        ] {
+            if let Some(value) = value {
+                *glyph = value.0;
+            }
+        }
+        target.max_length = media.max_length.map_or(target.max_length, |v| v.0);
+        target.tooltip = media.tooltip.unwrap_or(target.tooltip);
+        target.exclude = media.exclude;
 
         let menu = file.menu;
         if let Some(name) = menu.background {

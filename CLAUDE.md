@@ -183,6 +183,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   `Want` names), `mod.rs` the devices, the arithmetic and the changes not yet confirmed,
   `view.rs` the panel's layout and hit areas. `src/wayland/app/volume.rs` draws the items of the
   volume and the microphone in use and clicks them; `volume_panel.rs` is the panel's popup
+- `src/media/`: MPRIS players over the session bus, no Wayland or drawing. `bus.rs` is one future
+  that reads a player again after its signal; `mod.rs` chooses the one shown.
+  `src/wayland/app/media.rs` draws it; its caption is drawn as a script's. Players in tests and
+  rig are made up (`tests/common/mpris.rs`), only on a private bus
 - `src/brightness/`: the backlight: sysfs with inotify, set through logind. No Wayland.
   `src/wayland/app/power.rs` draws it, and keeps an idle inhibitor on every bar for keep-awake.
   `SPECBAR_BACKLIGHT_DIR` stands in for `/sys/class/backlight`: tests and rig set it, and never

@@ -85,6 +85,7 @@ impl App {
             (Item::Brightness, _) => self.brightness_tooltip()?,
             (Item::KeepAwake, _) => self.keep_awake_tooltip()?,
             (Item::KeyboardLayout, _) => self.keyboard_layout_tooltip()?,
+            (Item::Media, _) => self.media_tooltip()?,
             (Item::Workspaces, Part::Box) if self.config.workspaces.tooltip => {
                 let list = self.workspaces.list();
                 let at = list.iter().position(|w| w.id == item.group)?;

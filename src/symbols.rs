@@ -24,6 +24,10 @@ pub enum Symbol {
     Sun,
     /// Keep-awake: a cup, with steam when it is on.
     Cup(bool),
+    /// A media player that plays.
+    Play,
+    /// One that does not.
+    Pause,
 }
 
 /// The side of the square that the shapes are written in.
@@ -192,6 +196,13 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
                 false,
             ));
         }
+        Symbol::Play => {
+            filled.extend(line(&[(4.0, 2.0), (14.0, 8.0), (4.0, 14.0)], true));
+        }
+        Symbol::Pause => {
+            filled.extend(rect(3.5, 2.5, 3.25, 11.0));
+            filled.extend(rect(9.25, 2.5, 3.25, 11.0));
+        }
         Symbol::Headphones => {
             let mut band = PathBuilder::new();
             // Ends above the pads: a translucent colour would show the overlap.
@@ -241,6 +252,8 @@ mod tests {
             Sun,
             Cup(false),
             Cup(true),
+            Play,
+            Pause,
         ];
         let pictures: Vec<_> = all.iter().map(|&s| drawn(s, 16)).collect();
         for (i, a) in pictures.iter().enumerate() {

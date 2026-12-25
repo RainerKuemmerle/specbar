@@ -147,6 +147,17 @@ Right click shows no menu:
 - An item without a menu of its own kind is asked to show one itself, which many cannot do on
   Wayland.
 
+## The media item
+
+It is hidden while no player runs that offers MPRIS; some players need that turned on in their
+settings. `busctl --user list | grep mpris` shows who is there.
+
+| Message | Cause |
+|---|---|
+| `no session bus; running without media` | Neither `DBUS_SESSION_BUS_ADDRESS` nor `$XDG_RUNTIME_DIR/bus` is there |
+| `session bus: REASON; running without media` | The connection failed or broke. specbar tries again, waiting longer each time, up to 30 seconds |
+| `media: too many players; some are not shown` | More than 16 player names are on the bus |
+
 ## The battery
 
 Nothing is shown on a machine without a laptop battery. `upower -d` lists what UPower knows: a

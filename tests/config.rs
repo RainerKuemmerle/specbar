@@ -87,3 +87,26 @@ fn a_scripts_stale_class_is_dimmed_unless_named() {
     let script = &Config::parse(text).unwrap().scripts["a"];
     assert_ne!(script.states["stale"], script.failed_color);
 }
+
+#[test]
+fn media_is_off_by_default_and_has_its_table() {
+    use specbar::config::Item;
+    let default = Config::default();
+    assert!(!default.shows(Item::Media));
+    assert_eq!(default.media.max_length, 30);
+    assert!(default.media.exclude.is_empty());
+    let text = "[panel]\nitems = [\"media\"]\n[media]\nexclude = [\"firefox\"]\n\
+                playing_icon = \">\"\nmax_length = 5\npaused_color = \"accent\"";
+    let config = Config::parse(text).unwrap();
+    assert!(config.shows(Item::Media));
+    assert_eq!(config.media.exclude, ["firefox"]);
+    assert_eq!(config.media.playing_icon, ">");
+    assert_eq!(config.media.max_length, 5);
+    assert_ne!(config.media.paused_color, default.media.paused_color);
+    for wrong in ["max_length = 0", "exclude = \"vlc\"", "unknown = 1"] {
+        assert!(
+            Config::parse(&format!("[media]\n{wrong}")).is_err(),
+            "{wrong}"
+        );
+    }
+}

@@ -202,7 +202,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), [`"media"`](#media), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -858,6 +858,52 @@ or five characters.
 | `color` | [colour](#values) | `"text"` | `"accent"` | Of the name |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `names` | table of layout to up to 8 characters | `{}` | `{ de = "Ger", "English (US)" = "EN" }` | Short names of your own, by XKB name or full name; the full name counts first |
+
+## `[media]`
+
+What a media player plays. **It is not shown by default:** add `"media"` to `panel.items`:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "tray", "media", "clock"]
+```
+
+A top or bottom bar shows a play or pause symbol and "Title – Artist"; a left or right bar only
+the symbol. The tooltip has title, artist, album and the player's name. Left click plays or
+pauses; the wheel goes to the next track (down) or the previous one (up). One movement of the
+wheel or one swipe is one step: turn again after a short rest for the next. What a player says it
+cannot do is not asked of it.
+
+Any player that offers MPRIS over the session bus works: most music and video players and web
+browsers. Without one, nothing is shown, not even a gap. With several, the one that is playing is
+shown; with none or several playing, the one that started or stopped last. Cover art, the position
+in the track and the player's volume are not shown.
+
+`exclude` leaves players out. Name them as the bus does, without `org.mpris.MediaPlayer2.`; an
+entry also covers the instances of a player (`firefox` covers `firefox.instance_1_42`). To list
+the names of the players that run:
+
+```sh
+busctl --user list | grep -o 'org\.mpris\.MediaPlayer2\.[^ ]*'
+```
+
+A desktop's browser integration can offer the browser a second time under another name: exclude
+one of the two. `playerctld` is never shown, as it only repeats another player, and what
+`playerctl shift` chooses is not followed.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `background` | background name | `"box"` | `"none"` | Behind the item |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 3]` | `[2, 4]` | Space inside the border |
+| `font` | [font](#values) | `"monospace 9"` | `"sans-serif 10"` | Of title and artist |
+| `glyph_font` | [font](#values) | `"monospace 15"` | `"monospace 12"` | Of the symbol |
+| `color` | [colour](#values) | `"text"` | `"accent"` | While it plays |
+| `paused_color` | [colour](#values) | `"subtext"` | `"dimmed"` | While it is paused or stopped |
+| `playing_icon` | up to 8 characters | `"\U000F040A"` | `">"` | While it plays; drawn by specbar if no font has it |
+| `paused_icon` | up to 8 characters | `"\U000F03E4"` | `"="` | While it is paused or stopped |
+| `max_length` | 1 to 256 | `30` | `50` | Characters of title and artist; the rest is cut |
+| `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
+| `exclude` | list of names | `[]` | `["firefox"]` | Players that are not shown |
 
 ## `[workspaces]`
 

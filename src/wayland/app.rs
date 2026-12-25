@@ -50,6 +50,7 @@ mod buttons;
 mod calendar;
 mod keyboard;
 mod layouts;
+mod media;
 mod menu;
 mod power;
 mod reload;
@@ -64,6 +65,7 @@ use self::battery::BatteryState;
 use self::calendar::CalendarState;
 use self::keyboard::Repeat;
 use self::layouts::LayoutState;
+use self::media::MediaState;
 use self::menu::Menus;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
@@ -378,6 +380,7 @@ pub struct App {
 
     tray: TrayState,
     battery: BatteryState,
+    media: MediaState,
     /// Of the battery's font.
     battery_metrics: Option<LineMetrics>,
     volume: VolumeState,
@@ -450,6 +453,7 @@ impl App {
             source,
             tray,
             battery: BatteryState::new(&config),
+            media: MediaState::new(&config),
             battery_metrics: None,
             volume: VolumeState::new(&config),
             volume_metrics: None,
@@ -834,7 +838,12 @@ impl App {
                     scripts::face(table, state, width, scale, &mut self.text)
                 })
                 .collect();
+            let media_face = self.media.player().map(|player| {
+                let table = &self.config.media;
+                media::face(table, player, horizontal, scale, &mut self.text)
+            });
             let content = Content {
+                media: media_face.as_ref(),
                 scripts: &script_faces,
                 edge: bar.edge,
                 advances,
@@ -1081,6 +1090,7 @@ impl App {
             Some(Item::Volume) => return self.volume_scroll(notches),
             Some(Item::Brightness) => return self.brightness_scroll(notches),
             Some(Item::KeyboardLayout) => return self.keyboard_layout_scroll(notches),
+            Some(Item::Media) => return self.media_scroll(notches),
             Some(Item::Script(_)) => return self.script_scroll(bar, item, notches, queue),
             Some(Item::Workspaces) => {
                 let ids = self.workspace_ids();
@@ -1113,13 +1123,15 @@ impl App {
         }
     }
 
-    /// The wheel ends a tooltip, except those of the volume, the brightness and the keyboard
-    /// layout, which show what the wheel does.
+    /// The wheel ends a tooltip, except those of the volume, the brightness, the keyboard layout
+    /// and the media, which show what the wheel does.
     fn dismiss_by_wheel(&mut self) {
         let volume = self.pointer.over().is_some_and(|(bar, item)| {
             let item = self.item_of(bar, item);
-            let kept = Some(Item::KeyboardLayout);
-            matches!(item, Some(Item::Volume | Item::Brightness)) || item == kept
+            matches!(
+                item,
+                Some(Item::Volume | Item::Brightness | Item::KeyboardLayout | Item::Media)
+            )
         });
         self.tooltips.dismissed |= !volume;
     }
@@ -1176,6 +1188,7 @@ impl App {
             Some(Item::Brightness) => self.brightness_click(button, (serial, seat), queue),
             Some(Item::KeepAwake) => self.keep_awake_click(button),
             Some(Item::KeyboardLayout) if button == BTN_LEFT => self.ipc.switch(Step::Next),
+            Some(Item::Media) => self.media_click(button),
             Some(Item::Script(_)) => {
                 self.script_click(bar, item, button, (serial, seat), queue);
             }
@@ -1333,6 +1346,7 @@ impl event_loop::App for App {
         }
         self.update_tray();
         self.update_battery();
+        self.update_media();
         self.update_volume();
         self.update_brightness();
         let changed = std::mem::take(&mut self.dirty);
@@ -1374,6 +1388,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.battery.battery.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.media.poll(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.poll_scripts(cx).is_ready() {
@@ -1893,8 +1910,9 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             wl_pointer::Event::Axis {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 value,
-                ..
+                time,
             } => {
+                app.media.wheel(time);
                 app.dismiss_by_wheel();
                 app.scroll.distance(value);
                 app.menus.scroll.distance(value);

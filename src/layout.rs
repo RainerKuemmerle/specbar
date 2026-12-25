@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{self, Config, Edge, Font, Item, Label};
+use crate::config::{Config, Edge, Font, Item, Label};
 use crate::indicator::{Cell, Grid as CellGrid, MIN_CELL, Room};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
@@ -91,7 +91,7 @@ pub struct VolumeFace {
     pub percentage: Option<String>,
 }
 
-/// What a script shows, and how it measures.
+/// A picture and lines of text, as a script or the media item shows them, and how they measure.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptFace {
     pub mark: Option<ScriptMark>,
@@ -110,6 +110,8 @@ pub struct ScriptFace {
 pub enum ScriptMark {
     Icon(Rc<str>),
     Glyph(String),
+    /// Drawn by the bar, for a glyph that no font has.
+    Symbol(Symbol),
 }
 
 /// Between a script's picture and its text in a horizontal bar.
@@ -213,6 +215,8 @@ pub struct Content<'a> {
     pub workspace_metrics: LineMetrics,
     /// What each of [`Config::script_items`] shows; `None` for nothing.
     pub scripts: &'a [Option<ScriptFace>],
+    /// What the media item shows; `None` without a player.
+    pub media: Option<&'a ScriptFace>,
     /// The window that was active last, which chooses the page of too many tasks.
     pub anchor: Option<u64>,
     /// Of the clock's first font, for the count of tasks not shown.
@@ -265,6 +269,11 @@ pub fn layout(
             Item::Workspaces => Some(indicator.length),
             Item::KeyboardLayout => Some(keyboard_layout_length(config, axis, content)),
             Item::Script(n) => Some(script_length(config, axis, content, *n)),
+            Item::Media => Some(
+                content
+                    .media
+                    .map_or(0, |face| caption_length(&media_style(config), axis, face)),
+            ),
             Item::Buttons(n) => {
                 Some(Grid::launcher(config, axis, faces(content, *n).len(), area.width).length)
             }
@@ -459,6 +468,18 @@ pub fn layout(
                     let id = id(Part::Entry(0));
                     let rect = axis.turn(rect);
                     draw_script(&mut scene, config, axis, content, *n, rect, state(id));
+                    targets.push(Target { id, rect });
+                }
+            }
+            Item::Media => {
+                if let Some(face) = content.media
+                    && length > 0
+                {
+                    let id = id(Part::Entry(0));
+                    let rect = axis.turn(rect);
+                    let style = media_style(config);
+                    let look = effect(config, state(id));
+                    draw_caption(&mut scene, &style, axis, face, rect, (state(id), look));
                     targets.push(Target { id, rect });
                 }
             }
@@ -1287,34 +1308,59 @@ impl Level<'_> {
     }
 }
 
-/// The face of the script item `n`, and its table.
+/// How the table of an item draws its picture and text.
+struct Caption<'a> {
+    background: Option<Background>,
+    padding: [u32; 2],
+    icon_size: u32,
+    font: &'a Font,
+    glyph_font: &'a Font,
+}
+
+/// The face of the script item `n`, and how its table draws it.
 fn script<'a>(
     config: &'a Config,
     content: &'a Content<'_>,
     n: usize,
-) -> Option<(&'a ScriptFace, &'a config::Script)> {
+) -> Option<(&'a ScriptFace, Caption<'a>)> {
     let face = content.scripts.get(n)?.as_ref()?;
-    Some((face, config.scripts.get(config.script_items.get(n)?)?))
+    let table = config.scripts.get(config.script_items.get(n)?)?;
+    let style = Caption {
+        background: table.background,
+        padding: table.padding,
+        icon_size: table.icon_size,
+        font: &table.font,
+        glyph_font: &table.glyph_font,
+    };
+    Some((face, style))
 }
 
-/// The size of a script's picture: across and along a vertical bar.
-fn mark_size(face: &ScriptFace, table: &config::Script) -> [i32; 2] {
+fn media_style(config: &Config) -> Caption<'_> {
+    let table = &config.media;
+    Caption {
+        background: table.background,
+        padding: table.padding,
+        icon_size: 0,
+        font: &table.font,
+        glyph_font: &table.glyph_font,
+    }
+}
+
+/// The size of a picture: across and along a vertical bar.
+fn mark_size(face: &ScriptFace, style: &Caption<'_>) -> [i32; 2] {
+    let glyph = face.metrics[0];
     match face.mark {
         None => [0, 0],
-        Some(ScriptMark::Icon(_)) => [table.icon_size as i32; 2],
-        Some(ScriptMark::Glyph(_)) => {
-            let glyph = face.metrics[0];
+        Some(ScriptMark::Icon(_)) => [style.icon_size as i32; 2],
+        Some(ScriptMark::Glyph(_) | ScriptMark::Symbol(_)) => {
             [slot(face.advances[0], glyph), glyph.height]
         }
     }
 }
 
 /// The text stands under the picture in a vertical bar, and beside it in a horizontal one.
-fn script_length(config: &Config, axis: Axis, content: &Content<'_>, n: usize) -> i32 {
-    let Some((face, table)) = script(config, content, n) else {
-        return 0;
-    };
-    let [width, height] = mark_size(face, table);
+fn caption_length(style: &Caption<'_>, axis: Axis, face: &ScriptFace) -> i32 {
+    let [width, height] = mark_size(face, style);
     if axis.horizontal {
         let gap = if width > 0 && !face.lines.is_empty() {
             SCRIPT_GAP
@@ -1322,10 +1368,14 @@ fn script_length(config: &Config, axis: Axis, content: &Content<'_>, n: usize) -
             0
         };
         let text = face.advances[1];
-        return across_text(width + gap + text, table.padding, table.background);
+        return across_text(width + gap + text, style.padding, style.background);
     }
     let text = face.metrics[1].height * face.lines.len() as i32;
-    height + text + 2 * (table.padding[1] as i32 + border_of(table.background))
+    height + text + 2 * (style.padding[1] as i32 + border_of(style.background))
+}
+
+fn script_length(config: &Config, axis: Axis, content: &Content<'_>, n: usize) -> i32 {
+    script(config, content, n).map_or(0, |(face, style)| caption_length(&style, axis, face))
 }
 
 fn draw_script(
@@ -1337,14 +1387,26 @@ fn draw_script(
     rect: Rect,
     state: State,
 ) {
-    let Some((face, table)) = script(config, content, n) else {
-        return;
-    };
-    push_box(scene, table.background, rect, state);
-    let [width, height] = mark_size(face, table);
+    if let Some((face, style)) = script(config, content, n) {
+        let look = effect(config, state);
+        draw_caption(scene, &style, axis, face, rect, (state, look));
+    }
+}
+
+/// `look` is what the pointer's `state` does to an icon.
+fn draw_caption(
+    scene: &mut Scene,
+    style: &Caption<'_>,
+    axis: Axis,
+    face: &ScriptFace,
+    rect: Rect,
+    (state, look): (State, Asb),
+) {
+    push_box(scene, style.background, rect, state);
+    let [width, height] = mark_size(face, style);
     let text = face.metrics[1];
     let (picture, mut line) = if axis.horizontal {
-        let inner = text_inner(rect, table.padding, table.background);
+        let inner = text_inner(rect, style.padding, style.background);
         let picture = Rect {
             width,
             ..middle(inner, height)
@@ -1357,8 +1419,8 @@ fn draw_script(
         };
         (picture, beside)
     } else {
-        let border = border_of(table.background);
-        let [x, y] = table.padding.map(|p| p as i32);
+        let border = border_of(style.background);
+        let [x, y] = style.padding.map(|p| p as i32);
         let inner = rect.inset(border + x, border + y);
         let picture = Rect {
             x: inner.x + (inner.width - width) / 2,
@@ -1378,23 +1440,28 @@ fn draw_script(
         Some(ScriptMark::Icon(name)) => scene.push(Op::Icon {
             rect: picture,
             name: Rc::clone(name),
-            adjust: [Asb::IDENTITY, effect(config, state)],
+            adjust: [Asb::IDENTITY, look],
             color: face.color,
         }),
         Some(ScriptMark::Glyph(glyph)) => scene.push(Op::Text {
             rect: picture,
             text: glyph.clone(),
-            font: table.glyph_font.clone(),
+            font: style.glyph_font.clone(),
             color: face.color,
             align: Align::Center,
             baseline: face.metrics[0].ascent,
+        }),
+        Some(ScriptMark::Symbol(symbol)) => scene.push(Op::Symbol {
+            rect: picture,
+            symbol: *symbol,
+            color: face.color,
         }),
     }
     for words in &face.lines {
         scene.push(Op::Text {
             rect: line,
             text: words.clone(),
-            font: table.font.clone(),
+            font: style.font.clone(),
             color: face.color,
             align: Align::Center,
             baseline: text.ascent,
@@ -1518,6 +1585,7 @@ mod tests {
             workspaces: &[],
             workspace_metrics: METRICS[0],
             scripts: &[],
+            media: None,
             anchor: None,
             more_metrics: METRICS[0],
         }

@@ -38,7 +38,8 @@ dpkg-buildpackage -b -us -uc
 arch=$(dpkg --print-architecture)
 built=$(realpath "../specbar_$version+ubuntu${VERSION_ID}_$arch.deb")
 apt-get install -y -qq --no-install-recommends "$built" >/dev/null
-[ "$(/usr/bin/specbar --version)" = "specbar $version" ]
+# A preview such as 0.2.0~pre1 calls itself by the version that it leads to.
+[ "$(/usr/bin/specbar --version)" = "specbar ${version%%~*}" ]
 # Without a compositor it reads its configuration and then says that there is none.
 said=$(env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET /usr/bin/specbar -c examples/config.toml 2>&1) || true
 echo "$said"

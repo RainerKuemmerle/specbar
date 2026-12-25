@@ -18,6 +18,12 @@ starts it again after a crash, at most three times in a minute.
 .TP
 .BR \-c ", " \-\-config " " \fIFILE\fR
 Read this configuration file, which must exist.
+.SH ENVIRONMENT
+.TP
+.BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG
+The language of the bar's own words, unless
+.B language
+in the configuration file names one.
 .SH FILES
 .TP
 .I $XDG_CONFIG_HOME/specbar/config.toml

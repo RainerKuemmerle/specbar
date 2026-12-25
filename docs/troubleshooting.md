@@ -32,6 +32,7 @@ The exit status is 1, or 2 for wrong arguments.
 | `FILE: line N: script.NAME: expected an icon or glyphs, not both` | Remove one |
 | `FILE: line N: script.NAME: a name is letters, digits, "-" and "_"` | Rename the script |
 | `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
+| `FILE: line N: language: expected a code such as "de" or "pt_BR", not "X"` | Give a two or three letter code, or `""` for the session's [language](configuration.md#language) |
 | `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
 | `FILE: line N: KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |
 | `FILE: line N: KEY: unknown locale "NAME"` | Name it as glibc does, such as `de_DE` or `en_GB` |

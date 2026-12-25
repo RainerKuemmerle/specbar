@@ -1151,8 +1151,10 @@ impl App {
         let target = self
             .bar_mut(id)
             .and_then(|bar| layout::target_at(&bar.targets, x, y));
-        self.pointer.moved(target.map(|item| (id, item)));
-        self.dirty = true;
+        let over = target.map(|item| (id, item));
+        // Within one item nothing looks different.
+        self.dirty |= over != self.pointer.over();
+        self.pointer.moved(over);
     }
 
     fn click(

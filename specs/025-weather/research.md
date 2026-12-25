@@ -32,6 +32,7 @@ Read on 2026-12-25.
 - **Rounding**: two decimals, about 1 km, finer than the models' grids. Always.
 - **Where the rate is kept**: a stamp written *before* the request, so that a killed or failing
   run counts too. `flock` keeps two runs from asking at once.
+- **Waiting**: a second run waits up to 8 s for the one that asks, then shows what it brought.
 - **Offline**: curl's statuses 5, 6 and 7 (name not resolved, no connection) mean that nothing
   reached the service: again after 2 minutes, so that a bar started before the network, or a
   resume, does not wait 15. Everything else waits 15 minutes.

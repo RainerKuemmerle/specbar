@@ -1,6 +1,6 @@
 # Feature Specification: Weather
 
-**Feature Directory**: `specs/025-weather` | **Created**: 2026-12-25 | **Status**: Draft
+**Feature Directory**: `specs/025-weather` | **Created**: 2026-12-25 | **Status**: Done
 **Input**: Roadmap M14, "Weather": every box but the optional forecast panel.
 
 ## User Scenarios & Testing

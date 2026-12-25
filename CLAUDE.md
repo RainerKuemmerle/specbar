@@ -226,7 +226,8 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   backlight against a made-up logind (`brightness.rs`), keep-awake (`keep_awake.rs`), the
   keyboard layout item against a made-up IPC (`keyboard_layout.rs`), the
   script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
-  volume against a made-up sound server (`volume.rs`, `volume_panel.rs`, `common/pulse.rs`), and the
+  volume against a made-up sound server (`volume.rs`, `volume_panel.rs`, `common/pulse.rs`), the weather example
+  script against a made-up `curl` (`weather.rs`, needs `jq`; never the real service), and the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
   (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by
   pasting a clicked day)

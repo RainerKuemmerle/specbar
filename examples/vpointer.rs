@@ -55,13 +55,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::thread::sleep(Duration::from_millis(100));
 
     let mut args = std::env::args().skip(1);
-    let mut time = 0;
     let number = |args: &mut dyn Iterator<Item = String>| -> Result<u32, String> {
         let arg = args.next().ok_or("a number is missing")?;
         arg.parse().map_err(|_| format!("not a number: {arg}"))
     };
     while let Some(command) = args.next() {
-        time += 10;
+        // As a compositor stamps events: the bar tells wheel gestures apart by it, also across
+        // runs of this.
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+        let time = (now.tv_sec * 1000 + i64::from(now.tv_nsec) / 1_000_000) as u32;
         match command.as_str() {
             "move" => {
                 let (x, y) = (number(&mut args)?, number(&mut args)?);

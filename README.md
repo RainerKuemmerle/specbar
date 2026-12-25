@@ -14,7 +14,7 @@ compositors with layer shell.
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
-<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/weather.png" width="330" alt="the weather: a partly cloudy symbol and 21°, with a tooltip of the forecast (made-up data)"> <img src="docs/images/media.png" width="520" alt="a bar along the top with a made-up track in the media item and its tooltip, two waiting notifications, a disk 92 % full and three updates"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/volume-panel.png" width="300" alt="the volume panel: output slider at 45 % with two devices, microphone slider at 80 % with two devices, and Open mixer"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot"> <img src="docs/images/keyboard-layout.png" width="150" alt="the keyboard layout DE above the clock, with its tooltip German">
+<img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/weather.png" width="330" alt="the weather: a partly cloudy symbol and 21°, with a tooltip of the forecast (made-up data)"> <img src="docs/images/forecast.png" width="330" alt="the forecast panel: the weather of now, five hours and five days (made-up data)"> <img src="docs/images/media.png" width="520" alt="a bar along the top with a made-up track in the media item and its tooltip, two waiting notifications, a disk 92 % full and three updates"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/volume-panel.png" width="300" alt="the volume panel: output slider at 45 % with two devices, microphone slider at 80 % with two devices, and Open mixer"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot"> <img src="docs/images/keyboard-layout.png" width="150" alt="the keyboard layout DE above the clock, with its tooltip German">
 
 <img src="docs/images/horizontal.png" width="800" alt="specbar at the bottom of the screen: launcher, four workspace boxes side by side, a button, tray, battery, volume and a one-line clock, with the calendar open above the clock">
 
@@ -68,11 +68,13 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   [labwc fork](#requirements)).
 - **Scripts** of your own, if you add them ([`[script.NAME]`](docs/configuration.md#scriptname)):
   their text, icon, tooltip and state on the bar, also
-  from JSON written for waybar; [examples](examples/scripts) for processor, memory,
+  from JSON written for waybar, and a small [panel](docs/configuration.md#a-panel-on-a-click) on
+  a click; [examples](examples/scripts) for processor, memory,
   temperature, the weather, dunst's notifications, full disks and pending apt updates
   ([the last three](docs/configuration.md#notifications-disks-and-updates)).
 - **Weather**, as such a script ([setting it up](docs/configuration.md#the-weather)): symbol
-  and temperature, with the forecast for three days in the tooltip. specbar itself never goes
+  and temperature, the forecast for three days in the tooltip, and a click for a panel with the
+  next hours and the coming days. specbar itself never goes
   online; the script sends the coordinates you give it to
   [Open-Meteo](https://open-meteo.com/) (free for non-commercial use;
   [weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0).
@@ -106,6 +108,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   script listens was also checked with the real `gdbus` and a made-up daemon on a private bus.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
+  The forecast panel, like the script, saw only made-up and recorded weather, in tests and in the
+  headless rig; it was not tried on a real screen, with touch or against the real service.
   The media item was tried only with made-up players, in tests and in the rig: never with a
   real player, a browser or a real `playerctld`, nor with a real touchpad.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;

@@ -233,7 +233,10 @@ The tooltip of [the weather script](configuration.md#the-weather) says why.
 | `No weather: the weather service refused the request.` | The service did not accept it. It tries again after 15 minutes; if it stays, the script may be out of date |
 | `No weather: nothing has been fetched yet.` | Wait for the next run |
 
-A dimmed temperature is old; the tooltip says how old. A box in place of the symbol means that
+A click that opens no panel: the script's table has a `command`, which wins (remove it), the
+item shows `?` or `–` and so has nothing to show, or the copy of `weather.sh` is an earlier one.
+
+A dimmed temperature is old; the tooltip says how old, and so does the first line of the panel. A box in place of the symbol means that
 no installed font has it: install a Nerd Font or set `SYMBOLS=unicode`. To ask again at once,
 remove the files `weather-*` in `~/.cache/specbar`.
 

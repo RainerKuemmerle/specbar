@@ -323,7 +323,7 @@ is a further one there.
 | `max_length` | characters, 1 to 256 | `40` | `20` | Of the text in a horizontal bar |
 | `tooltip` | string | `""` | `"Processor"` | Where the output gives none |
 | `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning`, `critical` and `stale` (dimmed, for a value that is old) |
-| `command` | string | `""` | `"foot htop"` | Left click, run by `sh -c` |
+| `command` | string | `""` | `"foot htop"` | Left click, run by `sh -c`. Without it, a left click opens the output's [panel](#a-panel-on-a-click), if it has one |
 | `middle_command` | string | `""` | `"true"` | Middle click |
 | `right_command` | string | `""` | `"true"` | Right click |
 | `scroll_up_command` | string | `""` | `"true"` | One notch up |
@@ -351,10 +351,62 @@ and the third a class. A script that keeps running prints one line of text for e
 | `percentage` | 0 to 100, picks among `glyphs` |
 | `icon` | specbar's own: a theme name or a path, in place of `icon` and `glyph` |
 | `glyph` | specbar's own: up to 8 characters used as the icon, in place of the table's `icon`, `glyph` and `glyphs`. An `icon` in the output wins over it |
+| `panel` | specbar's own: what a left click shows, see [below](#a-panel-on-a-click) |
 
 Other fields of waybar, such as `alt`, are ignored. Pango markup (`<b>`, `<span …>`) is removed.
 `return-type`, `format` and `format-icons` of waybar have no counterpart: the form of each line
 decides how it is read, and the script formats its text.
+
+A line, and all of one run's output, is read up to 16 KiB. A longer line of a script that keeps
+running is passed over.
+
+### A panel on a click
+
+With `panel` in its JSON a script hands over a small table, which a left click on its item opens
+beside the bar, if the script's table has no `command`. A second click, a click elsewhere or
+<kbd>Esc</kbd> closes it. New output updates an open panel, and it closes when the output has
+none any more.
+
+```json
+{"text": "disks", "panel": {
+  "title": "Disks",
+  "rows": [
+    ["/",     {"text": "91 %", "align": "right", "class": "critical"}],
+    ["/home", {"text": "40 %", "align": "right"}],
+    [],
+    [{"text": "checked every five minutes", "align": "center", "class": "dimmed"}]
+  ],
+  "footer": "from df"
+}}
+```
+
+(Spread over lines to be read here; a script prints it on one.)
+
+| Member | Value | At most |
+|---|---|---|
+| `title` | A string, centred at the top | 64 characters |
+| `rows` | A list of rows; a row is a list of cells | 32 rows of 8 cells |
+| `footer` | A string, small print at the bottom; `\n` starts a new line | 256 characters, 4 lines |
+| `version` | `1`, or left out. A panel of another version is ignored | |
+
+A **cell** is a string, a number or an object:
+
+| Member | Value |
+|---|---|
+| `text` | A string or a number, up to 64 characters |
+| `glyph` | Up to 8 characters that stand for a picture, before the text, in the family of `glyph_font`. A glyph without a text is drawn larger |
+| `class` | A colour of the script's `states`, `good`, `warning`, `critical` or `stale`; or `dimmed` for text of less weight |
+| `align` | `"left"` (default), `"center"` or `"right"` |
+| `large` | `true` for a larger cell |
+
+- An **empty row** draws a line and starts a new block, whose columns are its own. In a block,
+  columns are as wide as their widest cell, and share what room is left.
+- A row of **one cell** spans the panel.
+- Text is cleaned as the item's is, and cut with `…` where it does not fit; the panel is at most
+  about 480 pixels wide. Rows that do not fit beside the bar are left out, the footer stays.
+- What is not as described is left out. It never affects the item on the bar.
+- The panel has the background, padding, font and colours of [`[menu]`](#menu), so it follows
+  the theme. Nothing in it can be clicked.
 
 ### How it is shown
 
@@ -375,7 +427,9 @@ decides how it is read, and the script formats its text.
 
 [examples/scripts/weather.sh](../examples/scripts/weather.sh) shows a symbol and the
 temperature of a place; the tooltip has the weather in words, the felt temperature, wind,
-humidity, chance of rain, sunrise and sunset and the next three days. specbar itself never goes
+humidity, chance of rain, sunrise and sunset and the next three days. A click opens a
+[panel](#a-panel-on-a-click): the weather of now, the next five hours, and today and the four
+days after with their symbol, lowest and highest temperature and chance of rain. specbar itself never goes
 online: only this script does, and only if you set it up. It needs `curl` and `jq`, and a
 [Nerd Font](https://www.nerdfonts.com/) for its symbols.
 
@@ -390,8 +444,11 @@ items = ["launcher", "taskbar", "script:weather", "clock"]
 exec = "~/.config/specbar/scripts/weather.sh 51.48 0.00"   # latitude, longitude: Greenwich
 interval = 60
 glyph_font = "Symbols Nerd Font Mono 16"
-command = "xdg-open https://open-meteo.com/"
 ```
+
+With a `command` in this table a left click runs that instead of opening the panel. Earlier
+versions of this example had `command = "xdg-open https://open-meteo.com/"`: remove the line to
+get the panel.
 
 Settings go before the command, as in
 `exec = "TEMPERATURE=F WIND=mph ~/.config/specbar/scripts/weather.sh 40.00 -30.00"`:
@@ -410,8 +467,9 @@ case; one decimal (about 10 km) does too. The place is never guessed: without co
 item shows `?` and nothing is sent.
 
 <img src="images/weather.png" width="330" alt="a partly cloudy symbol and 21° above the clock, with the tooltip: weather in words, felt temperature, wind, humidity, chance of rain, sunrise, sunset, three further days and the source">
+<img src="images/forecast.png" width="330" alt="the forecast panel beside the weather: 21 °C partly cloudy, five hours with symbol, temperature and chance of rain, and five days with lowest and highest temperature">
 
-The picture's weather is made up.
+The pictures' weather is made up.
 
 **How often.** At most once in 15 minutes, also across restarts of the bar; the `interval` of
 60 only sets how soon a run notices that it is time. An attempt that never reached the service,
@@ -423,8 +481,8 @@ dimmed once it is 30 minutes old, and after 3 hours a dimmed `–` takes its pla
 [non-commercial use](https://open-meteo.com/en/terms) only, without account or key.
 [Weather data by Open-Meteo.com](https://open-meteo.com/), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([sources](https://open-meteo.com/en/licence));
-the script rounds the values, and the words and symbols are specbar's. The tooltip names the
-source; the `command` above makes a click open its site.
+the script rounds the values, and the words and symbols are specbar's. The tooltip and the panel
+name the source.
 
 ### Notifications, disks and updates
 

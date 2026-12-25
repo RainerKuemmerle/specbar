@@ -197,6 +197,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/script/`: the commands of `[script.NAME]`: `output.rs` reads what they print, `mod.rs`
   runs them on the loop, each in a process group under a guard shell. No Wayland.
   `src/wayland/app/scripts.rs` decides which run and what their items show
+- A script's `panel`: `src/script/panel.rs` bounds it, `view.rs` lays it out (no Wayland),
+  `src/wayland/app/script_panel.rs` is its popup. The bar knows nothing of what is in it
 - `src/spawn.rs`: detached commands, reaped on SIGCHLD
 - `src/windows.rs`: the windows and the tasks to show for them; no Wayland types, nothing about
   drawing. `src/wayland/toplevels.rs` feeds it and sends the requests
@@ -229,7 +231,8 @@ anchors and popup positions), the taskbar (windows, pointer and wheel played by 
   battery against a private bus with a made-up UPower (`battery.rs`, `common/upower.rs`), the
   backlight against a made-up logind (`brightness.rs`), keep-awake (`keep_awake.rs`), the
   keyboard layout item against a made-up IPC (`keyboard_layout.rs`), the
-  script runner and `script:` items (`scripts.rs`, `script_items.rs`), the
+  script runner and `script:` items (`scripts.rs`, `script_items.rs`), their
+panel (`script_panel.rs`), the
   volume against a made-up sound server (`volume.rs`, `volume_panel.rs`, `common/pulse.rs`), the weather example
   script against a made-up `curl` (`weather.rs`, needs `jq`; never the real service), and the
   media players against a private bus with made-up ones (`media.rs`, `common/mpris.rs`), the

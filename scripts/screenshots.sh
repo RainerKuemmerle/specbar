@@ -127,12 +127,16 @@ weather_shot() {
 {"utc_offset_seconds":3600,
  "current":{"temperature_2m":21.4,"apparent_temperature":20.6,"relative_humidity_2m":58,
   "wind_speed_10m":13.7,"weather_code":2,"is_day":1},
- "hourly":{"time":["2027-06-18T15:00"],"precipitation_probability":[10]},
- "daily":{"time":["2027-06-18","2027-06-19","2027-06-20","2027-06-21"],
-  "weather_code":[2,61,3,0],"temperature_2m_max":[23.1,18.4,19.9,24.6],
-  "temperature_2m_min":[13.2,12.8,11.5,12.9],"precipitation_probability_max":[20,85,30,5],
-  "sunrise":["2027-06-18T04:43","2027-06-19T04:43","2027-06-20T04:43","2027-06-21T04:43"],
-  "sunset":["2027-06-18T21:20","2027-06-19T21:20","2027-06-20T21:21","2027-06-21T21:21"]}}
+ "hourly":{"time":["2027-06-18T15:00","2027-06-18T16:00","2027-06-18T17:00","2027-06-18T18:00",
+   "2027-06-18T19:00","2027-06-18T20:00"],"precipitation_probability":[10,15,40,80,85,60],
+  "temperature_2m":[21.4,22.1,21.0,18.6,17.2,16.8],"weather_code":[2,2,3,61,63,80],
+  "is_day":[1,1,1,1,1,1]},
+ "daily":{"time":["2027-06-18","2027-06-19","2027-06-20","2027-06-21","2027-06-22"],
+  "weather_code":[2,61,3,0,95],"temperature_2m_max":[23.1,18.4,19.9,24.6,27.0],
+  "temperature_2m_min":[13.2,12.8,11.5,12.9,15.2],
+  "precipitation_probability_max":[20,85,30,5,70],
+  "sunrise":["2027-06-18T04:43","2027-06-19T04:43","2027-06-20T04:43","2027-06-21T04:43","2027-06-22T04:43"],
+  "sunset":["2027-06-18T21:20","2027-06-19T21:20","2027-06-20T21:21","2027-06-21T21:21","2027-06-22T21:21"]}}
 ANSWER
     printf '#!/bin/sh\ncat "%s"\nprintf 200 >&2\n' "$SHOTS/weather.json" >"$SHOTS/bin/curl"
     chmod +x "$SHOTS/bin/curl"
@@ -153,6 +157,14 @@ WEATHER
     shot weather 330x240+0+560
     wait "$pointer"
     "$repo/target/debug/examples/vpointer" move 600 600
+    # The panel of a click on it.
+    "$repo/target/debug/examples/vpointer" move 21 749 sleep 100 down sleep 100 up sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot forecast 360x360+0+440
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
+    sleep 0.3
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 }
@@ -681,7 +693,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts weather media power app-menu keyboard-layout; do
+    theme-mocha scripts weather media power app-menu keyboard-layout forecast; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

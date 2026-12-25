@@ -17,5 +17,8 @@ pictures with `grim`.
 | `de.toml` made `[text` | "2 files in Downloads"; one line `specbar: translations: …/de.toml: not TOML: line 1: …` |
 | `LANG=C.UTF-8` | "Memory 3.5 of 15.3 GiB", "/: 90 % used, 47.0 GiB free", "2 files in Downloads"; nothing on standard error |
 
-Not checked: the Debian package was not built (no debhelper on this machine), so that the folder
-is installed and `dh_compress` leaves `examples/` alone is unverified; a real link of a dotfiles manager.
+The Debian package was built later the same day with `scripts/release.py 0.1.0 --dry-run`, with a
+debhelper unpacked but not installed: `examples/translations/` is in it beside the scripts, and
+nothing in `examples/` is compressed.
+
+Not checked: a real link of a dotfiles manager.

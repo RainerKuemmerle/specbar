@@ -204,6 +204,25 @@ that prints nothing and has no `icon` or `glyph` takes no room: run its command 
 What it writes to standard error is in the bar's log. A script that keeps running must not
 buffer its output; many programs have an option for that, such as `grep --line-buffered`.
 
+## The weather shows `?` or `–`
+
+The tooltip of [the weather script](configuration.md#the-weather) says why.
+
+| Tooltip | What to do |
+|---|---|
+| `weather.sh: give latitude and longitude, …` | Put two numbers with a decimal point after the script's name in `exec` |
+| `weather.sh: curl is not installed` (or `jq`) | Install it |
+| `weather.sh: TEMPERATURE is C or F` (or `WIND`, `SYMBOLS`) | Correct the setting |
+| `weather.sh: cannot write to its cache directory, …` | Make `~/.cache/specbar` writable; without it the script could not keep to its 15 minutes |
+| `No weather: the weather service cannot be reached.` | No network. It tries again after 2 minutes |
+| `No weather: the request failed.` | A time-out, a server error, too many requests from your address or an answer that could not be read. It tries again after 15 minutes |
+| `No weather: the weather service refused the request.` | The service did not accept it. It tries again after 15 minutes; if it stays, the script may be out of date |
+| `No weather: nothing has been fetched yet.` | Wait for the next run |
+
+A dimmed temperature is old; the tooltip says how old. A box in place of the symbol means that
+no installed font has it: install a Nerd Font or set `SYMBOLS=unicode`. To ask again at once,
+remove the files `weather-*` in `~/.cache/specbar`.
+
 ## Icons are missing or generic
 
 | Message | What to do |

@@ -8,7 +8,7 @@
 # with keyboard layouts in it for the picture of those.
 # Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
 # Ubuntu Mono and Liberation Sans installed system-wide, "UbuntuMono Nerd Font Mono" for the
-# battery, the volume and the buttons (also if installed for this user only), and dbus-daemon:
+# battery, the volume and the buttons (also if installed for this user only), jq, and dbus-daemon:
 # the battery is a made-up one on a system bus of the script's own, and the volume that of a
 # made-up sound server. The clock shows the current time in UTC, so images with the clock in them
 # differ from run to run.
@@ -118,6 +118,43 @@ nested() {
     trap "kill $bar $background 2>/dev/null || true" EXIT
     sleep 1.5
     hover_shot keyboard-layout 21 12 150x56+0+0
+}
+
+# The weather of a made-up day, by a made-up curl: nothing is asked of the service.
+weather_shot() {
+    mkdir "$SHOTS/bin"
+    cat >"$SHOTS/weather.json" <<'ANSWER'
+{"utc_offset_seconds":3600,
+ "current":{"temperature_2m":21.4,"apparent_temperature":20.6,"relative_humidity_2m":58,
+  "wind_speed_10m":13.7,"weather_code":2,"is_day":1},
+ "hourly":{"time":["2027-06-18T15:00"],"precipitation_probability":[10]},
+ "daily":{"time":["2027-06-18","2027-06-19","2027-06-20","2027-06-21"],
+  "weather_code":[2,61,3,0],"temperature_2m_max":[23.1,18.4,19.9,24.6],
+  "temperature_2m_min":[13.2,12.8,11.5,12.9],"precipitation_probability_max":[20,85,30,5],
+  "sunrise":["2027-06-18T04:43","2027-06-19T04:43","2027-06-20T04:43","2027-06-21T04:43"],
+  "sunset":["2027-06-18T21:20","2027-06-19T21:20","2027-06-20T21:21","2027-06-21T21:21"]}}
+ANSWER
+    printf '#!/bin/sh\ncat "%s"\nprintf 200 >&2\n' "$SHOTS/weather.json" >"$SHOTS/bin/curl"
+    chmod +x "$SHOTS/bin/curl"
+    {
+        sed 's/"volume", "clock"/"script:weather", "clock"/' "$SHOTS/plain.toml"
+        cat <<WEATHER
+
+[script.weather]
+exec = "PATH='$SHOTS/bin':\$PATH WEATHER_NOW=1813327200 '$repo/examples/scripts/weather.sh' 51.48 0.00"
+interval = 60
+glyph_font = "$NERD 20"
+WEATHER
+    } >"$config"
+    sleep 1.5
+    "$repo/target/debug/examples/vpointer" move 21 749 sleep 2500 &
+    pointer=$!
+    sleep 1.5
+    shot weather 330x240+0+560
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 600 600
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
 }
 
 # A bar with three tray items, which register once: a new bar needs new ones.
@@ -306,6 +343,8 @@ SCRIPTS
     "$repo/target/debug/examples/vpointer" move 600 600
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
+
+    weather_shot
 
     # The brightness and keep-awake, switched on, above the clock.
     mkdir -p "$SHOTS/backlight/made_up"
@@ -562,7 +601,7 @@ if [ "${1:-}" = --inside ]; then
 fi
 
 : "${LABWC_BIN:?set it to a labwc with the IPC, see the header of this script}"
-for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick dbus-daemon; do
+for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick dbus-daemon jq; do
     command -v "$tool" >/dev/null || {
         echo "screenshots: $tool not found" >&2
         exit 1
@@ -594,7 +633,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts power app-menu keyboard-layout; do
+    theme-mocha scripts weather power app-menu keyboard-layout; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

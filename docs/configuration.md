@@ -302,7 +302,8 @@ interval = 10
 ```
 
 [examples/scripts](../examples/scripts) has these three (processor, memory, temperature), in
-plain `sh` with nothing else needed. Copy them and make them yours.
+plain `sh` with nothing else needed. Copy them and make them yours. The [weather](#the-weather)
+is a further one there.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
@@ -321,7 +322,7 @@ plain `sh` with nothing else needed. Copy them and make them yours.
 | `max_lines` | integer, 1 to 8 | `3` | `2` | Lines of text in a vertical bar |
 | `max_length` | characters, 1 to 256 | `40` | `20` | Of the text in a horizontal bar |
 | `tooltip` | string | `""` | `"Processor"` | Where the output gives none |
-| `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning` and `critical` |
+| `states` | table of class to [colour](#values) | `{}` | `{ high = "critical" }` | Colours for classes, besides `good`, `warning`, `critical` and `stale` (dimmed, for a value that is old) |
 | `command` | string | `""` | `"foot htop"` | Left click, run by `sh -c` |
 | `middle_command` | string | `""` | `"true"` | Middle click |
 | `right_command` | string | `""` | `"true"` | Right click |
@@ -346,9 +347,10 @@ and the third a class. A script that keeps running prints one line of text for e
 |---|---|
 | `text` | Shown on the bar; `\n` starts a new line |
 | `tooltip` | Shown beside the bar |
-| `class` | A string or a list. The last class that is in `states`, or is `good`, `warning` or `critical`, sets the colour |
+| `class` | A string or a list. The last class that is in `states`, or is `good`, `warning`, `critical` or `stale`, sets the colour |
 | `percentage` | 0 to 100, picks among `glyphs` |
 | `icon` | specbar's own: a theme name or a path, in place of `icon` and `glyph` |
+| `glyph` | specbar's own: up to 8 characters used as the icon, in place of the table's `icon`, `glyph` and `glyphs`. An `icon` in the output wins over it |
 
 Other fields of waybar, such as `alt`, are ignored. Pango markup (`<b>`, `<span …>`) is removed.
 `return-type`, `format` and `format-icons` of waybar have no counterpart: the form of each line
@@ -368,6 +370,61 @@ decides how it is read, and the script formats its text.
 - Each script runs in a process group of its own, which specbar kills when the script's item
   goes, its table changes, a run ends, or specbar itself ends, however it ends. A program that
   leaves the group (`setsid`) is on its own.
+
+### The weather
+
+[examples/scripts/weather.sh](../examples/scripts/weather.sh) shows a symbol and the
+temperature of a place; the tooltip has the weather in words, the felt temperature, wind,
+humidity, chance of rain, sunrise and sunset and the next three days. specbar itself never goes
+online: only this script does, and only if you set it up. It needs `curl` and `jq`, and a
+[Nerd Font](https://www.nerdfonts.com/) for its symbols.
+
+Copy it (the Debian package has it in `/usr/share/doc/specbar/examples`) and give it the
+latitude and longitude of your place:
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "script:weather", "clock"]
+
+[script.weather]
+exec = "~/.config/specbar/scripts/weather.sh 51.48 0.00"   # latitude, longitude: Greenwich
+interval = 60
+glyph_font = "Symbols Nerd Font Mono 16"
+command = "xdg-open https://open-meteo.com/"
+```
+
+Settings go before the command, as in
+`exec = "TEMPERATURE=F WIND=mph ~/.config/specbar/scripts/weather.sh 40.00 -30.00"`:
+
+| Setting | Values | Default |
+|---|---|---|
+| `TEMPERATURE` | `C`, `F` | `C` |
+| `WIND` | `kmh`, `ms`, `mph` | `kmh` |
+| `SYMBOLS` | `nerd`; `unicode` for Unicode's symbols, where there is no Nerd Font | `nerd` |
+
+**What is sent.** The coordinates and the units go to
+[Open-Meteo](https://open-meteo.com/), which therefore also sees your internet address; its
+[terms](https://open-meteo.com/en/terms) say that its logs may hold both, for up to 90 days.
+Rounded coordinates are enough, and the script rounds them to two decimals (about 1 km) in any
+case; one decimal (about 10 km) does too. The place is never guessed: without coordinates the
+item shows `?` and nothing is sent.
+
+<img src="images/weather.png" width="330" alt="a partly cloudy symbol and 21° above the clock, with the tooltip: weather in words, felt temperature, wind, humidity, chance of rain, sunrise, sunset, three further days and the source">
+
+The picture's weather is made up.
+
+**How often.** At most once in 15 minutes, also across restarts of the bar; the `interval` of
+60 only sets how soon a run notices that it is time. An attempt that never reached the service,
+for want of a network, is repeated after 2 minutes. The last answer is kept in
+`~/.cache/specbar` (or `$XDG_CACHE_HOME/specbar`). Without a network it stays on the bar:
+dimmed once it is 30 minutes old, and after 3 hours a dimmed `–` takes its place.
+
+**Terms.** The free service is for
+[non-commercial use](https://open-meteo.com/en/terms) only, without account or key.
+[Weather data by Open-Meteo.com](https://open-meteo.com/), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([sources](https://open-meteo.com/en/licence));
+the script rounds the values, and the words and symbols are specbar's. The tooltip names the
+source; the `command` above makes a click open its site.
 
 ## `[taskbar]`
 

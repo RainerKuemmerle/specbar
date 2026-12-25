@@ -896,7 +896,7 @@ impl Config {
                 command: None,
                 mixer_command: Some("pavucontrol".to_owned()),
                 slider_color: role("accent"),
-                track_color: role("selected"),
+                track_color: role("grid"),
             },
             microphone_in_use: Microphone {
                 background: box_,

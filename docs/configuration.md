@@ -137,11 +137,11 @@ uses it:
 | `surface` | `#181818 85` | Fill of the boxes, tooltips, menus and calendar |
 | `border` | `#303030 85` | Their border |
 | `pressed`, `pressed-border` | `#303030 85`, `#606060 85` | A box while pressed |
-| `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header, the empty part of the volume's sliders |
+| `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header |
 | `highlight`, `highlight-border` | `#cfcfcf`, `#e7e7e7` | Under the pointer, at 15 to 70 % |
 | `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of; the volume's sliders |
 | `active`, `active-border` | `accent 50`, `highlight-border 50` | The focused window, today |
-| `grid` | `#808080 35` | Lines of the calendar |
+| `grid` | `#808080 35` | Lines of the calendar, the empty part of the volume's sliders |
 | `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery; `warning` also the microphone in use |
 | `weekend` | `#e78284` | Weekend days |
 
@@ -625,7 +625,7 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `command` | string | `""` | `"pavucontrol"` | Run on a left click, by `sh -c`, instead of opening the panel |
 | `mixer_command` | string | `"pavucontrol"` | `"pwvucontrol"` | Run by "Open mixer" in the panel; `""` leaves the entry out |
 | `slider_color` | [colour](#values) | `"accent"` | `"good"` | Of the filled part of the panel's sliders |
-| `track_color` | [colour](#values) | `"selected"` | `"#404040"` | Of the rest of them |
+| `track_color` | [colour](#values) | `"grid"` | `"#404040"` | Of the rest of them |
 
 A configuration from before the panel that sets `command` keeps running it on a click.
 `command = ""`, which used to make the click do nothing, now opens the panel.

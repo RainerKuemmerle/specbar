@@ -94,7 +94,7 @@ percentage_font = "monospace 8"
 command = "" # left click: "" opens the panel, a command is run instead
 mixer_command = "pavucontrol" # "Open mixer" in the panel; "" for no entry
 slider_color = "accent"       # the filled part of the panel's sliders
-track_color = "selected"      # and the rest of them
+track_color = "grid"          # and the rest of them
 
 [microphone_in_use] # only with "microphone-in-use" in panel.items
 background = "box"

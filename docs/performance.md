@@ -95,7 +95,8 @@ An SVG icon that a program names by its path is drawn by a process of its own, w
 636 random steps in four and a half minutes (windows, reloads with another language, popups,
 colours, scales, an output going and coming, the sound server and the player leaving): RSS from
 16.7 to 17.3 MB in the first 40 seconds and level from then on, 20 to 23 descriptors, no child
-process left.
+process left. An hour of the same, 9002 steps: 16.4 MB at the start, 17.1 MB after half a minute and
+17.1 MB at the end, with the same counts of descriptors and processes.
 
 ## Release profile
 

@@ -6,6 +6,8 @@
 //! the shell sees it close and kills its group.
 
 mod output;
+pub mod panel;
+pub mod view;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

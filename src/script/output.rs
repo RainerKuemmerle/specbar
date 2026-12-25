@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use super::panel::Panel;
+
 /// Of the text shown on the bar.
 const MAX_TEXT: usize = 256;
 const MAX_TOOLTIP: usize = 4096;
@@ -26,6 +28,8 @@ pub struct Output {
     pub classes: Vec<String>,
     /// At most 100.
     pub percentage: Option<u32>,
+    /// What a click opens.
+    pub panel: Option<Panel>,
 }
 
 impl Output {
@@ -92,21 +96,22 @@ impl Output {
                 .and_then(Value::as_str)
                 .filter(|i| !i.is_empty() && i.len() <= MAX_ICON)
                 .map(str::to_owned),
-            glyph: object
-                .get("glyph")
-                .and_then(Value::as_str)
-                .filter(|g| {
-                    let count = g.chars().count();
-                    (1..=MAX_GLYPH).contains(&count) && !g.chars().any(char::is_control)
-                })
-                .map(str::to_owned),
+            glyph: object.get("glyph").and_then(Value::as_str).and_then(glyph),
             classes,
             percentage,
+            panel: object.get("panel").and_then(Panel::parse),
         })
     }
 }
 
-fn class(name: &str) -> Option<String> {
+/// `glyph` as characters that stand for a picture, if it can be.
+pub(super) fn glyph(glyph: &str) -> Option<String> {
+    let count = glyph.chars().count();
+    let fits = (1..=MAX_GLYPH).contains(&count) && !glyph.chars().any(char::is_control);
+    fits.then(|| glyph.to_owned())
+}
+
+pub(super) fn class(name: &str) -> Option<String> {
     let name = name.trim();
     (!name.is_empty() && name.len() <= MAX_CLASS).then(|| name.to_owned())
 }
@@ -201,6 +206,20 @@ mod tests {
         assert_eq!(output.icon.as_deref(), Some("cpu"));
         let number = Output::of_line(br#"{"text": 7, "class": "good"}"#);
         assert_eq!((number.text.as_str(), number.classes.len()), ("7", 1));
+    }
+
+    #[test]
+    fn a_panel_comes_along_and_a_bad_one_changes_nothing() {
+        let with = Output::of_line(br#"{"text":"1","panel":{"title":"T"}}"#);
+        assert_eq!(with.panel.as_ref().map(|p| p.title.as_str()), Some("T"));
+        let of_run = Output::of_run(br#"{"text":"1","panel":{"title":"T"}}"#);
+        assert_eq!(of_run, with);
+        let without = Output::of_line(br#"{"text":"1","class":"x","tooltip":"t"}"#);
+        assert_eq!(without.panel, None);
+        for bad in ["7", "[]", "{}", r#"{"rows":4}"#, "null", r#""x""#] {
+            let line = format!(r#"{{"text":"1","class":"x","tooltip":"t","panel":{bad}}}"#);
+            assert_eq!(Output::of_line(line.as_bytes()), without, "{bad}");
+        }
     }
 
     #[test]

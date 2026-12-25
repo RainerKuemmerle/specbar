@@ -4,13 +4,13 @@ Design: [plan.md](plan.md), contract: [data-model.md](data-model.md).
 
 ## Foundational
 
-- [ ] T001 Parse, bound and clean `panel` (data-model.md: `version`, `title`, `rows`, `footer`, cell
+- [x] T001 Parse, bound and clean `panel` (data-model.md: `version`, `title`, `rows`, `footer`, cell
   `text`, `glyph`, `class`, `align`, `large`) in `src/script/panel.rs`, `Output.panel` in
   `src/script/output.rs`; unit tests with hostile content
 
 ## US2: a panel from any script (P1)
 
-- [ ] T002 [US2] Lay a panel out into a scene (blocks, shared columns, width bounds, ellipsis, room,
+- [x] T002 [US2] Lay a panel out into a scene (blocks, shared columns, width bounds, ellipsis, room,
   colours) in `src/script/view.rs`; unit tests (FR-001, FR-007)
 
 ## US1, US3: open on a click, unchanged without (P1)

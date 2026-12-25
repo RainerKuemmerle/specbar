@@ -24,6 +24,9 @@ A cell is a string, a number or an object: `text` (string or number, 64 characte
 8 characters, no control character), `class` (64 bytes), `align` (`left` default, `center`,
 `right`), `large` (boolean). Anything else is an empty cell, which keeps the columns.
 
+A row of one cell spans the panel; the cells of longer rows stand in the block's columns.
+Besides the names of the script's `states`, the class `dimmed` marks text of less weight.
+
 All text is cleaned as the item's text is; newlines in a cell or title become spaces. A row that is
 not a list is left out; what is over a bound is cut. A `panel` that is not an object, or ends up with
 no title, no cell with something to show and no footer, is none. The whole line keeps its bound of

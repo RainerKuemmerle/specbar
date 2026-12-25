@@ -98,6 +98,12 @@ colours, scales, an output going and coming, the sound server and the player lea
 process left. An hour of the same, 9002 steps: 16.4 MB at the start, 17.1 MB after half a minute and
 17.1 MB at the end, with the same counts of descriptors and processes.
 
+Another hour with the version before the first release, 8629 steps, also with 718 openings of the
+application menu, a script whose translations kept changing and 115 losses of the sound server:
+16.3 MB at the start, 16.8 MB after half a minute, 16.9 MB at the most. Memory of its own
+(private and dirty) went from 8.2 MB after half a minute to 8.3 MB at the end. 21 to 25
+descriptors, no child process left, one thread.
+
 ## Release profile
 
 `Cargo.toml` builds releases with full link-time optimisation, one codegen unit and stripped

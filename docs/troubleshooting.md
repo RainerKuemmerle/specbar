@@ -22,7 +22,7 @@ labwc IPC (window list, keyboard layouts): LABWC_IPC_SOCK not set
 ```
 
 Run it in a terminal of the same session, with the same `-c FILE` if you use one, and add its output
-to a report of a problem. Your home directory is shown as `~`; names of your scripts are in it.
+to a [report of a problem](https://github.com/RainerKuemmerle/specbar/issues/new/choose). Your home directory is shown as `~`; names of your scripts are in it.
 Its status is 1 if the configuration is bad, so it also checks a file: `specbar --info -c new.toml`.
 
 ## It does not start

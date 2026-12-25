@@ -187,10 +187,8 @@ With the published branch and everywhere else the item is not shown.
 
 ## Build and install
 
-specbar has no public repository yet, so there is no URL to give here:
-
 ```sh
-git clone <repository-URL> specbar   # placeholder
+git clone https://github.com/RainerKuemmerle/specbar.git
 cd specbar
 cargo install --locked --path .      # installs to ~/.cargo/bin/specbar
 ```
@@ -200,12 +198,12 @@ Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with
 ### Debian package
 
 **Ready-made packages** for the current Ubuntu LTS and the current Ubuntu release (26.04 and 26.10,
-amd64) are to be attached to each release on GitHub, once there is a repository and a release.
+amd64) are attached to each [release](https://github.com/RainerKuemmerle/specbar/releases); there is none yet.
 Take the file with your Ubuntu's number in its name and run `sudo apt install ./FILE.deb`. There
 is no package for 24.04: its Rust is too old to build specbar.
 
-**To build it yourself**, `debian/` makes a package from a clone. It needs `debhelper`, `python3`, Rust 1.89 or newer and
-`dpkg-dev`, and `dbus` for the tests.
+**To build it yourself**, `debian/` makes a package from a clone. It needs `debhelper`, `python3`,
+Rust 1.89 or newer and `dpkg-dev`, and `dbus` for the tests.
 
 ```sh
 cargo vendor                        # optional: the crates into vendor/, for a build without network

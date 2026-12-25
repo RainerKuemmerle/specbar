@@ -1,5 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: specbar
+Source: https://github.com/RainerKuemmerle/specbar
 Comment:
  The program links Rust libraries statically. Their copyright and licence
  notices are collected at build time from the sources that were compiled into

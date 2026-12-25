@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 description = "A simple status bar for Wayland, in the spirit of tint2"
 license = "MIT"
+repository = "https://github.com/RainerKuemmerle/specbar"
 publish = false
 
 [dependencies]

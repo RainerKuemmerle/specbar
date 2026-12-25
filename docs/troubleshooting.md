@@ -284,7 +284,7 @@ The defaults ask for `monospace` and `sans-serif`, which resolve to installed fo
 directories and from `~/.local/share/fonts` and `~/.nix-profile/share/fonts`.
 
 A battery or speaker drawn as a plain shape instead of an icon font's glyph is not a fault: no
-installed font has the glyph. A button's `glyph` has no such substitute; install a
+installed font has the glyph, or the configuration asks for the drawing (`battery.icons = []`). A button's `glyph` has no such substitute; install a
 [Nerd Font](https://www.nerdfonts.com/) or use `icon`.
 
 ## Clicks do nothing

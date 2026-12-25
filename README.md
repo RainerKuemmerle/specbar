@@ -10,7 +10,7 @@ compositors with layer shell.
 |---|---|---|---|
 | <img src="docs/images/workspaces.png" width="63" alt="the boxes of two workspaces with window icons"> | <img src="docs/images/launcher.png" width="285" alt="launcher icon under the pointer with the tooltip Files"> | <img src="docs/images/tooltip.png" width="480" alt="tooltip with a window title beside its task"> | <img src="docs/images/tray.png" width="200" alt="three tray icons, with the tooltip of the first"> |
 
-<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left"> <img src="docs/images/app-menu.png" width="360" alt="the application menu beside its button: categories with an open submenu, and entries to lock and shut down">
+<img src="docs/images/menu.png" width="360" alt="the menu of a tray icon, with check marks and an open submenu"> <img src="docs/images/battery.png" width="230" alt="the battery icon below the tray, with its tooltip: 72 %, discharging, 3 h 10 min left"> <img src="docs/images/battery-drawn.png" width="328" alt="the drawn battery at 56 % with a tooltip for two made-up batteries, and the same charging with a bolt and plugged in with a plug"> <img src="docs/images/app-menu.png" width="360" alt="the application menu beside its button: categories with an open submenu, and entries to lock and shut down">
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
@@ -54,8 +54,9 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
   menus, submenus and check marks; <kbd>Esc</kbd> closes a menu. Icons that a theme has only as
   `-symbolic` are drawn in the bar's text colour.
-- **Battery** as one icon for level and charge, with percentage and time in its tooltip, a
-  warning when low and notifications for mains power (needs UPower).
+- **Battery** as one icon for level and charge, a font's glyph or specbar's own drawing filled to
+  the exact level, with percentage and time in its tooltip (and a line for each of several
+  batteries), a warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for a panel with sliders for output and microphone, the choice of device and your mixer
   (needs PipeWire's PulseAudio server or PulseAudio). A **microphone in use** icon can appear
@@ -138,7 +139,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   and resume, touch, days of running, and any compositor other than labwc. The Debian package
   was built on Ubuntu 26.04 (amd64) and run from its unpacked files, never installed. The tray was tried on a private bus
   against test items and one real application; `nm-applet` only registered there.
-  The battery was tried only against a made-up UPower: no real discharge, charge or unplugging.
+  The battery was tried only against a made-up UPower: no real discharge, charge or unplugging,
+  and no machine with two batteries.
   The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
   never with a sound card, real speakers, a microphone or a bluetooth device; so plugging in and
   choosing real devices is untested. The volume panel was tried the same way; on PipeWire
@@ -156,7 +158,7 @@ try it beside your bar first ([switching](docs/switching.md)).
   Ubuntu: `libxkbcommon-dev`).
 - Fonts: any. The defaults ask for `monospace` and `sans-serif`. With a
   [Nerd Font](https://www.nerdfonts.com/) installed, battery and volume use its glyphs; without
-  one specbar draws them itself. Glyphs on your own buttons need the font that has them.
+  one, or for the battery with `icons = []`, specbar draws them itself. Glyphs on your own buttons need the font that has them.
 - For the battery: UPower; for its messages `notify-send` and a notification daemon.
 - For the weather script: `curl` and `jq`.
 - For the volume: a PulseAudio-compatible sound server; `pavucontrol`, or a mixer of your choice,

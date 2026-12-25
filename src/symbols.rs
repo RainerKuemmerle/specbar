@@ -1,5 +1,5 @@
 //! The battery, the speaker, the sun and the cup, drawn by the bar where no installed font has the glyph that the
-//! configuration names.
+//! configuration names; the battery also where the configuration asks for the drawing.
 
 use tiny_skia::{
     BlendMode, FillRule, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,

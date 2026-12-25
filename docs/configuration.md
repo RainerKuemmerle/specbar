@@ -177,7 +177,7 @@ uses it:
 
 | Role | In `default` | Used for |
 |---|---|---|
-| `text` | `#e7e7e7 80` | All text, drawn symbols, symbolic icons, button glyphs |
+| `text` | `#e7e7e7 80` | All text, drawn symbols, the bolt and plug on the drawn battery, symbolic icons, button glyphs |
 | `subtext` | `text 55` | Week numbers, labels of further clocks |
 | `muted` | `text 40` | The volume icon while muted |
 | `dimmed` | `text 35` | Disabled menu entries, days of other months |
@@ -753,24 +753,41 @@ The laptop battery, as one icon that shows level and charge. It comes from
 [UPower](https://upower.freedesktop.org/) on the system bus, so nothing is polled. Without a
 battery, or without UPower, nothing is shown, not even a gap; specbar asks a UPower that is not
 running to start, once, and shows the battery whenever one appears. Batteries of mice and other
-devices do not count, and several laptop batteries are shown as one.
+devices do not count.
+
+**Several laptop batteries** are shown as one icon: their average level, weighted by capacity (the
+plain average if a capacity is unknown). The tooltip then has that total first and a line for each
+battery, such as `Battery 1: 80%, discharging`, numbered in the order of UPower's device names.
+`warning`, `critical`, `low` and the commands go by the total.
 
 The icon is one of `icons` by level, `charging_icon` while charging, or `plugged_icon` on mains
 when neither charging nor full. A discharging battery turns `warning_color` at `warning` percent
 and below, `critical_color` at `critical`. The default glyphs are those of a
-[Nerd Font](https://www.nerdfonts.com/); where no installed font has one, specbar draws a battery
-(filled to the level), a bolt while charging or a plug instead, in the same colour and size. The
-tooltip gives percentage, state and time.
+[Nerd Font](https://www.nerdfonts.com/). The tooltip gives percentage, state and time.
+
+**The drawn battery.** With `icons = []` specbar draws the battery itself, filled to the exact
+level; it does the same where no installed font has a glyph. While charging a bolt lies on the
+filling, and on mains without charging a plug, in `sign_color`, with a small gap around them. With
+`icons = []`, charging and plugged in are drawn too, unless you set `charging_icon` or
+`plugged_icon`. A font's glyph is one picture in one colour: `sign_color` does not change it.
+On mains at 100 % a battery that is not charging counts as full and has no plug. In a bar 24
+thick the signs are a few pixels, and 0 and 5 % look much the same; the tooltip tells.
+
+```toml
+[battery]
+icons = []
+```
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `background` | background name | `"active"` | `"box"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 15 points [without a size](#sizes-that-follow-the-bar) |
-| `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
+| `icons` | 0 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level; `[]` for the drawn battery |
 | `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
 | `color` | [colour](#values) | `"good"` | `"#e7e7e7 80"` | Of the icon |
+| `sign_color` | [colour](#values) | `"text"` | `"#ffff00"` | Of the bolt and the plug on the drawn battery |
 | `warning_color` | [colour](#values) | `"warning"` | `"#ffff00"` | Discharging at or below `warning` |
 | `critical_color` | [colour](#values) | `"critical"` | `"#ff00ff"` | Discharging at or below `critical` |
 | `warning` | percent, 0 to 100 | `10` | `20` | See `warning_color` |
@@ -824,7 +841,7 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `background` | background name | `"box"` | `"active"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
-| `icons` | 1 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
+| `icons` | 0 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
 | `muted_icon` | up to 8 characters | `"\U000F0581"` | `"x"` | While muted |
 | `bluetooth_icon` | up to 8 characters | `"\U000F0970"` | `""` | A bluetooth output that is not muted; `""` for the level's icon |
 | `color` | [colour](#values) | `"text"` | `"#008000"` | Of the icon and number |
@@ -934,7 +951,7 @@ a sun.
 | `background` | background name | `"box"` | `"none"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
-| `icons` | 1 to 101 glyphs | `["\U000F00DE", "\U000F00DF", "\U000F00E0"]` | `["o"]` | From dim to bright, for equal steps |
+| `icons` | 0 to 101 glyphs | `["\U000F00DE", "\U000F00DF", "\U000F00E0"]` | `["o"]` | From dim to bright, for equal steps |
 | `color` | [colour](#values) | `"text"` | `"accent"` | Of the icon and number |
 | `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
 | `min` | percent, 1 to 100 | `5` | `1` | Where scrolling down stops |

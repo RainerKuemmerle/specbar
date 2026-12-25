@@ -20,7 +20,7 @@
 
 ## Polish
 
-- [ ] T007 Rig pictures (quickstart.md), results recorded there
-- [ ] T008 README, `docs/configuration.md`, `docs/troubleshooting.md` if it applies, screenshot
+- [X] T007 Rig pictures (quickstart.md), results recorded there
+- [X] T008 README, `docs/configuration.md`, `docs/troubleshooting.md` if it applies, screenshot
   through `scripts/screenshots.sh`, `CLAUDE.md`
 - [ ] T009 fmt, clippy, test rounds

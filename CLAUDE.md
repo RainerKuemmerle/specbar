@@ -182,7 +182,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   popup that Escape closes gets an arm in `App::escape`. Surfaces keep interactivity `none`
 - `src/battery/`: UPower on the system bus, no Wayland or drawing. `upower.rs` is one future
   that reads everything again after a signal; `mod.rs` combines batteries, writes the tooltip and
-  decides when commands run. `src/wayland/app/battery.rs` picks the glyph and runs them
+  decides when commands run. `src/wayland/app/battery.rs` picks the glyph or the drawing
+  (`src/symbols.rs`, in whole pixels) and runs them
 - `src/volume/`: the sound server over PulseAudio's native protocol, no Wayland or drawing.
   `protocol.rs` frames and tagstructs, `client.rs` the socket on the loop (asking only for what
   `Want` names), `mod.rs` the devices, the arithmetic and the changes not yet confirmed,

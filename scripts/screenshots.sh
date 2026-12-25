@@ -232,6 +232,27 @@ sizes_shot() {
     sleep 1.5
 }
 
+# The battery that specbar draws, for two made-up batteries: discharging with the tooltip, then
+# charging and plugged in.
+drawn_battery_shot() {
+    sed 's/^\[battery\]$/[battery]\nicons = []/' "$SHOTS/plain.toml" >"$config"
+    printf 'set BAT1 percentage=34 state=5\n' >&4
+    sleep 1.5
+    hover_shot drawn-discharging 21 718 220x76+0+680
+    for state in 1:charging 5:plugged; do
+        printf 'ac on\nset BAT0 percentage=72 state=%s\n' "${state%:*}" >&4
+        sleep 1
+        shot "drawn-${state#*:}" 42x76+0+680
+    done
+    magick "$SHOTS/drawn-discharging.png" \( "$SHOTS/drawn-charging.png" -splice 24x0 \) \
+        \( "$SHOTS/drawn-plugged.png" -splice 24x0 \) -background none +append -strip \
+        -define png:exclude-chunks=date,time -define png:compression-level=9 \
+        "$SHOTS/battery-drawn.png"
+    printf 'remove BAT1\nset BAT0 percentage=72 state=2\nac off\n' >&4
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+}
+
 # A bar with three tray items, which register once: a new bar needs new ones.
 start_bar() {
     # A made-up backlight, never the machine's.
@@ -421,6 +442,7 @@ SCRIPTS
 
     # Before the media picture, whose bar has no tray: its items would not come back.
     sizes_shot
+    drawn_battery_shot
     weather_shot
     media_shot
 
@@ -711,7 +733,8 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
-    theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes; do
+    theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
+    battery-drawn; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

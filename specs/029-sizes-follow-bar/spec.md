@@ -1,6 +1,6 @@
 # Feature Specification: Sizes that follow the bar
 
-**Feature Directory**: `specs/029-sizes-follow-bar` | **Created**: 2026-12-25 | **Status**: Draft
+**Feature Directory**: `specs/029-sizes-follow-bar` | **Created**: 2026-12-25 | **Status**: Done
 **Input**: Roadmap M17: `size` alone is enough for a thicker or thinner bar.
 
 ## User Scenarios & Testing

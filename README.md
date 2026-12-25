@@ -130,7 +130,7 @@ try it beside your bar first ([switching](docs/switching.md)).
   real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
   keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, and
   the search does not ignore accents.
-  **All translations are machine-made.** German waits for the maintainer's review, and no native
+  **All translations are machine-made.** The maintainer has reviewed the German one; no native
   speaker has checked French, Spanish, Italian, Portuguese, Dutch or Polish. They were looked at
   in headless screenshots only.
 - **Tested** only in a headless labwc with software rendering, on one developer's machine:

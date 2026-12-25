@@ -1,7 +1,7 @@
 # Translating specbar
 
 The words that specbar writes itself are in [translations/](../translations), one file for each
-language. **All translations are machine-made.** German waits for the maintainer's review, and
+language. **All translations are machine-made.** The maintainer has reviewed the German one;
 no native speaker has checked French, Spanish, Italian, Portuguese, Dutch or Polish yet.
 Corrections are welcome.
 

@@ -675,7 +675,7 @@ fn tooltip_and_panel_speak_the_bars_language() {
     assert_eq!(
         tooltip(&german),
         "Bedeckt, 13 °C\nGefühlt 11 °C\nWind 16 km/h\nLuftfeuchte 83\u{a0}%\n\
-         Regenrisiko: 0\u{a0}% jetzt, bis zu 0\u{a0}% heute\n\
+         Regenwahrscheinlichkeit: 0\u{a0}% jetzt, bis zu 0\u{a0}% heute\n\
          Sonnenaufgang 08:04, Sonnenuntergang 15:55\n\
          Sa: Leichter Regen, 6 bis 13 °C, Regen 81\u{a0}%\n\
          So: Bedeckt, 5 bis 8 °C, Regen 31\u{a0}%\n\

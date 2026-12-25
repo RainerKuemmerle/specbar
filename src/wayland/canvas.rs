@@ -30,11 +30,11 @@ impl Canvas {
         }
     }
 
-    /// Draws the next time even an unchanged scene, as a configure event asks for.
     pub fn surface(&self) -> &wl_surface::WlSurface {
         &self.surface
     }
 
+    /// Draws the next time even an unchanged scene, as a configure event asks for.
     pub fn invalidate(&mut self) {
         self.drawn = None;
     }

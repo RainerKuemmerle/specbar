@@ -30,6 +30,7 @@ pub mod placement;
 pub mod pointer;
 pub mod scene;
 pub mod script;
+pub mod sizes;
 pub mod spawn;
 pub mod style;
 pub mod supervise;

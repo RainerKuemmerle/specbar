@@ -183,6 +183,8 @@ pub struct Content<'a> {
     /// The clock's lines, formatted.
     pub clock: &'a [String],
     pub clock_metrics: &'a [LineMetrics],
+    /// The lines' fonts where they were made to fit the bar; `None` for the configured ones.
+    pub clock_fonts: Option<&'a [Font]>,
     /// The taskbar's entries, in order.
     pub tasks: &'a [Task],
     /// One box per workspace in place of the one list of `tasks`.
@@ -1522,12 +1524,14 @@ fn draw_clock(
         rect.inset(border + x, border + y)
     };
     let mut top = inner.y;
-    for ((text, line), metrics) in content
-        .clock
-        .iter()
-        .zip(clock.lines_for(content.edge))
-        .zip(content.clock_metrics)
-    {
+    let configured = clock.lines_for(content.edge);
+    for (n, (text, metrics)) in content.clock.iter().zip(content.clock_metrics).enumerate() {
+        let Some(font) = content
+            .clock_fonts
+            .map_or_else(|| configured.get(n).map(|l| &l.font), |fonts| fonts.get(n))
+        else {
+            break;
+        };
         scene.push(Op::Text {
             rect: Rect {
                 y: top,
@@ -1535,7 +1539,7 @@ fn draw_clock(
                 ..inner
             },
             text: text.clone(),
-            font: line.font.clone(),
+            font: font.clone(),
             color: clock.color,
             align: Align::Center,
             baseline: metrics.ascent,
@@ -1567,6 +1571,7 @@ mod tests {
             buttons: &[],
             clock: &[],
             clock_metrics: &[],
+            clock_fonts: None,
             tasks: &[],
             boxes: None,
             tray: None,
@@ -2073,6 +2078,58 @@ mod tests {
         // where only one cell fits, it is the active task; where none does, nothing
         assert_eq!(parts(&build_tasks(20, 7, 22).1), [Part::Window(7)]);
         assert!(build_tasks(20, 7, 2).1.is_empty());
+    }
+
+    #[test]
+    fn icons_and_tasks_stay_inside_a_bar_of_every_size() {
+        for size in 16..=200_u32 {
+            for edge in [Edge::Left, Edge::Top] {
+                let position = if edge.horizontal() { "top" } else { "left" };
+                let file = format!("[panel]\nsize = {size}\nposition = \"{position}\"\n");
+                let mut config = Config::parse(&file).unwrap();
+                config.panel.items = vec![Item::Launcher, Item::Taskbar, Item::Tray];
+                let faces = vec![Face::Icon("a".into()), Face::Icon("b".into())];
+                let many = tasks(40);
+                let along = size as i32 * 12;
+                let content = Content {
+                    edge,
+                    launcher: &faces,
+                    tasks: &many,
+                    tray: Some(&[]),
+                    anchor: Some(1),
+                    ..empty()
+                };
+                let bounds = if edge.horizontal() {
+                    (along, size as i32)
+                } else {
+                    (size as i32, along)
+                };
+                let (scene, targets) = layout(&config, &content, bounds, |_| State::Normal);
+                for (icon, _) in icons(&scene) {
+                    assert!(icon.x >= 0 && icon.y >= 0, "{size} {edge:?} {icon:?}");
+                    assert!(icon.x + icon.width <= bounds.0, "{size} {edge:?} {icon:?}");
+                    assert!(icon.width > 0 && icon.width == icon.height);
+                }
+                // One column, as at 42; the tasks shrink, and the rest is paged.
+                let entries = targets
+                    .iter()
+                    .filter(|t| matches!(t.id.part, Part::Entry(_)) && t.id.module == 0);
+                let across: Vec<_> = entries
+                    .map(|t| {
+                        if edge.horizontal() {
+                            t.rect.y
+                        } else {
+                            t.rect.x
+                        }
+                    })
+                    .collect();
+                assert_eq!(across, [0, 0], "{size} {edge:?}");
+                assert!(
+                    targets.iter().any(|t| matches!(t.id.part, Part::More(_))),
+                    "{size} {edge:?}"
+                );
+            }
+        }
     }
 
     #[test]

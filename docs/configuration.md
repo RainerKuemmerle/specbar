@@ -9,7 +9,8 @@ specbar reads one TOML file, `$XDG_CONFIG_HOME/specbar/config.toml`, which is us
 - Every key is optional: write only what you change.
 - An unknown key or a bad value is an error. specbar names the line and the key, and does not
   start; a running bar keeps the settings it has. See [troubleshooting](troubleshooting.md).
-- Lengths are logical pixels; the output's scale is applied on top.
+- Lengths are logical pixels; the output's scale is applied on top. Those of what is on the bar
+  [follow `panel.size`](#sizes-that-follow-the-bar) unless set; defaults below are at 42.
 
 The defaults look like a tint2 panel and need nothing from your home directory: the launcher is
 empty until you name applications, and the fonts are generic.
@@ -17,6 +18,52 @@ empty until you name applications, and the fonts are generic.
 [examples/tint2.toml](../examples/tint2.toml) is a complete example in the style of a tint2 bar:
 launcher entries, a start and a screenshot button, volume, a German calendar. Its comments say
 which programs and fonts it expects.
+
+## Sizes that follow the bar
+
+`panel.size` alone makes a thicker or thinner bar: what is **on the bar** and that you do not set
+follows it. The built-in sizes are for a bar of 42; at another `size` each is multiplied by
+`size / 42`, lengths to whole pixels and fonts to half points.
+
+```toml
+[panel]
+size = 56   # everything on the bar is a third larger
+```
+
+**What follows:**
+
+- `panel.padding` and `panel.spacing`
+- `launcher` and `tray`: `icon_size`, `padding`, `spacing`
+- `taskbar`: `padding`, `spacing`, `task_size`, `task_min_size`, `task_padding`
+- the `padding` and fonts of `clock` (and `spacing`), `battery`, `volume`, `microphone_in_use`,
+  `brightness`, `keep_awake`, `keyboard_layout` and `media`
+- `workspaces`: `padding`, `spacing`, `cell_size`, `font`
+- `[button.NAME]`: `font`; `[script.NAME]`: `padding`, `icon_size`, `font`, `glyph_font`
+
+**What does not:** anything that you set, at every `size`. Also the popups, which are read and
+not squeezed into the bar (tooltips, tray menus, the application menu, the calendar, the volume
+and forecast panels), and border widths.
+
+**Fonts** follow when they are given without a size, or not at all:
+
+```toml
+[battery]
+font = "UbuntuMono Nerd Font Mono"      # another family; 15 points at size 42, following
+[volume]
+font = "UbuntuMono Nerd Font Mono 20"   # 20 points at every size
+```
+
+A clock line without a size has 8 points if it is the first of `lines` and 9 otherwise.
+
+**Thin bars.** Text is not scaled below 6 points in a vertical bar and 7.5 in a horizontal one.
+In a vertical bar other than 42, a line of the clock that follows the bar and is too wide is made
+smaller, then broken at its spaces (`26 Dec` becomes two lines), down to 5 points. Sizes from 24
+to 72 were checked with the default fonts; below 24 text may be cut. Text of your own, such as
+workspace names, a script's output or a font with a size, is cut as in any narrow bar.
+
+> A configuration that has another `size` than 42 and does not set its sizes looks different
+> from earlier versions of specbar. To keep it, set the sizes: they are those of `size = 42` in
+> [examples/config.toml](../examples/config.toml).
 
 ## A small example
 
@@ -178,7 +225,9 @@ accepted, a [name of the palette](#palette) works too, also with an opacity: `"a
 which replaces the opacity that the name has.
 
 **Fonts** are a family name and a size in points, at 96 dpi: `"Liberation Sans 10"`. The size
-is between 1 and 200. `monospace`, `sans-serif` and `serif` stand for an installed font of that
+is between 1 and 200. It may be left out (`"Liberation Sans"`): the font then has the default
+size of its place, which on the bar [follows `size`](#sizes-that-follow-the-bar). A last word
+that is a number is taken for the size, so a family that ends in one needs a size. `monospace`, `sans-serif` and `serif` stand for an installed font of that
 kind (DejaVu, else Noto, Liberation or Ubuntu, else any), and are the defaults. If no installed
 font has the family name, specbar says so once and uses a monospace font.
 
@@ -200,7 +249,7 @@ top to bottom then reads left to right.
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
-| `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom |
+| `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom. Unset sizes on the bar [follow it](#sizes-that-follow-the-bar) |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
 | `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), [`"media"`](#media), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
@@ -264,7 +313,7 @@ command = "grim ~/screenshot.png"
 |---|---|---|---|---|
 | `icon` | theme name or path | required | `"camera-photo"` | The picture: an icon of `panel.icon_theme` or a PNG or SVG file. Give this or `glyph` |
 | `glyph` | up to 8 characters | required | `"?"` | The picture as text. Give this or `icon` |
-| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 16"` | Font of the glyph. 20 points [without a size](#sizes-that-follow-the-bar) |
 | `color` | [colour](#values) | `"text"` | `"#ffa500"` | Of the glyph |
 | `command` | string | required | `"fuzzel"` | Run on a left click. Give this or `menu` |
 | `menu` | `"apps"` | required | `"apps"` | A left click opens the [application menu](#app_menu) instead of running a command |
@@ -312,13 +361,13 @@ is a further one there.
 | `timeout` | seconds, 1 to 3600 | `10` | `30` | A run that takes longer is killed. Only with an `interval` |
 | `background` | background name | `"box"` | `"none"` | Of the item |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 2]` | Space inside the border |
-| `font` | font | `"monospace 9"` | `"Noto Sans 8"` | Of the text |
+| `font` | font | `"monospace"` | `"Noto Sans 8"` | Of the text. 9 points [without a size](#sizes-that-follow-the-bar) |
 | `color` | [colour](#values) | `"text"` | `"accent"` | Of the text, the glyph and a symbolic icon |
 | `icon` | string | `""` | `"utilities-system-monitor"` | A theme name or a path, shown before the text |
 | `icon_size` | integer, 1 to 256 | `20` | `24` | Of the icon |
 | `glyph` | up to 8 characters | `""` | `"\uF0E4"` | A character used as the icon |
 | `glyphs` | list of glyphs | `[]` | `["_", "-", "^"]` | From low to high `percentage`, in place of `glyph` |
-| `glyph_font` | font | `"monospace 15"` | `"Symbols Nerd Font 14"` | Of `glyph` and `glyphs` |
+| `glyph_font` | font | `"monospace"` | `"Symbols Nerd Font 14"` | Of `glyph` and `glyphs`. 15 points [without a size](#sizes-that-follow-the-bar) |
 | `max_lines` | integer, 1 to 8 | `3` | `2` | Lines of text in a vertical bar |
 | `max_length` | characters, 1 to 256 | `40` | `20` | Of the text in a horizontal bar |
 | `tooltip` | string | `""` | `"Processor"` | Where the output gives none |
@@ -717,7 +766,7 @@ tooltip gives percentage, state and time.
 |---|---|---|---|---|
 | `background` | background name | `"active"` | `"box"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 15"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 15 points [without a size](#sizes-that-follow-the-bar) |
 | `icons` | 1 to 101 glyphs | `["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]` | `["_", "=", "#"]` | From empty to full, for equal steps of the level |
 | `charging_icon` | up to 8 characters | `"\U000F0084"` | `"+"` | While charging |
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
@@ -774,7 +823,7 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"active"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
 | `icons` | 1 to 101 glyphs | `["\U000F057F", "\U000F0580", "\U000F057E"]` | `["-", "+"]` | From quiet to loud, for equal steps up to 100 % |
 | `muted_icon` | up to 8 characters | `"\U000F0581"` | `"x"` | While muted |
 | `bluetooth_icon` | up to 8 characters | `"\U000F0970"` | `""` | A bluetooth output that is not muted; `""` for the level's icon |
@@ -784,7 +833,7 @@ speaker with one to three waves, a crossed one while muted, or headphones for bl
 | `max` | percent, 1 to 150 | `100` | `150` | Where scrolling up stops |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `percentage` | boolean | `false` | `true` | Show the number: under the icon, or beside it in a horizontal bar |
-| `percentage_font` | [font](#values) | `"monospace 8"` | `"Ubuntu Mono 7"` | Font of the number |
+| `percentage_font` | [font](#values) | `"monospace"` | `"Ubuntu Mono 7"` | Font of the number. 8 points [without a size](#sizes-that-follow-the-bar) |
 | `command` | string | `""` | `"pavucontrol"` | Run on a left click, by `sh -c`, instead of opening the panel |
 | `mixer_command` | string | `"pavucontrol"` | `"pwvucontrol"` | Run by "Open mixer" in the panel; `""` leaves the entry out |
 | `slider_color` | [colour](#values) | `"accent"` | `"good"` | Of the filled part of the panel's sliders |
@@ -849,7 +898,7 @@ absence is no proof that nothing listens.
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"active"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
 | `icon` | up to 8 characters | `"\U000F036C"` | `"o"` | While recording |
 | `muted_icon` | up to 8 characters | `"\U000F036D"` | `"x"` | While the recorded microphones are muted |
 | `color` | [colour](#values) | `"warning"` | `"#ff0000"` | Of the icon |
@@ -884,14 +933,14 @@ a sun.
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"none"` | Behind the icon |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
 | `icons` | 1 to 101 glyphs | `["\U000F00DE", "\U000F00DF", "\U000F00E0"]` | `["o"]` | From dim to bright, for equal steps |
 | `color` | [colour](#values) | `"text"` | `"accent"` | Of the icon and number |
 | `step` | percent, 1 to 100 | `5` | `2` | Change per notch of the wheel |
 | `min` | percent, 1 to 100 | `5` | `1` | Where scrolling down stops |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `percentage` | boolean | `true` | `false` | The number under the icon |
-| `percentage_font` | [font](#values) | `"monospace 8"` | `"sans-serif 8"` | Font of the number |
+| `percentage_font` | [font](#values) | `"monospace"` | `"sans-serif 8"` | Font of the number. 8 points [without a size](#sizes-that-follow-the-bar) |
 | `device` | string | `""` | `"intel_backlight"` | Which one, of several. `""`: a firmware's before a platform's before a raw one |
 | `command` | string | `""` | `"true"` | Left click, run by `sh -c` |
 
@@ -923,7 +972,7 @@ It uses the compositor's idle-inhibit protocol; no program runs. What that reach
 | `background` | background name | `"box"` | `"none"` | Behind the button while off |
 | `active_background` | background name | `"active"` | `"box"` | While on |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 20"` | `"Symbols Nerd Font Mono 14"` | Font of the icon |
+| `font` | [font](#values) | `"monospace"` | `"Symbols Nerd Font Mono 14"` | Font of the icon. 20 points [without a size](#sizes-that-follow-the-bar) |
 | `icon` | up to 8 characters | `"\U000F06CA"` | `"z"` | While off |
 | `active_icon` | up to 8 characters | `"\U000F0176"` | `"Z"` | While on |
 | `color` | [colour](#values) | `"muted"` | `"text"` | Of the icon while off |
@@ -960,7 +1009,7 @@ or five characters.
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"none"` | Behind the name |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 3]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 9"` | `"sans-serif bold 10"` | Font of the name |
+| `font` | [font](#values) | `"monospace"` | `"sans-serif 10"` | Font of the name. 9 points [without a size](#sizes-that-follow-the-bar) |
 | `color` | [colour](#values) | `"text"` | `"accent"` | Of the name |
 | `tooltip` | boolean | `true` | `false` | Whether there is a tooltip |
 | `names` | table of layout to up to 8 characters | `{}` | `{ de = "Ger", "English (US)" = "EN" }` | Short names of your own, by XKB name or full name; the full name counts first |
@@ -1001,8 +1050,8 @@ one of the two. `playerctld` is never shown, as it only repeats another player, 
 |---|---|---|---|---|
 | `background` | background name | `"box"` | `"none"` | Behind the item |
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 3]` | `[2, 4]` | Space inside the border |
-| `font` | [font](#values) | `"monospace 9"` | `"sans-serif 10"` | Of title and artist |
-| `glyph_font` | [font](#values) | `"monospace 15"` | `"monospace 12"` | Of the symbol |
+| `font` | [font](#values) | `"monospace"` | `"sans-serif 10"` | Of title and artist. 9 points [without a size](#sizes-that-follow-the-bar) |
+| `glyph_font` | [font](#values) | `"monospace"` | `"monospace 12"` | Of the symbol. 15 points [without a size](#sizes-that-follow-the-bar) |
 | `color` | [colour](#values) | `"text"` | `"accent"` | While it plays |
 | `paused_color` | [colour](#values) | `"subtext"` | `"dimmed"` | While it is paused or stopped |
 | `playing_icon` | up to 8 characters | `"\U000F040A"` | `">"` | While it plays; drawn by specbar if no font has it |
@@ -1062,7 +1111,7 @@ room for about four characters. A cell lower than the text shows no label.
 | `rows` | integer, 0 to 64 | `0` | `2` | Number of rows; `0` for none. Set this or `columns`, not both |
 | `columns` | integer, 0 to 64 | `0` | `2` | Number of columns; `0` for none |
 | `label` | `"number"`, `"name"` or `"none"` | `"number"` | `"name"` | What a cell says |
-| `font` | [font](#values) | `"monospace 9"` | `"Ubuntu Mono 10"` | Font of the label |
+| `font` | [font](#values) | `"monospace"` | `"Ubuntu Mono 10"` | Font of the label. 9 points [without a size](#sizes-that-follow-the-bar) |
 | `color` | [colour](#values) | `"text"` | `"#ffffff"` | Of the label |
 | `tooltip` | boolean | `true` | `false` | The workspace's name, or "Workspace N" without one |
 | `mark_occupied` | boolean | `false` | `true` | A small mark on workspaces that have windows. **Needs the [labwc fork](../README.md#requirements)**; without its IPC there is no mark. Windows shown on all workspaces do not count |
@@ -1097,8 +1146,8 @@ your buttons (their `tooltip`), workspace cells (the name), tray icons (the titl
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
 | `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` keeps the English names on the clock |
 | `tooltip` | time format | `"%Y-%m-%d %H:%M:%S"` | `"%A %d %B"` | Its tooltip; `""` for none |
-| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace 8" }, { format = "%H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock of a vertical bar shows. `+N` uses the first line's font, on every edge |
-| `horizontal_lines` | 1 to 4 lines | `[{ format = "%d %b  %H:%M", font = "monospace 9" }]` | `[{ format = "%H:%M", font = "monospace 9" }, { format = "%a %d", font = "monospace 8" }]` | What the clock of a horizontal bar shows: one line by default; give two to stack them. Written like `lines` |
+| `lines` | 1 to 4 lines | `[{ format = "%d %b", font = "monospace" }, { format = "%H:%M", font = "monospace" }]` | `[{ format = "%H:%M", font = "DejaVu Sans Mono 11" }]` | What the clock of a vertical bar shows. `+N` uses the first line's font, on every edge |
+| `horizontal_lines` | 1 to 4 lines | `[{ format = "%d %b  %H:%M", font = "monospace" }]` | `[{ format = "%H:%M", font = "monospace 9" }, { format = "%a %d", font = "monospace 8" }]` | What the clock of a horizontal bar shows: one line by default; give two to stack them. Written like `lines` |
 
 In a horizontal bar the clock, battery and volume are as wide as their text, with a few pixels of
 room at each end besides their padding.

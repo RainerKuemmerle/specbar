@@ -82,7 +82,7 @@ use super::toplevels::Toplevels;
 use super::workspaces::ExtWorkspaces;
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{self, Action, ButtonFace, ClockClick, Config, Item};
+use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Item};
 use crate::desktop::Entry;
 use crate::icons::Icons;
 use crate::indicator::{self, Asked};
@@ -94,11 +94,12 @@ use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::script::Scripts;
 use crate::spawn::Children;
+use crate::style::Background;
 use crate::text::{LineMetrics, Text};
 use crate::timer::{Alarm, Watch};
 use crate::windows::{Task, TaskState, Windows};
 use crate::workspaces::Workspaces;
-use crate::{Error, event_loop};
+use crate::{Error, event_loop, sizes};
 
 /// Linux's codes of the mouse buttons.
 const BTN_LEFT: u32 = 0x110;
@@ -126,12 +127,18 @@ enum Cell {
 /// The launcher's cells, and what they and the boxes of buttons show.
 struct Entries {
     launcher: Vec<Cell>,
+    /// As the general configuration draws them, then as each `[[monitor]]` section's does.
+    drawn: Vec<Drawn>,
+}
+
+/// The faces of the launcher's cells and of the boxes, in the sizes of one configuration.
+struct Drawn {
     faces: Vec<Face>,
     boxes: Vec<Vec<Face>>,
 }
 
 impl Entries {
-    fn load(config: &Config, text: &mut Text) -> Self {
+    fn load(config: &Config, sections: &[Config], text: &mut Text) -> Self {
         let mut launcher = Vec::new();
         if config.shows(Item::Launcher) {
             for app in &config.launcher.apps {
@@ -149,6 +156,16 @@ impl Entries {
                 }
             }
         }
+        let drawn = std::iter::once(config)
+            .chain(sections)
+            .map(|config| Drawn::new(&launcher, config, text))
+            .collect();
+        Self { launcher, drawn }
+    }
+}
+
+impl Drawn {
+    fn new(launcher: &[Cell], config: &Config, text: &mut Text) -> Self {
         let mut button = |name: &str| match config.buttons.get(name).map(|b| &b.face) {
             Some(ButtonFace::Glyph {
                 text: glyph,
@@ -175,11 +192,7 @@ impl Entries {
             .iter()
             .map(|names| names.iter().map(|name| button(name)).collect())
             .collect();
-        Self {
-            launcher,
-            faces,
-            boxes,
-        }
+        Self { faces, boxes }
     }
 }
 
@@ -364,7 +377,6 @@ pub struct App {
     script_panel: ScriptPanelState,
     runtime: Runtime<Shared>,
     text: Text,
-    metrics: [Option<Vec<LineMetrics>>; 2],
     children: Rc<RefCell<Children>>,
     icons: Icons,
     /// Read when a bar is first drawn.
@@ -384,19 +396,10 @@ pub struct App {
     tray: TrayState,
     battery: BatteryState,
     media: MediaState,
-    /// Of the battery's font.
-    battery_metrics: Option<LineMetrics>,
     volume: VolumeState,
-    /// Of the volume's two fonts.
-    volume_metrics: Option<[LineMetrics; 2]>,
-    /// Of the font of the microphone in use.
-    microphone_metrics: Option<[LineMetrics; 2]>,
     panel: PanelState,
     brightness: BrightnessState,
-    /// Of the brightness' two fonts and of keep-awake's.
-    brightness_metrics: Option<[LineMetrics; 2]>,
     keep_awake: KeepAwakeState,
-    keep_awake_metrics: Option<[LineMetrics; 2]>,
     /// The keyboard layout's item.
     keyboard: LayoutState,
     /// The commands of the `script:` items.
@@ -407,7 +410,6 @@ pub struct App {
     /// The cells of the workspace indicator, the switches it has asked for and its font.
     indicator: Vec<indicator::Cell>,
     asked: Asked,
-    indicator_metrics: Option<LineMetrics>,
     /// Which window is on which workspace.
     pub(super) ipc: Client,
     placement: Placement,
@@ -457,15 +459,10 @@ impl App {
             tray,
             battery: BatteryState::new(&config),
             media: MediaState::new(&config),
-            battery_metrics: None,
             volume: VolumeState::new(&config),
-            volume_metrics: None,
-            microphone_metrics: None,
             panel: PanelState::default(),
             brightness: BrightnessState::new(&config),
-            brightness_metrics: None,
             keep_awake: KeepAwakeState::default(),
-            keep_awake_metrics: None,
             keyboard: LayoutState::default(),
             scripts: Scripts::new(runtime, Rc::clone(&children)),
             boxes: None,
@@ -474,7 +471,6 @@ impl App {
             ipc: ipc_client(runtime, &config),
             indicator: Vec::new(),
             asked: Asked::default(),
-            indicator_metrics: None,
             placement: Placement::default(),
             icons: Icons::new(&config.panel.icon_theme),
             entries: None,
@@ -502,7 +498,6 @@ impl App {
             alarm: Alarm::new(runtime)?,
             armed: None,
             text: Text::default(),
-            metrics: Default::default(),
             children,
             connection: None,
             globals: Globals::default(),
@@ -665,71 +660,10 @@ impl App {
                 face
             })
             .filter(|_| self.config.shows(Item::KeepAwake));
-        let brightness_metrics = match &brightness {
-            Some(_) => *self.brightness_metrics.get_or_insert_with(|| {
-                let config = &self.config.brightness;
-                [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
-            }),
-            None => Default::default(),
-        };
-        let keep_awake_metrics = match &keep_awake {
-            Some(_) => *self
-                .keep_awake_metrics
-                .get_or_insert_with(|| [self.text.line_metrics(&self.config.keep_awake.font); 2]),
-            None => Default::default(),
-        };
         let keyboard_layout = self.keyboard.text(&self.config.keyboard_layout);
-        let keyboard_layout_metrics = match &keyboard_layout {
-            Some(_) => self
-                .keyboard
-                .metrics(&mut self.text, &self.config.keyboard_layout),
-            None => LineMetrics::default(),
-        };
-        // Its font is read only once there is a battery.
-        let battery_metrics = match &battery {
-            Some(_) => *self
-                .battery_metrics
-                .get_or_insert_with(|| self.text.line_metrics(&self.config.battery.font)),
-            None => LineMetrics::default(),
-        };
-        let volume_metrics = match &volume {
-            Some(_) => *self.volume_metrics.get_or_insert_with(|| {
-                let config = &self.config.volume;
-                [&config.font, &config.percentage_font].map(|f| self.text.line_metrics(f))
-            }),
-            None => Default::default(),
-        };
-        let microphone_metrics = match &microphone {
-            Some(_) => *self.microphone_metrics.get_or_insert_with(|| {
-                [self.text.line_metrics(&self.config.microphone_in_use.font); 2]
-            }),
-            None => Default::default(),
-        };
-        // Its font is read only once there is a cell.
-        let workspace_metrics = if self.indicator.is_empty() {
-            LineMetrics::default()
-        } else {
-            *self
-                .indicator_metrics
-                .get_or_insert_with(|| self.text.line_metrics(&self.config.workspaces.font))
-        };
         let entries = self
             .entries
-            .get_or_insert_with(|| Entries::load(&self.config, &mut self.text));
-        // The count of hidden tasks is in the font of the first line of `clock.lines`, on every
-        // edge.
-        let more_font = self.config.clock.lines.first().filter(|_| shown);
-        let more_metrics = self.metrics[0]
-            .get_or_insert_with(|| {
-                let lines: &[_] = if shown { &self.config.clock.lines } else { &[] };
-                lines
-                    .iter()
-                    .map(|l| self.text.line_metrics(&l.font))
-                    .collect()
-            })
-            .first()
-            .copied()
-            .unwrap_or_default();
+            .get_or_insert_with(|| Entries::load(&self.config, &self.sections, &mut self.text));
         let now = Timestamp::now();
         for output in &mut self.outputs {
             let Some(bar) = &mut output.bar else {
@@ -740,81 +674,126 @@ impl App {
             };
             let scale = bar.scale(output.scale);
             let horizontal = bar.edge.horizontal();
-            let config_lines = self.config.clock.lines_for(bar.edge);
-            let lines = clock::lines(
+            let slot = bar.section.filter(|&i| i < self.sections.len());
+            let config = slot.map_or(&self.config, |i| &self.sections[i]);
+            let drawn = &entries.drawn[slot.map_or(0, |i| i + 1)];
+            // A font is read only once there is something to draw with it.
+            let text = &mut self.text;
+            let mut one = |shown: bool, font| {
+                if shown {
+                    text.line_metrics(font)
+                } else {
+                    LineMetrics::default()
+                }
+            };
+            let battery_metrics = one(battery.is_some(), &config.battery.font);
+            let volume_metrics = [&config.volume.font, &config.volume.percentage_font]
+                .map(|f| one(volume.is_some(), f));
+            let microphone_metrics = [one(microphone.is_some(), &config.microphone_in_use.font); 2];
+            let brightness_metrics = [&config.brightness.font, &config.brightness.percentage_font]
+                .map(|f| one(brightness.is_some(), f));
+            let keep_awake_metrics = [one(keep_awake.is_some(), &config.keep_awake.font); 2];
+            let keyboard_layout_metrics =
+                one(keyboard_layout.is_some(), &config.keyboard_layout.font);
+            let workspace_metrics = one(!self.indicator.is_empty(), &config.workspaces.font);
+            // The count of hidden tasks is in the font of the first line of `clock.lines`, on
+            // every edge.
+            let more_font = config.clock.lines.first().filter(|_| shown);
+            let more_metrics =
+                more_font.map_or_else(LineMetrics::default, |l| self.text.line_metrics(&l.font));
+            let config_lines: &[_] = if shown {
+                config.clock.lines_for(bar.edge)
+            } else {
+                &[]
+            };
+            let formatted = clock::lines(
                 config_lines,
                 now,
                 &self.time_zone,
                 self.config.clock.names.as_deref(),
             );
-            let metrics = self.metrics[usize::from(horizontal)].get_or_insert_with(|| {
-                let lines: &[_] = if shown { config_lines } else { &[] };
-                lines
-                    .iter()
-                    .map(|l| self.text.line_metrics(&l.font))
-                    .collect()
+            // Across a vertical bar of another thickness, what follows it is made to fit.
+            let room = (!horizontal && config.panel.size != sizes::REFERENCE).then(|| {
+                let inset = |padding: u32, background: Option<Background>| {
+                    (padding + background.map_or(0, |b| b.border_width)) as i32
+                };
+                let panel = inset(config.panel.padding[0], config.panel.background);
+                let clock = inset(config.clock.padding[0], config.clock.background);
+                size.0 - 2 * (panel + clock)
             });
+            let (lines, fonts): (Vec<String>, Vec<Font>) = formatted
+                .into_iter()
+                .zip(config_lines)
+                .flat_map(|(words, line)| match room {
+                    Some(room) if line.fit => {
+                        sizes::fit(&words, &line.font, room, |words, font| {
+                            self.text.advance(words, font, scale)
+                        })
+                    }
+                    _ => vec![(words, line.font.clone())],
+                })
+                .unzip();
+            let metrics: Vec<LineMetrics> =
+                fonts.iter().map(|f| self.text.line_metrics(f)).collect();
             let mut advances = if horizontal {
                 let text = &mut self.text;
                 let mut advance = |line: &str, font| text.advance(line, font, scale);
                 Advances {
                     clock: lines
                         .iter()
-                        .zip(config_lines)
-                        .map(|(text, line)| advance(text, &line.font))
+                        .zip(&fonts)
+                        .map(|(text, font)| advance(text, font))
                         .max()
                         .unwrap_or(0),
                     battery: match &battery {
-                        Some((Mark::Glyph(glyph), _)) => advance(glyph, &self.config.battery.font),
+                        Some((Mark::Glyph(glyph), _)) => advance(glyph, &config.battery.font),
                         _ => 0,
                     },
                     volume: volume.as_ref().map_or([0; 2], |face| {
-                        let config = &self.config.volume;
+                        let table = &config.volume;
                         let glyph = match &face.mark {
-                            Mark::Glyph(glyph) => advance(glyph, &config.font),
+                            Mark::Glyph(glyph) => advance(glyph, &table.font),
                             Mark::Symbol(_) => 0,
                         };
                         // Room for three digits, so that a change moves nothing.
                         let number = face.percentage.as_ref().map_or(0, |number| {
-                            let font = &config.percentage_font;
+                            let font = &table.percentage_font;
                             advance(number, font).max(advance("100%", font))
                         });
                         [glyph, number]
                     }),
                     microphone: match microphone.as_ref().map(|face| &face.mark) {
                         Some(Mark::Glyph(glyph)) => {
-                            [advance(glyph, &self.config.microphone_in_use.font), 0]
+                            [advance(glyph, &config.microphone_in_use.font), 0]
                         }
                         _ => [0; 2],
                     },
                     brightness: brightness.as_ref().map_or([0; 2], |face| {
-                        let config = &self.config.brightness;
+                        let table = &config.brightness;
                         let glyph = match &face.mark {
-                            Mark::Glyph(glyph) => advance(glyph, &config.font),
+                            Mark::Glyph(glyph) => advance(glyph, &table.font),
                             Mark::Symbol(_) => 0,
                         };
                         let number = face.percentage.as_ref().map_or(0, |number| {
-                            let font = &config.percentage_font;
+                            let font = &table.percentage_font;
                             advance(number, font).max(advance("100%", font))
                         });
                         [glyph, number]
                     }),
                     keep_awake: match keep_awake.as_ref().map(|face| &face.mark) {
-                        Some(Mark::Glyph(glyph)) => {
-                            [advance(glyph, &self.config.keep_awake.font), 0]
-                        }
+                        Some(Mark::Glyph(glyph)) => [advance(glyph, &config.keep_awake.font), 0],
                         _ => [0; 2],
                     },
                     keyboard_layout: keyboard_layout
                         .as_ref()
-                        .map_or(0, |name| advance(name, &self.config.keyboard_layout.font)),
+                        .map_or(0, |name| advance(name, &config.keyboard_layout.font)),
                     digit: more_font.map_or(0, |line| advance("0", &line.font)),
                     labels: Vec::new(),
                 }
             } else {
                 Advances::default()
             };
-            let font = &self.config.workspaces.font;
+            let font = &config.workspaces.font;
             advances.labels = self
                 .indicator
                 .iter()
@@ -823,8 +802,6 @@ impl App {
                     label => self.text.advance(label, font, scale),
                 })
                 .collect();
-            let section = bar.section.and_then(|i| self.sections.get(i));
-            let config = section.unwrap_or(&self.config);
             // What a vertical bar has across for a script's text.
             let across = (!horizontal).then(|| {
                 let border = config.panel.background.map_or(0, |b| b.border_width);
@@ -846,7 +823,7 @@ impl App {
                 })
                 .collect();
             let media_face = self.media.player().map(|player| {
-                let table = &self.config.media;
+                let table = &config.media;
                 media::face(table, player, horizontal, scale, &mut self.text)
             });
             let content = Content {
@@ -868,10 +845,11 @@ impl App {
                 keyboard_layout_metrics,
                 workspaces: &self.indicator,
                 workspace_metrics,
-                launcher: &entries.faces,
-                buttons: &entries.boxes,
+                launcher: &drawn.faces,
+                buttons: &drawn.boxes,
                 clock: &lines,
-                clock_metrics: metrics,
+                clock_metrics: &metrics,
+                clock_fonts: Some(&fonts),
                 tasks: &self.tasks,
                 boxes: self.boxes.as_deref(),
                 tray: self.tray.shown(),

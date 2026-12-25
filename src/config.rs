@@ -21,6 +21,7 @@ use crate::asb::Asb;
 use crate::calendar::Numbering;
 use crate::locale::Names;
 use crate::script;
+use crate::sizes::Sizes;
 use crate::style::{Background, Color, Paint};
 use crate::theme::{self, ColorRef, Palette, Theme};
 
@@ -203,6 +204,9 @@ pub struct Monitor {
     pub description: Option<String>,
     /// The general panel with the section's changes; `None` for no bar.
     pub panel: Option<Panel>,
+    /// The configuration with the sizes of the section's bar, where they differ from those of
+    /// `[panel]`.
+    sized: Option<Box<Config>>,
 }
 
 impl Monitor {
@@ -254,6 +258,8 @@ pub struct Volume {
     /// `[x, y]`, inside the border.
     pub padding: [u32; 2],
     pub font: Font,
+    /// Of the glyph on the panel's mute button, which does not follow the bar.
+    pub panel_points: f32,
     /// Glyphs from quiet to loud, for equal steps of the level up to 100 %.
     pub icons: Vec<String>,
     pub muted_icon: String,
@@ -285,6 +291,8 @@ pub struct Microphone {
     /// `[x, y]`, inside the border.
     pub padding: [u32; 2],
     pub font: Font,
+    /// As [`Volume::panel_points`].
+    pub panel_points: f32,
     pub icon: String,
     pub muted_icon: String,
     pub color: Color,
@@ -631,6 +639,8 @@ pub struct Line {
     pub format: String,
     pub font: Font,
     pub zone: Option<TimeZone>,
+    /// The font follows the bar: a vertical one makes the line fit across it.
+    pub fit: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -640,21 +650,55 @@ pub struct Font {
     pub size: f32,
 }
 
-impl Font {
-    /// Parses `"Family Name 8"`.
+/// A font as the file gives it. Without a size it takes that of its place, which on the bar
+/// follows `panel.size`.
+#[derive(Clone, Debug, PartialEq)]
+struct FontSpec {
+    family: String,
+    size: Option<f32>,
+}
+
+impl FontSpec {
+    /// Parses `"Family Name"` or `"Family Name 8"`: a last word that is a number is the size.
     fn parse(text: &str) -> Result<Self, String> {
-        let invalid = || format!("invalid font {text:?}: expected \"Family Name SIZE\"");
-        let (family, size) = text.trim().rsplit_once(' ').ok_or_else(invalid)?;
-        let size: f32 = size.parse().map_err(|_| invalid())?;
-        if !(1.0..=200.0).contains(&size) || family.trim().is_empty() {
+        let invalid = || {
+            format!(
+                "invalid font {text:?}: expected \"Family Name\" or \"Family Name SIZE\", \
+                 SIZE from 1 to 200"
+            )
+        };
+        let text = text.trim();
+        let (family, last) = text.rsplit_once(' ').unwrap_or(("", text));
+        let (family, size) = match last.parse::<f32>() {
+            Ok(size) if (1.0..=200.0).contains(&size) => (family.trim(), Some(size)),
+            Ok(_) => return Err(invalid()),
+            Err(_) => (text, None),
+        };
+        if family.is_empty() {
             return Err(invalid());
         }
         Ok(Self {
-            family: family.trim().to_owned(),
+            family: family.to_owned(),
             size,
         })
     }
+
+    /// Puts what it says into `font`.
+    fn set(self, font: &mut Font) {
+        font.family = self.family;
+        font.size = self.size.unwrap_or(font.size);
+    }
+
+    fn or_points(self, points: f32) -> Font {
+        Font {
+            family: self.family,
+            size: self.size.unwrap_or(points),
+        }
+    }
 }
+
+/// The largest glyph of a mute button of the volume panel.
+const PANEL_POINTS: f32 = 16.0;
 
 /// The backgrounds of the reference tint2 setup, in the colours of `palette`.
 fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Background> {
@@ -718,28 +762,35 @@ fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Background> {
 
 impl Default for Config {
     fn default() -> Self {
-        Self::themed(&Palette::default())
+        Self::themed(&Palette::default(), Sizes::default())
     }
 }
 
 impl Config {
-    /// The built-in defaults, in the colours of `palette`.
-    pub fn themed(palette: &Palette) -> Self {
+    /// The built-in defaults, in the colours of `palette` and with the sizes of a bar of
+    /// `sizes`. What is on the bar takes its lengths and points from there; popups do not.
+    pub fn themed(palette: &Palette, sizes: Sizes) -> Self {
         let role = |name| palette.role(name);
+        let length = |n| sizes.length(n);
+        let lengths = |[x, y]: [u32; 2]| [sizes.length(x), sizes.length(y)];
         // Brightening would fade the dark marks of a light theme.
         let lift: i8 = if palette.light { -1 } else { 1 };
         let mut backgrounds = builtin_backgrounds(palette);
         let box_ = backgrounds.remove("box");
         let item = backgrounds.remove("item");
-        let line = |format: &str, size| Line {
-            format: format.to_owned(),
-            font: Font {
-                family: "monospace".to_owned(),
-                size,
-            },
-            zone: None,
+        let mono = |points| Font {
+            family: "monospace".to_owned(),
+            size: points,
         };
-        let calendar_font = line("", 10.0).font;
+        // Of what is on the bar.
+        let on_bar = |points| mono(sizes.points(points));
+        let line = |format: &str, points| Line {
+            format: format.to_owned(),
+            font: on_bar(points),
+            zone: None,
+            fit: true,
+        };
+        let calendar_font = mono(10.0);
         Self {
             buttons: BTreeMap::new(),
             button_boxes: Vec::new(),
@@ -748,7 +799,7 @@ impl Config {
             monitors: Vec::new(),
             panel: Panel {
                 position: Edge::Left,
-                size: 42,
+                size: sizes.size,
                 items: vec![
                     Item::Launcher,
                     Item::Taskbar,
@@ -757,7 +808,7 @@ impl Config {
                     Item::Clock,
                 ],
                 padding: [0, 0],
-                spacing: 2,
+                spacing: length(2),
                 background: None,
                 icon_theme: "Adwaita".to_owned(),
                 symbolic_icon_color: role("text"),
@@ -767,21 +818,21 @@ impl Config {
             launcher: Launcher {
                 // Nobody's applications: the box appears once some are named.
                 apps: Vec::new(),
-                icon_size: 24,
+                icon_size: sizes.icon(24),
                 background: box_,
                 icon_background: item,
-                padding: [5, 5],
-                spacing: 1,
+                padding: lengths([5, 5]),
+                spacing: length(1),
                 icon_asb: Asb::IDENTITY,
                 terminal: vec!["x-terminal-emulator".to_owned(), "-e".to_owned()],
             },
             taskbar: Taskbar {
                 background: box_,
                 padding: [0, 0],
-                spacing: 1,
-                task_size: 34,
-                task_min_size: 18,
-                task_padding: 4,
+                spacing: length(1),
+                task_size: sizes.icon(34),
+                task_min_size: sizes.icon(18),
+                task_padding: length(4),
                 task_background: item,
                 active_background: backgrounds.remove("task-active"),
                 minimized_background: item,
@@ -797,7 +848,7 @@ impl Config {
             },
             clock: Clock {
                 background: box_,
-                padding: [1, 1],
+                padding: lengths([1, 1]),
                 spacing: 0,
                 color: role("text"),
                 command: ClockClick::Calendar,
@@ -835,9 +886,9 @@ impl Config {
             tray: Tray {
                 background: box_,
                 icon_background: None,
-                padding: [5, 5],
-                spacing: 1,
-                icon_size: 24,
+                padding: lengths([5, 5]),
+                spacing: length(1),
+                icon_size: sizes.icon(24),
                 icon_asb: Asb::IDENTITY,
             },
             menu: Menu {
@@ -862,11 +913,8 @@ impl Config {
             },
             battery: Battery {
                 background: backgrounds.get("active").copied(),
-                padding: [1, 1],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 15.0,
-                },
+                padding: lengths([1, 1]),
+                font: on_bar(15.0),
                 icons: [
                     "\u{f008e}",
                     "\u{f007b}",
@@ -899,11 +947,9 @@ impl Config {
             },
             volume: Volume {
                 background: box_,
-                padding: [1, 1],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 20.0,
-                },
+                padding: lengths([1, 1]),
+                font: on_bar(20.0),
+                panel_points: PANEL_POINTS,
                 icons: ["\u{f057f}", "\u{f0580}", "\u{f057e}"]
                     .map(str::to_owned)
                     .to_vec(),
@@ -915,10 +961,7 @@ impl Config {
                 max: 100,
                 tooltip: true,
                 percentage: false,
-                percentage_font: Font {
-                    family: "monospace".to_owned(),
-                    size: 8.0,
-                },
+                percentage_font: on_bar(8.0),
                 command: None,
                 mixer_command: Some("pavucontrol".to_owned()),
                 slider_color: role("accent"),
@@ -926,11 +969,9 @@ impl Config {
             },
             microphone_in_use: Microphone {
                 background: box_,
-                padding: [1, 1],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 20.0,
-                },
+                padding: lengths([1, 1]),
+                font: on_bar(20.0),
+                panel_points: PANEL_POINTS,
                 icon: "\u{f036c}".to_owned(),
                 muted_icon: "\u{f036d}".to_owned(),
                 color: role("warning"),
@@ -939,11 +980,8 @@ impl Config {
             },
             brightness: Brightness {
                 background: box_,
-                padding: [1, 1],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 20.0,
-                },
+                padding: lengths([1, 1]),
+                font: on_bar(20.0),
                 icons: ["\u{f00de}", "\u{f00df}", "\u{f00e0}"]
                     .map(str::to_owned)
                     .to_vec(),
@@ -952,35 +990,23 @@ impl Config {
                 min: 5,
                 tooltip: true,
                 percentage: true,
-                percentage_font: Font {
-                    family: "monospace".to_owned(),
-                    size: 8.0,
-                },
+                percentage_font: on_bar(8.0),
                 device: String::new(),
                 command: None,
             },
             keyboard_layout: KeyboardLayout {
                 background: box_,
-                padding: [1, 3],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 9.0,
-                },
+                padding: lengths([1, 3]),
+                font: on_bar(9.0),
                 color: role("text"),
                 tooltip: true,
                 names: BTreeMap::new(),
             },
             media: Media {
                 background: box_,
-                padding: [1, 3],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 9.0,
-                },
-                glyph_font: Font {
-                    family: "monospace".to_owned(),
-                    size: 15.0,
-                },
+                padding: lengths([1, 3]),
+                font: on_bar(9.0),
+                glyph_font: on_bar(15.0),
                 color: role("text"),
                 paused_color: role("subtext"),
                 playing_icon: "\u{f040a}".to_owned(),
@@ -992,11 +1018,8 @@ impl Config {
             keep_awake: KeepAwake {
                 background: box_,
                 active_background: backgrounds.get("active").copied(),
-                padding: [1, 1],
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 20.0,
-                },
+                padding: lengths([1, 1]),
+                font: on_bar(20.0),
                 icon: "\u{f06ca}".to_owned(),
                 active_icon: "\u{f0176}".to_owned(),
                 color: role("muted"),
@@ -1007,16 +1030,13 @@ impl Config {
                 background: box_,
                 cell_background: backgrounds.remove("cell"),
                 current_background: backgrounds.get("active").copied(),
-                padding: [3, 3],
-                spacing: 1,
-                cell_size: [24, 20],
+                padding: lengths([3, 3]),
+                spacing: length(1),
+                cell_size: lengths([24, 20]),
                 rows: 0,
                 columns: 0,
                 label: Label::Number,
-                font: Font {
-                    family: "monospace".to_owned(),
-                    size: 9.0,
-                },
+                font: on_bar(9.0),
                 color: role("text"),
                 tooltip: true,
                 mark_occupied: false,
@@ -1084,7 +1104,7 @@ struct FileMonitor {
 struct FileBattery {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     icons: Option<Spanned<Vec<Glyph>>>,
     charging_icon: Option<Glyph>,
     plugged_icon: Option<Glyph>,
@@ -1106,7 +1126,7 @@ struct FileBattery {
 struct FileButton {
     icon: Option<String>,
     glyph: Option<Glyph>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     command: Option<String>,
     menu: Option<FileButtonMenu>,
@@ -1125,7 +1145,7 @@ enum FileButtonMenu {
 }
 
 impl FileButton {
-    fn resolve(self, palette: &Palette) -> Result<Button, String> {
+    fn resolve(self, palette: &Palette, sizes: Sizes) -> Result<Button, String> {
         let given = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
         let face = match (given(self.icon), self.glyph.map(|g| g.0)) {
             (Some(icon), None) => {
@@ -1136,10 +1156,16 @@ impl FileButton {
             }
             (None, Some(text)) if !text.trim().is_empty() => ButtonFace::Glyph {
                 text,
-                font: self.font.unwrap_or_else(|| Font {
-                    family: "monospace".to_owned(),
-                    size: 20.0,
-                }),
+                font: {
+                    let points = sizes.points(20.0);
+                    match self.font {
+                        Some(font) => font.or_points(points),
+                        None => Font {
+                            family: "monospace".to_owned(),
+                            size: points,
+                        },
+                    }
+                },
                 color: match self.color {
                     Some(color) => palette
                         .get(color.get_ref())
@@ -1175,13 +1201,13 @@ struct FileScript {
     timeout: Option<Bounded<1, 3600>>,
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     icon: Option<String>,
     icon_size: Option<Bounded<1, 256>>,
     glyph: Option<Glyph>,
     glyphs: Option<Spanned<Vec<Glyph>>>,
-    glyph_font: Option<Font>,
+    glyph_font: Option<FontSpec>,
     max_lines: Option<Bounded<1, 8>>,
     max_length: Option<Bounded<1, 256>>,
     tooltip: Option<String>,
@@ -1198,7 +1224,7 @@ struct FileScript {
 struct FileVolume {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     icons: Option<Spanned<Vec<Glyph>>>,
     muted_icon: Option<Glyph>,
     bluetooth_icon: Option<Glyph>,
@@ -1208,7 +1234,7 @@ struct FileVolume {
     max: Option<Bounded<1, 150>>,
     tooltip: Option<bool>,
     percentage: Option<bool>,
-    percentage_font: Option<Font>,
+    percentage_font: Option<FontSpec>,
     command: Option<String>,
     mixer_command: Option<String>,
     slider_color: Option<Spanned<ColorRef>>,
@@ -1220,7 +1246,7 @@ struct FileVolume {
 struct FileMicrophone {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     icon: Option<Glyph>,
     muted_icon: Option<Glyph>,
     color: Option<Spanned<ColorRef>>,
@@ -1233,14 +1259,14 @@ struct FileMicrophone {
 struct FileBrightness {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     icons: Option<Spanned<Vec<Glyph>>>,
     color: Option<Spanned<ColorRef>>,
     step: Option<Bounded<1, 100>>,
     min: Option<Bounded<1, 100>>,
     tooltip: Option<bool>,
     percentage: Option<bool>,
-    percentage_font: Option<Font>,
+    percentage_font: Option<FontSpec>,
     device: Option<String>,
     command: Option<String>,
 }
@@ -1251,7 +1277,7 @@ struct FileKeepAwake {
     background: Option<Spanned<String>>,
     active_background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     icon: Option<Glyph>,
     active_icon: Option<Glyph>,
     color: Option<Spanned<ColorRef>>,
@@ -1264,7 +1290,7 @@ struct FileKeepAwake {
 struct FileKeyboardLayout {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     tooltip: Option<bool>,
     names: BTreeMap<String, Glyph>,
@@ -1275,8 +1301,8 @@ struct FileKeyboardLayout {
 struct FileMedia {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
-    glyph_font: Option<Font>,
+    font: Option<FontSpec>,
+    glyph_font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     paused_color: Option<Spanned<ColorRef>>,
     playing_icon: Option<Glyph>,
@@ -1292,7 +1318,7 @@ struct FileMenu {
     background: Option<Spanned<String>>,
     item_background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     disabled_color: Option<Spanned<ColorRef>>,
     submenu_delay: Option<Bounded<0, 5000>>,
@@ -1321,7 +1347,7 @@ struct FileIndicator {
     rows: Option<Bounded<0, 64>>,
     columns: Option<Spanned<Bounded<0, 64>>>,
     label: Option<Label>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     tooltip: Option<bool>,
     mark_occupied: Option<bool>,
@@ -1344,7 +1370,7 @@ struct FileTray {
 struct FileTooltip {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
+    font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     show_delay: Option<Bounded<0, 60000>>,
     hide_delay: Option<Bounded<0, 60000>>,
@@ -1423,7 +1449,7 @@ struct FileClock {
 #[serde(deny_unknown_fields)]
 struct FileLine {
     format: Format,
-    font: Font,
+    font: FontSpec,
     timezone: Option<Spanned<String>>,
 }
 
@@ -1432,9 +1458,9 @@ struct FileLine {
 struct FileCalendar {
     background: Option<Spanned<String>>,
     padding: Option<[Bounded<0, 1000>; 2]>,
-    font: Option<Font>,
-    header_font: Option<Font>,
-    weekday_font: Option<Font>,
+    font: Option<FontSpec>,
+    header_font: Option<FontSpec>,
+    weekday_font: Option<FontSpec>,
     color: Option<Spanned<ColorRef>>,
     dimmed_color: Option<Spanned<ColorRef>>,
     weekend_color: Option<Spanned<ColorRef>>,
@@ -1609,7 +1635,7 @@ impl<'de> Deserialize<'de> for ColorRef {
     }
 }
 
-impl<'de> Deserialize<'de> for Font {
+impl<'de> Deserialize<'de> for FontSpec {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Self::parse(&String::deserialize(deserializer)?).map_err(D::Error::custom)
     }
@@ -1681,9 +1707,22 @@ impl Config {
 
     /// [`Self::parse`] with the directory of the theme files.
     pub fn parse_in(text: &str, themes: Option<&Path>) -> Result<Self, Invalid> {
+        Self::build(text, themes, None)
+    }
+
+    /// The defaults for a bar of `section`, or else of `[panel]`, with the file over them. With
+    /// no `section`, also the same for each `[[monitor]]` whose bar is of another size.
+    fn build(text: &str, themes: Option<&Path>, section: Option<Sizes>) -> Result<Self, Invalid> {
         let file: File = toml::from_str(text).map_err(|e| Invalid(e.to_string()))?;
         let palette = palette(text, themes, file.theme, file.accent, file.palette)?;
-        let mut config = Self::themed(&palette);
+        let thickness = file.panel.size.map(|s| s.0);
+        let width = file.panel.width.as_ref().map(|w| w.get_ref().0);
+        let general = Sizes {
+            size: thickness.or(width).unwrap_or(Sizes::default().size),
+            horizontal: file.panel.position.unwrap_or_default().horizontal(),
+        };
+        let sizes = section.unwrap_or(general);
+        let mut config = Self::themed(&palette, sizes);
         let mut backgrounds = builtin_backgrounds(&palette);
         // The colour of a key, which `target` keeps without one.
         let colour = |key: &str, value: Named, target: &mut Color| {
@@ -1749,7 +1788,7 @@ impl Config {
         for (name, button) in file.button {
             let at = button.span().start;
             let button = if valid_name(&name) {
-                button.into_inner().resolve(&palette)
+                button.into_inner().resolve(&palette, sizes)
             } else {
                 Err("a name is letters, digits, \"-\" and \"_\"".to_owned())
             };
@@ -1769,11 +1808,15 @@ impl Config {
             if interval == 0 && table.timeout.is_some() {
                 return Err(fail("timeout is for a script with an interval"));
             }
-            let font = |given: Option<Font>, size| {
-                given.unwrap_or_else(|| Font {
-                    family: "monospace".to_owned(),
-                    size,
-                })
+            let font = |given: Option<FontSpec>, points| {
+                let points = sizes.points(points);
+                match given {
+                    Some(given) => given.or_points(points),
+                    None => Font {
+                        family: "monospace".to_owned(),
+                        size: points,
+                    },
+                }
             };
             let mut states: BTreeMap<String, Color> = [
                 ("good", "good"),
@@ -1823,11 +1866,13 @@ impl Config {
                     timeout: Duration::from_secs(table.timeout.map_or(10, |t| t.0).into()),
                 },
                 background,
-                padding: table.padding.map_or([1, 1], |p| p.map(|p| p.0)),
+                padding: table
+                    .padding
+                    .map_or([sizes.length(1); 2], |p| p.map(|p| p.0)),
                 font: font(table.font, 9.0),
                 color,
                 icon,
-                icon_size: table.icon_size.map_or(20, |v| v.0),
+                icon_size: table.icon_size.map_or_else(|| sizes.icon(20), |v| v.0),
                 glyph: table.glyph.map_or_else(String::new, |g| g.0),
                 glyphs,
                 glyph_font: font(table.glyph_font, 15.0),
@@ -1957,10 +2002,29 @@ impl Config {
             if let Some(listed) = monitor.items {
                 panel.items = items("monitor.items", listed, &mut boxes, &mut shown)?;
             }
+            let own = Sizes {
+                size: panel.size,
+                horizontal: panel.position.horizontal(),
+            };
+            let shows = monitor.bar.unwrap_or(true);
+            let sized = if shows && section.is_none() && own != general {
+                let sized = Self::build(text, themes, Some(own))?;
+                // The panel's padding and spacing follow too.
+                panel = Panel {
+                    position: panel.position,
+                    size: panel.size,
+                    items: panel.items,
+                    ..sized.panel.clone()
+                };
+                Some(Box::new(sized))
+            } else {
+                None
+            };
             config.monitors.push(Monitor {
                 name,
                 description,
-                panel: monitor.bar.unwrap_or(true).then_some(panel),
+                panel: shows.then_some(panel),
+                sized,
             });
         }
         config.button_boxes = boxes;
@@ -1975,7 +2039,7 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = battery.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         if let Some(icons) = battery.icons {
             target.icons = glyphs(text, "battery.icons", icons)?;
@@ -2037,7 +2101,10 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = volume.font {
-            target.font = font;
+            if let Some(size) = font.size {
+                target.panel_points = size.min(PANEL_POINTS);
+            }
+            font.set(&mut target.font);
         }
         if let Some(icons) = volume.icons {
             target.icons = glyphs(text, "volume.icons", icons)?;
@@ -2061,7 +2128,7 @@ impl Config {
         target.tooltip = volume.tooltip.unwrap_or(target.tooltip);
         target.percentage = volume.percentage.unwrap_or(target.percentage);
         if let Some(font) = volume.percentage_font {
-            target.percentage_font = font;
+            font.set(&mut target.percentage_font);
         }
         if let Some(command) = volume.command {
             target.command = Some(command).filter(|c| !c.trim().is_empty());
@@ -2089,7 +2156,10 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = microphone.font {
-            target.font = font;
+            if let Some(size) = font.size {
+                target.panel_points = size.min(PANEL_POINTS);
+            }
+            font.set(&mut target.font);
         }
         for (value, glyph) in [
             (microphone.icon, &mut target.icon),
@@ -2120,7 +2190,7 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = brightness.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         if let Some(icons) = brightness.icons {
             target.icons = glyphs(text, "brightness.icons", icons)?;
@@ -2131,7 +2201,7 @@ impl Config {
         target.tooltip = brightness.tooltip.unwrap_or(target.tooltip);
         target.percentage = brightness.percentage.unwrap_or(target.percentage);
         if let Some(font) = brightness.percentage_font {
-            target.percentage_font = font;
+            font.set(&mut target.percentage_font);
         }
         target.device = brightness.device.unwrap_or_default();
         if let Some(command) = brightness.command {
@@ -2150,7 +2220,7 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = awake.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         for (value, glyph) in [
             (awake.icon, &mut target.icon),
@@ -2177,7 +2247,7 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = layouts.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         colour("keyboard_layout.color", layouts.color, &mut target.color)?;
         target.tooltip = layouts.tooltip.unwrap_or(target.tooltip);
@@ -2196,10 +2266,10 @@ impl Config {
             target.padding = padding.map(|p| p.0);
         }
         if let Some(font) = media.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         if let Some(font) = media.glyph_font {
-            target.glyph_font = font;
+            font.set(&mut target.glyph_font);
         }
         colour("media.color", media.color, &mut target.color)?;
         colour(
@@ -2230,7 +2300,7 @@ impl Config {
             config.menu.padding = padding.map(|p| p.0);
         }
         if let Some(font) = menu.font {
-            config.menu.font = font;
+            font.set(&mut config.menu.font);
         }
         colour("menu.color", menu.color, &mut config.menu.color)?;
         colour(
@@ -2289,7 +2359,7 @@ impl Config {
         }
         target.label = table.label.unwrap_or(target.label);
         if let Some(font) = table.font {
-            target.font = font;
+            font.set(&mut target.font);
         }
         colour("workspaces.color", table.color, &mut target.color)?;
         target.tooltip = table.tooltip.unwrap_or(target.tooltip);
@@ -2328,7 +2398,7 @@ impl Config {
             config.tooltip.padding = padding.map(|p| p.0);
         }
         if let Some(font) = tooltip.font {
-            config.tooltip.font = font;
+            font.set(&mut config.tooltip.font);
         }
         colour("tooltip.color", tooltip.color, &mut config.tooltip.color)?;
         if let Some(delay) = tooltip.show_delay {
@@ -2471,11 +2541,13 @@ impl Config {
             config.clock.tooltip = format.0;
         }
         if let Some(lines) = clock.lines {
-            config.clock.lines = clock_lines(text, "clock.lines", lines, &common)?;
+            let built_in = &config.clock.lines;
+            config.clock.lines = clock_lines(text, "clock.lines", lines, built_in, &common)?;
         }
         if let Some(lines) = clock.horizontal_lines {
+            let built_in = &config.clock.horizontal_lines;
             config.clock.horizontal_lines =
-                clock_lines(text, "clock.horizontal_lines", lines, &common)?;
+                clock_lines(text, "clock.horizontal_lines", lines, built_in, &common)?;
         }
 
         let file = file.calendar;
@@ -2518,7 +2590,7 @@ impl Config {
             (file.weekday_font, &mut calendar.weekday_font),
         ] {
             if let Some(font) = value {
-                *field = font;
+                font.set(field);
             }
         }
         for (key, value, field) in [
@@ -2600,8 +2672,10 @@ impl Config {
 
     /// The configuration as the bar of the section `monitor` sees it: with its panel.
     pub fn for_monitor(&self, monitor: usize) -> Self {
-        let mut config = self.clone();
-        if let Some(Some(panel)) = config.monitors.get(monitor).map(|m| m.panel.clone()) {
+        let section = self.monitors.get(monitor);
+        let sized = section.and_then(|m| m.sized.as_deref());
+        let mut config = sized.unwrap_or(self).clone();
+        if let Some(panel) = section.and_then(|m| m.panel.clone()) {
             config.panel = panel;
         }
         config
@@ -2786,6 +2860,7 @@ fn clock_lines(
     text: &str,
     key: &str,
     lines: Spanned<Vec<FileLine>>,
+    built_in: &[Line],
     common: &Option<TimeZone>,
 ) -> Result<Vec<Line>, Invalid> {
     if !(1..=4).contains(&lines.get_ref().len()) {
@@ -2796,10 +2871,14 @@ fn clock_lines(
     lines
         .into_inner()
         .into_iter()
-        .map(|line| {
+        .enumerate()
+        .map(|(n, line)| {
+            // Without a size, that of the built-in line at its place, or of the last one.
+            let size = built_in[n.min(built_in.len() - 1)].font.size;
             Ok(Line {
                 format: line.format.0,
-                font: line.font,
+                fit: line.font.size.is_none(),
+                font: line.font.or_points(size),
                 zone: zone(text, &zone_key, line.timezone, common)?,
             })
         })
@@ -3249,7 +3328,163 @@ mod tests {
         assert_eq!(config.panel.spacing, 2);
         assert_eq!(config.clock.padding, [3, 4]);
         assert_eq!(config.clock.command, ClockClick::Nothing);
-        assert_eq!(config.clock.lines, Config::default().clock.lines);
+        // What is not set follows the size.
+        assert_eq!(config.clock.lines[0].font.size, 9.5);
+    }
+
+    #[test]
+    fn what_is_not_set_follows_the_size() {
+        let file = "[panel]\nsize = 84\n[button.b]\nglyph = \"g\"\ncommand = \"c\"\n\
+                    [script.s]\nexec = \"c\"\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.panel.spacing, 4);
+        assert_eq!(config.launcher.icon_size, 48);
+        assert_eq!(config.launcher.padding, [10, 10]);
+        assert_eq!(config.tray.icon_size, 48);
+        assert_eq!(config.taskbar.task_size, 68);
+        assert_eq!(config.taskbar.task_min_size, 36);
+        assert_eq!(config.taskbar.task_padding, 8);
+        assert_eq!(config.clock.padding, [2, 2]);
+        assert_eq!(config.clock.lines[0].font.size, 16.0);
+        assert_eq!(config.clock.horizontal_lines[0].font.size, 18.0);
+        assert_eq!(config.battery.font.size, 30.0);
+        assert_eq!(config.volume.font.size, 40.0);
+        assert_eq!(config.volume.percentage_font.size, 16.0);
+        assert_eq!(config.workspaces.cell_size, [48, 40]);
+        assert_eq!(config.media.glyph_font.size, 30.0);
+        let script = &config.scripts["s"];
+        assert_eq!((script.icon_size, script.padding), (40, [2, 2]));
+        assert_eq!((script.font.size, script.glyph_font.size), (18.0, 30.0));
+        let ButtonFace::Glyph { font, .. } = &config.buttons["b"].face else {
+            panic!("a glyph");
+        };
+        assert_eq!(font.size, 40.0);
+        // Popups and borders do not.
+        let default = Config::default();
+        assert_eq!(config.menu, default.menu);
+        assert_eq!(config.tooltip, default.tooltip);
+        assert_eq!(config.calendar, default.calendar);
+        assert_eq!(config.app_menu, default.app_menu);
+        assert_eq!(config.volume.panel_points, 16.0);
+        assert_eq!(config.clock.background, default.clock.background);
+    }
+
+    #[test]
+    fn what_is_set_stays_at_every_size() {
+        let file = "[panel]\nsize = 84\nspacing = 2\n\
+                    [launcher]\nicon_size = 24\npadding = [5, 5]\n\
+                    [taskbar]\ntask_size = 34\n\
+                    [volume]\nfont = \"Sans 12\"\n\
+                    [clock]\nlines = [{ format = \"%H\", font = \"Sans 9\" }]\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.panel.spacing, 2);
+        assert_eq!(config.launcher.icon_size, 24);
+        assert_eq!(config.launcher.padding, [5, 5]);
+        // Its neighbour, not set, follows.
+        assert_eq!(config.launcher.spacing, 2);
+        assert_eq!(config.taskbar.task_size, 34);
+        assert_eq!(config.taskbar.task_min_size, 36);
+        assert_eq!(config.volume.font.size, 12.0);
+        assert_eq!(config.volume.panel_points, 12.0);
+        assert_eq!(config.clock.lines[0].font.size, 9.0);
+        assert!(!config.clock.lines[0].fit);
+    }
+
+    #[test]
+    fn a_font_without_a_size_takes_that_of_its_place() {
+        let font = |family: &str, size| Font {
+            family: family.to_owned(),
+            size,
+        };
+        let file = "[panel]\nsize = 84\n\
+                    [battery]\nfont = \"Ubuntu Mono\"\n\
+                    [volume]\nfont = \" Symbols Nerd Font Mono \"\n\
+                    [menu]\nfont = \"Liberation Sans\"\n\
+                    [calendar]\nheader_font = \"Sans\"\n\
+                    [button.b]\nglyph = \"g\"\nfont = \"Sans\"\ncommand = \"c\"\n\
+                    [script.s]\nexec = \"c\"\nfont = \"Sans\"\n\
+                    [clock]\nlines = [{ format = \"%d\", font = \"Sans\" }, \
+                    { format = \"%H\", font = \"IBM 3270 12\" }, \
+                    { format = \"%M\", font = \"Sans\" }]\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.battery.font, font("Ubuntu Mono", 30.0));
+        assert_eq!(config.volume.font, font("Symbols Nerd Font Mono", 40.0));
+        assert_eq!(config.volume.panel_points, 16.0);
+        // A popup's stays.
+        assert_eq!(config.menu.font, font("Liberation Sans", 10.0));
+        assert_eq!(config.calendar.header_font, font("Sans", 10.0));
+        let ButtonFace::Glyph { font: button, .. } = &config.buttons["b"].face else {
+            panic!("a glyph");
+        };
+        assert_eq!(*button, font("Sans", 40.0));
+        assert_eq!(config.scripts["s"].font, font("Sans", 18.0));
+        let lines: Vec<_> = config
+            .clock
+            .lines
+            .iter()
+            .map(|l| (&l.font, l.fit))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (&font("Sans", 16.0), true),
+                (&font("IBM 3270", 12.0), false),
+                // As the built-in line there is none of: the last one's.
+                (&font("Sans", 18.0), true),
+            ]
+        );
+        for bad in ["", "12", "Sans 0", "Sans 201", "IBM 3270", "Sans -1"] {
+            let what = error(&format!("[battery]\nfont = \"{bad}\""));
+            assert!(what.contains("invalid font"), "{bad:?}: {what}");
+        }
+    }
+
+    #[test]
+    fn every_size_that_is_accepted_gives_sizes_that_are() {
+        for size in 1..=1000 {
+            for position in ["left", "top"] {
+                let file = format!("[panel]\nsize = {size}\nposition = \"{position}\"\n");
+                let config = Config::parse(&file).unwrap();
+                let icons = [
+                    config.launcher.icon_size,
+                    config.tray.icon_size,
+                    config.taskbar.task_size,
+                    config.taskbar.task_min_size,
+                ];
+                assert!(icons.iter().all(|i| (1..=256).contains(i)), "{size}");
+                assert!(config.taskbar.task_min_size <= config.taskbar.task_size);
+                let points = config.volume.font.size;
+                assert!((6.0..=200.0).contains(&points), "{size}: {points}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_monitor_follows_its_own_size_and_direction() {
+        let file = "[panel]\nsize = 42\n[launcher]\nspacing = 3\n\
+                    [[monitor]]\nname = \"a\"\nsize = 84\n\
+                    [[monitor]]\nname = \"b\"\nposition = \"top\"\nsize = 24\n\
+                    [[monitor]]\nname = \"c\"\nposition = \"right\"\n\
+                    [[monitor]]\nname = \"d\"\nbar = false\nsize = 84\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.launcher.icon_size, 24);
+        let thick = config.for_monitor(0);
+        assert_eq!((thick.panel.size, thick.panel.spacing), (84, 4));
+        assert_eq!((thick.launcher.icon_size, thick.launcher.spacing), (48, 3));
+        let flat = config.for_monitor(1);
+        assert_eq!((flat.panel.size, flat.panel.position), (24, Edge::Top));
+        assert_eq!(flat.launcher.icon_size, 14);
+        assert_eq!(flat.clock.horizontal_lines[0].font.size, 7.5);
+        let same = config.for_monitor(2);
+        assert_eq!(same.panel.position, Edge::Right);
+        assert_eq!(same.launcher.icon_size, 24);
+        assert_eq!(config.monitors[3].panel, None);
+        // The general size, which a section without one inherits, scales too.
+        let file = "[panel]\nsize = 84\n[[monitor]]\nname = \"a\"\nsize = 42\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.launcher.icon_size, 48);
+        let back = config.for_monitor(0);
+        assert_eq!((back.launcher.icon_size, back.panel.spacing), (24, 2));
     }
 
     #[test]
@@ -3371,7 +3606,7 @@ mod tests {
                 "format",
             ),
             (
-                "[clock]\nlines = [{ format = \"%H\", font = \"Sans\" }]\n",
+                "[clock]\nlines = [{ format = \"%H\", font = \"9\" }]\n",
                 "line 2",
                 "font",
             ),

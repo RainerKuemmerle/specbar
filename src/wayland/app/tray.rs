@@ -133,7 +133,9 @@ impl App {
     /// The picture of each item, as the configuration and the icon theme have it.
     pub(super) fn picture_tray(&mut self) {
         // Room for any output scale.
-        let px = self.config.tray.icon_size * 2;
+        let sizes = std::iter::once(&self.config).chain(&self.sections);
+        let largest = sizes.map(|c| c.tray.icon_size).max().unwrap_or_default();
+        let px = largest * 2;
         let items = self.tray.tray.items();
         let icons = &mut self.icons;
         self.tray.icons = items

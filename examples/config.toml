@@ -2,7 +2,9 @@
 # For a fuller setup, with launcher entries, buttons, volume and a German calendar, see tint2.toml.
 # Copy to ~/.config/specbar/config.toml and keep only what you change.
 # Every key is explained in docs/configuration.md.
-# Lengths are logical pixels.
+# Lengths are logical pixels, font sizes points.
+# The commented lengths and the fonts without a size of what is on the bar follow panel.size:
+# shown is what they are at size 42. A length or size that you set is used as it is.
 
 # specbar reads this file again whenever it changes. A monitor can differ from [panel]:
 # [[monitor]]
@@ -23,7 +25,7 @@ items = ["launcher", "taskbar", "tray", "battery", "clock"] # top to bottom or l
 # with the volume: ["launcher", "taskbar", "tray", "microphone-in-use", "battery", "volume", "clock"]
 # with the workspace indicator: ["launcher", "workspaces", "taskbar", "tray", "battery", "clock"]
 padding = [0, 0]             # [x, y]
-spacing = 2                  # between items
+# spacing = 2                  # between items
 background = "none"          # a background name, or "none"
 icon_theme = "Adwaita"       # its parents and hicolor are searched too
 symbolic_icon_color = "text" # of icons that are only a shape (*-symbolic)
@@ -39,26 +41,26 @@ pressed_icon_asb = [100, 0, 25]
 # Desktop files of your applications; `~` is the home directory. None, so there is no box:
 # apps = ["/usr/share/applications/firefox.desktop", "~/.local/share/applications/mine.desktop"]
 apps = []
-icon_size = 24
+# icon_size = 24
 background = "box"
 icon_background = "item"
-padding = [5, 5] # inside the border
-spacing = 1      # between icons
+# padding = [5, 5] # inside the border
+# spacing = 1      # between icons
 icon_asb = [100, 0, 0]
 terminal = ["x-terminal-emulator", "-e"] # before the command of a Terminal=true entry
 
 [tray] # icons of applications in the background (StatusNotifierItem)
 background = "box"
 icon_background = "none" # tint2 has no hover effect here
-padding = [5, 5]         # inside the border
-spacing = 1              # between icons
-icon_size = 24
+# padding = [5, 5]         # inside the border
+# spacing = 1              # between icons
+# icon_size = 24
 icon_asb = [100, 0, 0]
 
 [battery] # the laptop battery, from UPower; nothing is shown without one
 background = "active"
-padding = [1, 1] # inside the border
-font = "monospace 15"
+# padding = [1, 1] # inside the border
+font = "monospace" # 15 points at size 42
 # Glyphs from empty to full, for equal steps of the level: those of a Nerd Font. Where no
 # installed font has one, specbar draws a battery or a speaker of its own.
 icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"]
@@ -79,8 +81,8 @@ command = "" # left click
 
 [volume] # of the default output; only with "volume" in panel.items
 background = "box"
-padding = [1, 1] # inside the border
-font = "monospace 20"
+# padding = [1, 1] # inside the border
+font = "monospace" # 20 points at size 42
 icons = ["\U000F057F", "\U000F0580", "\U000F057E"] # quiet to loud, for equal steps up to 100 %
 muted_icon = "\U000F0581"
 bluetooth_icon = "\U000F0970" # a bluetooth output that is not muted; "" for the level's
@@ -90,7 +92,7 @@ step = 5   # percent per notch of the wheel
 max = 100  # scrolling up stops here
 tooltip = true
 percentage = false # the number under the icon
-percentage_font = "monospace 8"
+percentage_font = "monospace" # 8 points at size 42
 command = "" # left click: "" opens the panel, a command is run instead
 mixer_command = "pavucontrol" # "Open mixer" in the panel; "" for no entry
 slider_color = "accent"       # the filled part of the panel's sliders
@@ -98,8 +100,8 @@ track_color = "grid"          # and the rest of them
 
 [microphone_in_use] # only with "microphone-in-use" in panel.items
 background = "box"
-padding = [1, 1] # inside the border
-font = "monospace 20"
+# padding = [1, 1] # inside the border
+font = "monospace" # 20 points at size 42
 icon = "\U000F036C"
 muted_icon = "\U000F036D"
 color = "warning"
@@ -108,23 +110,23 @@ tooltip = true
 
 [brightness] # of the screen's backlight; only with "brightness" in panel.items
 background = "box"
-padding = [1, 1] # inside the border
-font = "monospace 20"
+# padding = [1, 1] # inside the border
+font = "monospace" # 20 points at size 42
 icons = ["\U000F00DE", "\U000F00DF", "\U000F00E0"] # dim to bright, for equal steps
 color = "text"
 step = 5 # percent per notch of the wheel
 min = 5  # percent; scrolling down stops here
 tooltip = true
 percentage = true # the number under the icon
-percentage_font = "monospace 8"
+percentage_font = "monospace" # 8 points at size 42
 device = ""  # a name in /sys/class/backlight; "" to choose
 command = "" # left click
 
 [keep_awake] # a button that stops idle locking; only with "keep-awake" in panel.items
 background = "box"
 active_background = "active" # while it is on
-padding = [1, 1]             # inside the border
-font = "monospace 20"
+# padding = [1, 1]             # inside the border
+font = "monospace" # 20 points at size 42
 icon = "\U000F06CA"
 active_icon = "\U000F0176"
 color = "muted"
@@ -133,17 +135,17 @@ tooltip = true
 
 [keyboard_layout] # the active layout; only with "keyboard-layout" in panel.items
 background = "box"
-padding = [1, 3] # inside the border
-font = "monospace 9"
+# padding = [1, 3] # inside the border
+font = "monospace" # 9 points at size 42
 color = "text"
 tooltip = true
 names = {} # in place of DE, US, ...: { de = "Ger", "English (US)" = "EN" }
 
 [media] # what a media player plays; only with "media" in panel.items
 background = "box"
-padding = [1, 3] # inside the border
-font = "monospace 9" # title and artist, in a horizontal bar
-glyph_font = "monospace 15"
+# padding = [1, 3] # inside the border
+font = "monospace" # 9 points at size 42; title and artist, in a horizontal bar
+glyph_font = "monospace" # 15 points at size 42
 color = "text" # while playing
 paused_color = "subtext"
 playing_icon = "\U000F040A"
@@ -156,13 +158,13 @@ exclude = [] # players to leave out: ["firefox"]
 background = "box"
 cell_background = "cell"
 current_background = "active"
-padding = [3, 3]      # inside the border
-spacing = 1           # between cells
-cell_size = [24, 20]  # [width, height] of a cell
+# padding = [3, 3]      # inside the border
+# spacing = 1           # between cells
+# cell_size = [24, 20]  # [width, height] of a cell
 rows = 0              # set one of these for a grid; with both 0 the cells follow the bar
 columns = 0
 label = "number"      # "number", "name" or "none"
-font = "monospace 9"
+font = "monospace" # 9 points at size 42
 color = "text"
 tooltip = true
 mark_occupied = false # mark workspaces with windows; needs the IPC of the labwc fork
@@ -196,10 +198,10 @@ hide_delay = 0
 [taskbar]
 background = "box"
 padding = [0, 0]    # [x, y] inside the border
-spacing = 1         # between tasks
-task_size = 34      # height of a task
-task_min_size = 18  # smaller ones are not squeezed in but paged
-task_padding = 4    # from the left border of a task to its icon
+# spacing = 1         # between tasks
+# task_size = 34      # height of a task
+# task_min_size = 18  # smaller ones are not squeezed in but paged
+# task_padding = 4    # from the left border of a task to its icon
 task_background = "item"
 active_background = "task-active" # the focused window
 minimized_background = "item"
@@ -251,7 +253,7 @@ border = "border"
 
 [clock]
 background = "box"
-padding = [1, 1] # inside the border
+# padding = [1, 1] # inside the border
 spacing = 0      # between lines
 color = "text"
 command = "calendar" # left click: the built-in calendar, a command for `sh -c`, or "" for none
@@ -259,12 +261,12 @@ tooltip = "%Y-%m-%d %H:%M:%S" # ticks each second while shown; "" for none
 timezone = ""         # such as "America/New_York"; "" for the system's
 tooltip_timezone = "" # "" for `timezone`
 locale = ""           # of month and day names, such as "de_DE"; "" for English
-lines = [ # of a vertical bar
-    { format = "%d %b", font = "monospace 8" },
-    { format = "%H:%M", font = "monospace 9" },
+lines = [ # of a vertical bar; without a size 8 points for the first line, then 9
+    { format = "%d %b", font = "monospace" },
+    { format = "%H:%M", font = "monospace" },
 ]
-horizontal_lines = [ # of a horizontal bar; give two to stack them
-    { format = "%d %b  %H:%M", font = "monospace 9" },
+horizontal_lines = [ # of a horizontal bar; give two to stack them. 9 points without a size
+    { format = "%d %b  %H:%M", font = "monospace" },
 ]
 
 [calendar] # opened by a click on the clock

@@ -19,6 +19,8 @@ pub fn pixels(points: f32) -> f32 {
 #[derive(Default)]
 pub struct Text {
     fonts: Option<Fonts>,
+    /// By family and the bits of the size.
+    metrics: HashMap<(String, u32), LineMetrics>,
     /// Families already reported as missing.
     missing: Vec<String>,
     covered: HashMap<(String, String), bool>,
@@ -296,6 +298,16 @@ impl Text {
 
     /// Ascent and descent are rounded up separately, as Pango does.
     pub fn line_metrics(&mut self, font: &Font) -> LineMetrics {
+        let key = (font.family.clone(), font.size.to_bits());
+        if let Some(&known) = self.metrics.get(&key) {
+            return known;
+        }
+        let metrics = self.measure(font);
+        self.metrics.insert(key, metrics);
+        metrics
+    }
+
+    fn measure(&mut self, font: &Font) -> LineMetrics {
         let size = pixels(font.size);
         let family = self.family(font);
         let system = &mut self.fonts().system;

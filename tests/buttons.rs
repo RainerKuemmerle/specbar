@@ -83,3 +83,51 @@ fn clicks_and_the_wheel_run_the_commands_of_the_button_under_the_pointer() {
     assert_eq!(words(&log, expected.len()), expected);
     session.end();
 }
+
+/// The cells are as large as the `size` of the monitor's section makes them, also after a reload.
+#[test]
+fn cells_follow_the_size_of_their_monitor_also_after_a_reload() {
+    let mut fake = Fake::new();
+    fake.set_env("PATH", "/usr/bin:/bin");
+    let log = fake.file("commands");
+    let button = |name: &str| {
+        format!(
+            "[button.{name}]\nglyph = \"{name}\"\ncommand = 'echo {name} >> {}'\n",
+            log.display()
+        )
+    };
+    let config = |size: u32| {
+        format!(
+            "[panel]\nitems = [\"button:a,b\"]\n{}{}[[monitor]]\nname = \"TEST-1\"\nsize = {size}\n",
+            button("a"),
+            button("b")
+        )
+    };
+    let popups = Popups {
+        config: &config(84),
+        version: None,
+    };
+    let mut session = Session::start_all(false, false, None, fake, popups);
+    // The compositor gives the bar the thickness that it asked for.
+    let configure = |session: &mut Session, size: u32| {
+        let layer = session.layer_surface;
+        common::event(&mut session.peer, layer, 0, &[size, size, 800]);
+        session.drain();
+    };
+    configure(&mut session, 84);
+    // At 84 the first cell is 11 to 59 along the bar; at 42 it is 6 to 30, and the second follows.
+    let click = |session: &mut Session| {
+        session.over_y(45);
+        session.button(LEFT, true);
+        session.button(LEFT, false);
+    };
+    click(&mut session);
+    assert_eq!(words(&log, 1), ["a"]);
+    session.drain();
+    session.save(&config(42));
+    std::thread::sleep(Duration::from_millis(500));
+    configure(&mut session, 42);
+    click(&mut session);
+    assert_eq!(words(&log, 2), ["a", "b"]);
+    session.end();
+}

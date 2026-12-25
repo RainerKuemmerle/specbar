@@ -5,7 +5,6 @@ use super::App;
 use crate::config;
 use crate::ipc::client::Step;
 use crate::ipc::protocol::Layouts;
-use crate::text::{LineMetrics, Text};
 use crate::tooltip;
 use crate::xkb::{self, Registry};
 
@@ -18,7 +17,6 @@ pub(super) struct LayoutState {
     layouts: Option<Layouts>,
     /// Read when the first name is needed.
     registry: Option<Registry>,
-    metrics: Option<LineMetrics>,
 }
 
 impl LayoutState {
@@ -29,17 +27,6 @@ impl LayoutState {
             .registry
             .get_or_insert_with(|| Registry::load(&xkb::directories()));
         Some(registry.short(full, &table.names))
-    }
-
-    /// Of the font, which is read only once there is a name to show.
-    pub(super) fn metrics(
-        &mut self,
-        fonts: &mut Text,
-        table: &config::KeyboardLayout,
-    ) -> LineMetrics {
-        *self
-            .metrics
-            .get_or_insert_with(|| fonts.line_metrics(&table.font))
     }
 }
 

@@ -20,8 +20,6 @@ const SEPARATOR: i32 = 9;
 const GAP: i32 = 8;
 const TRACK: i32 = 4;
 const KNOB: i32 = 12;
-/// Of the glyph on a mute button, in points at most.
-const ICON_POINTS: f32 = 16.0;
 /// Devices of one list that are shown at once, at most and at least.
 pub const MAX_ROWS: usize = 8;
 const MIN_ROWS: usize = 2;
@@ -200,14 +198,16 @@ impl Painter<'_, '_> {
         };
         self.highlight(button, page.hover == Some(mute) || page.focus == Some(mute));
         self.view.hits.push((button, mute));
-        let (font, color, muted_color) = match kind {
+        let (font, points, color, muted_color) = match kind {
             Kind::Output => (
                 &looks.volume.font,
+                looks.volume.panel_points,
                 looks.volume.color,
                 looks.volume.muted_color,
             ),
             Kind::Input => (
                 &looks.microphone.font,
+                looks.microphone.panel_points,
                 looks.menu.color,
                 looks.microphone.muted_color,
             ),
@@ -217,7 +217,7 @@ impl Painter<'_, '_> {
             Mark::Glyph(glyph) => {
                 let font = Font {
                     family: font.family.clone(),
-                    size: font.size.min(ICON_POINTS),
+                    size: points,
                 };
                 let metrics = self.fonts.line_metrics(&font);
                 self.view.scene.push(Op::Text {

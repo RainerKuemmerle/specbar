@@ -110,3 +110,15 @@ fn media_is_off_by_default_and_has_its_table() {
         );
     }
 }
+
+/// Nothing in the example pins a size that should follow `panel.size`.
+#[test]
+fn the_example_follows_another_size() {
+    let example = include_str!("../examples/config.toml");
+    for size in [24, 72] {
+        let thick = example.replacen("\nsize = 42 ", &format!("\nsize = {size} "), 1);
+        assert_ne!(thick, example);
+        let expected = Config::parse(&format!("[panel]\nsize = {size}")).unwrap();
+        assert_eq!(Config::parse(&thick).unwrap(), expected, "{size}");
+    }
+}

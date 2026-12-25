@@ -101,13 +101,6 @@ impl App {
             self.icons = Icons::new(&self.config.panel.icon_theme);
         }
         self.entries = None;
-        self.metrics = Default::default();
-        self.battery_metrics = None;
-        self.volume_metrics = None;
-        self.microphone_metrics = None;
-        self.brightness_metrics = None;
-        self.keep_awake_metrics = None;
-        self.indicator_metrics = None;
         // The rules are read again with the next name.
         self.keyboard = Default::default();
         self.steps = steps(&self.config);

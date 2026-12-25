@@ -117,7 +117,9 @@ try it beside your bar first ([switching](docs/switching.md)).
   The battery was tried only against a made-up UPower: no real discharge, charge or unplugging.
   The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
   never with a sound card, real speakers, a microphone or a bluetooth device; so plugging in and
-  choosing real devices is untested. The calendar's clipboard was
+  choosing real devices is untested. The volume panel was tried the same way; on PipeWire
+  without a session manager, so what WirePlumber does with a chosen device is untried. The
+  microphone-in-use icon never saw a real program record. The calendar's clipboard was
   tried with `wl-paste`, not with a clipboard manager in daily use.
 - **CI** is set up but has never run.
 

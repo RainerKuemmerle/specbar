@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use specbar::script::Output;
+use specbar::script::panel::Cell;
 
 const RECORDED: &str = include_str!("data/open-meteo-greenwich.json");
 /// 2026-12-25 02:20 UTC, five minutes after the recorded answer.
@@ -500,4 +501,145 @@ fn a_missing_program_is_named() {
         fs::rename(&away, &path).unwrap();
     }
     assert!(rig.requests().is_empty());
+}
+
+/// The texts of the panel's rows, cells joined by `|`, an empty line for a new block.
+fn rows(output: &Output) -> Vec<String> {
+    let panel = output.panel.as_ref().expect("a panel");
+    let row = |row: &Vec<Cell>| {
+        let texts: Vec<&str> = row.iter().map(|c| c.text.as_str()).collect();
+        texts.join("|")
+    };
+    panel.rows.iter().map(row).collect()
+}
+
+/// Nine hours from 02:00 and six days from the day before, so that some are past.
+fn forecast() -> String {
+    let hours: Vec<String> = (2..11)
+        .map(|h| format!("\"2026-12-25T{h:02}:00\""))
+        .collect();
+    let list = |f: &dyn Fn(usize) -> String| (0..9).map(f).collect::<Vec<_>>().join(",");
+    format!(
+        r#"{{"utc_offset_seconds":0,
+            "current":{{"temperature_2m":4.4,"apparent_temperature":1,"wind_speed_10m":20,
+              "relative_humidity_2m":90,"weather_code":61,"is_day":0}},
+            "hourly":{{"time":[{}],"precipitation_probability":[{}],"temperature_2m":[{}],
+              "weather_code":[{}],"is_day":[{}]}},
+            "daily":{{"time":["2026-12-24","2026-12-25","2026-12-26","2026-12-27","2026-12-28",
+                "2026-12-29","2026-12-30"],
+              "weather_code":[0,61,3,0,71,95,1],
+              "temperature_2m_max":[9,8,7,6,5,4,3],"temperature_2m_min":[1,0,-1,-2,-3,-4,-5],
+              "precipitation_probability_max":[1,80,20,0,50,90,2]}}}}"#,
+        hours.join(","),
+        list(&|i| (i * 10).to_string()),
+        list(&|i| format!("{i}.4")),
+        list(&|_| "0".to_owned()),
+        list(&|i| u8::from(i > 4).to_string()),
+    )
+}
+
+#[test]
+fn the_panel_has_now_the_next_hours_and_the_coming_days() {
+    let Some(rig) = Rig::new("panel") else {
+        return;
+    };
+    rig.answer(&forecast(), 200);
+    let output = rig.run(NOW);
+    let panel = output.panel.as_ref().unwrap();
+    assert_eq!(panel.title, "");
+    assert_eq!(panel.footer, "Weather data by Open-Meteo.com (CC BY 4.0)");
+    assert_eq!(
+        rows(&output),
+        [
+            "4 °C",
+            "Light rain",
+            "Feels like 1 °C",
+            "Wind 20 km/h · Humidity 90 %",
+            "",
+            // After the hour of now, five of them.
+            "03:00|04:00|05:00|06:00|07:00",
+            "||||",
+            "1°|2°|3°|4°|5°",
+            "10 %|20 %|30 %|40 %|50 %",
+            "",
+            "Today||0°|8°|80 %",
+            "Sat||-1°|7°|20 %",
+            "Sun||-2°|6°|0 %",
+            "Mon||-3°|5°|50 %",
+            "Tue||-4°|4°|90 %",
+        ]
+    );
+    // By night and by day.
+    let symbols: Vec<_> = panel.rows[6].iter().map(|c| c.glyph.clone()).collect();
+    assert_eq!(symbols[0], symbols[3]);
+    assert_ne!(symbols[0], symbols[4]);
+    assert_eq!(panel.rows[0][0].glyph, output.glyph);
+    assert!(panel.rows[0][0].large);
+
+    // The same request serves it, with the hourly values it needs.
+    let requests = rig.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].contains(
+        "&hourly=precipitation_probability,temperature_2m,weather_code,is_day&forecast_hours=9&"
+    ));
+
+    // Old: marked, with fewer hours ahead at three hours.
+    rig.fail(7);
+    let output = rig.run(NOW + 45 * MINUTE);
+    assert_eq!(rows(&output)[0], "Not updated for 45 minutes");
+    let age = &output.panel.as_ref().unwrap().rows[0][0];
+    assert_eq!(age.class.as_deref(), Some("warning"));
+    let output = rig.run(NOW + 3 * HOUR - 5 * MINUTE);
+    let hours = &rows(&output)[6];
+    assert_eq!(hours, "06:00|07:00|08:00|09:00|10:00");
+    // Too old: no weather, and no panel.
+    let output = rig.run(NOW + 3 * HOUR + MINUTE);
+    assert_eq!(output.text, "–");
+    assert_eq!(output.panel, None);
+}
+
+#[test]
+fn a_record_without_hourly_values_shows_no_hours() {
+    let Some(rig) = Rig::new("old-record") else {
+        return;
+    };
+    // As the earlier script kept it: the chance of rain of an hour, and nothing else of it.
+    let dir = rig.dir.join("cache/specbar");
+    fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("weather-51.48_0.00-celsius-kmh");
+    let record = format!(
+        r#"{{"at":{NOW},"offset":0,"temp":7,"feels":null,"humidity":null,"wind":null,"code":3,
+            "day":false,"hours":[{{"t":"2026-12-25T03:00","p":10}}],
+            "days":[{{"d":"2026-12-26","code":null,"max":null,"min":null,"p":null}}]}}"#
+    );
+    // Not `with_extension`: the coordinates have dots.
+    let of = |ending: &str| PathBuf::from(format!("{}.{ending}", key.display()));
+    fs::write(of("json"), record).unwrap();
+    fs::write(of("tried"), format!("{NOW} ok\n")).unwrap();
+    let output = rig.run(NOW);
+    assert_eq!(rows(&output), ["7 °C", "Overcast", "", "Sat||||"]);
+    assert_eq!(rig.requests(), Vec::<String>::new());
+}
+
+#[test]
+fn hostile_hours_and_days_are_left_out() {
+    let Some(rig) = Rig::new("hostile-panel") else {
+        return;
+    };
+    let body = made_up(
+        r#""temperature_2m":1,"weather_code":0"#,
+        r#""time":["<b>x</b>","2026-12-26"],"weather_code":[3,"$(id)"],
+            "temperature_2m_max":["x",1e9]"#,
+    )
+    .replace(
+        r#""precipitation_probability":[40]"#,
+        r#""precipitation_probability":[40],"temperature_2m":{"a":1},"weather_code":["`id`"]"#,
+    );
+    rig.answer(&body, 200);
+    let output = rig.run(NOW);
+    assert_eq!(
+        rows(&output),
+        ["1 °C", "Clear sky", "", "Sat||||"],
+        "{output:?}"
+    );
 }

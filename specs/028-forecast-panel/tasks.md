@@ -29,9 +29,9 @@ Design: [plan.md](plan.md), contract: [data-model.md](data-model.md).
 
 ## US1: the weather (P1)
 
-- [ ] T007 [US1] `examples/scripts/weather.sh`: hourly fields, `panel`, age row, source; header
+- [x] T007 [US1] `examples/scripts/weather.sh`: hourly fields, `panel`, age row, source; header
   (FR-008, FR-009)
-- [ ] T008 [US1] `tests/weather.rs`: panel content, stale, old record, hostile answer, request fields
+- [x] T008 [US1] `tests/weather.rs`: panel content, stale, old record, hostile answer, request fields
 
 ## Polish
 

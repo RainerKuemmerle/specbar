@@ -3,6 +3,9 @@
 #
 #     weather.sh LATITUDE LONGITUDE      for instance: weather.sh 51.48 0.00
 #
+# A left click on the item opens a panel with the weather of now, the next hours and the coming
+# days. A `command` in the script's table takes the place of that, so set none for the panel.
+#
 # Weather data by Open-Meteo.com (https://open-meteo.com/), under CC BY 4.0. Their free service is
 # for non-commercial use only and needs no account or key.
 #
@@ -84,6 +87,8 @@ def code: number(0; 99) | if . == null then . else floor end;
 (if length == 1 then .[0] | object else error("not one answer") end)
 | (.current | object) as $c | (.hourly | object) as $h | (.daily | object) as $d
 | ($h.time | list) as $ht | ($h.precipitation_probability | list) as $hp
+| ($h.temperature_2m | list) as $hd | ($h.weather_code | list) as $hw
+| ($h.is_day | list) as $hl
 | ($d.time | list) as $dt
 | {
     at: $now,
@@ -95,7 +100,8 @@ def code: number(0; 99) | if . == null then . else floor end;
     code: ($c.weather_code | code),
     day: ($c.is_day != 0),
     hours: [range(0; [$ht | length, 24] | min) as $i
-        | {t: ($ht[$i] | time), p: ($hp[$i] | number(0; 100))}],
+        | {t: ($ht[$i] | time), p: ($hp[$i] | number(0; 100)),
+           temp: ($hd[$i] | degrees), code: ($hw[$i] | code), day: ($hl[$i] != 0)}],
     days: [range(0; [$dt | length, 7] | min) as $i | {
         d: ($dt[$i] | date),
         code: ($d.weather_code | list | .[$i] | code),
@@ -140,18 +146,69 @@ def symbol: {
         sun: "\udb81\udd99", night: "\udb81\udd94", partly: "\udb81\udd95",
         partly_night: "\udb83\udf31", cloud: "\udb81\udd90", fog: "\udb81\udd91",
         drizzle: "\udb81\udd97", rain: "\udb81\udd96", snow: "\udb81\udd98",
-        thunder: "\udb81\udd93", none: "\udb83\udf2f"
+        thunder: "\udb81\udd93", none: "\udb83\udf2f", drop: "\udb81\udd8c"
     },
     unicode: {
         sun: "\u2600", night: "\u263e", partly: "\u26c5", partly_night: "\u263e\u2601",
         cloud: "\u2601", fog: "\ud83c\udf2b", drizzle: "\ud83c\udf26", rain: "\ud83c\udf27",
-        snow: "\u2744", thunder: "\u26c8", none: "\u2601"
+        snow: "\u2744", thunder: "\u26c8", none: "\u2601", drop: "\u2602"
     }
 }[$symbols][.];
 def whole: round + 0;
 def deg: "\(whole) \($degrees)";
 # `. as a line`, or no line if the value is not there.
 def line(f): if . == null then empty else f end;
+# The name of the weekday of a date, or the date.
+def weekday: . as $date
+    | try ($date + "T12:00:00Z" | fromdateiso8601 | strftime("%a")) catch $date;
+
+# A cell of the panel: nothing where there is no value.
+def cell(f): if . == null then "" else f end;
+def middle($text): {text: $text, align: "center"};
+def faint($text): middle($text) + {class: "dimmed"};
+def picture($day): if . == null then ""
+    else {glyph: (look($day) | symbol), align: "center"} end;
+def rain($align): cell({glyph: ("drop" | symbol), text: "\(whole) %", align: $align});
+
+# What a click opens: now, the next hours and the coming days.
+def panel($age; $local):
+    . as $w
+    | $local[:10] as $today
+    | ([.hours[] | select(.t != null and .t[:13] > $local[:13]
+            and .temp != null and .code != null)] | .[:5]) as $hours
+    | ([.days[] | select(.d != null and .d >= $today)] | .[:5]) as $days
+    | {
+        rows: ([
+            (if $age > 1800
+             then [middle("Not updated for \($age / 60 | floor) minutes") + {class: "warning"}]
+             else empty end),
+            [{glyph: (.day as $light | .code | look($light) | symbol), text: (.temp | deg),
+              large: true, align: "center"}],
+            [middle(.code | words)],
+            (.feels | line([faint("Feels like \(deg)")])),
+            ([(.wind | line("Wind \(whole) \($speed)")),
+              (.humidity | line("Humidity \(whole) %"))]
+             | if . == [] then empty else [faint(join(" \u00b7 "))] end),
+            (if $hours == [] then empty else
+                [],
+                [$hours[] | faint(.t[11:])],
+                [$hours[] | .day as $light | .code | picture($light)],
+                [$hours[] | middle("\(.temp | whole)\u00b0")],
+                [$hours[] | .p | rain("center")]
+             end),
+            (if $days == [] then empty else
+                [],
+                ($days[] | [
+                    (if .d == $today then "Today" else .d | weekday end),
+                    (.code | picture(true)),
+                    (.min | cell({text: "\(whole)\u00b0", class: "dimmed", align: "right"})),
+                    (.max | cell({text: "\(whole)\u00b0", align: "right"})),
+                    (.p | rain("right"))
+                ])
+             end)
+        ]),
+        footer: "Weather data by Open-Meteo.com (CC BY 4.0)"
+    };
 
 if . == null or $now - .at > 10800 or .at - $now > 300 then {
     text: "–",
@@ -199,12 +256,11 @@ else
                     (.p | line("rain \(whole) %"))
                 ] as $parts
                 | select($parts != [])
-                | .d as $date
-                | (try ($date + "T12:00:00Z" | fromdateiso8601 | strftime("%a")) catch $date) as $name
-                | "\($name): \($parts | join(", "))"),
+                | "\(.d | weekday): \($parts | join(", "))"),
             (if $age > 1800 then "Not updated for \($age / 60 | floor) minutes" else empty end),
             "Weather data by Open-Meteo.com (CC BY 4.0)"
-        ] | join("\n"))
+        ] | join("\n")),
+        panel: ($w | panel($age; $local))
     }
 end
 '
@@ -239,7 +295,8 @@ fi
 if [ -n "$ask" ] && printf '%s failed\n' "$now" >"$key.tried"; then
     url="https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon"
     url="$url&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
-    url="$url&hourly=precipitation_probability&forecast_hours=6"
+    # Nine hours, so that five are still ahead once the answer is three hours old.
+    url="$url&hourly=precipitation_probability,temperature_2m,weather_code,is_day&forecast_hours=9"
     url="$url&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5"
     url="$url&temperature_unit=$temperature&wind_speed_unit=$wind&timezone=auto"
     # One byte more than is accepted, to tell a long answer from one that just fits.

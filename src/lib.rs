@@ -19,6 +19,7 @@ pub mod file;
 pub mod i18n;
 pub mod icons;
 pub mod indicator;
+pub mod info;
 pub mod ipc;
 pub mod keymap;
 pub mod launcher;

@@ -28,9 +28,9 @@ fn sigterm_and_sigint_exit_cleanly() {
 
 #[test]
 fn an_argument_is_rejected() {
-    let (status, output) = Fake::new().specbar(&["--help"]).exit();
+    let (status, output) = Fake::new().specbar(&["--colour"]).exit();
     assert_eq!(status, Some(2));
-    assert_eq!(output, "specbar: unexpected argument: --help\n");
+    assert_eq!(output, "specbar: unexpected argument: --colour\n");
 }
 
 #[test]

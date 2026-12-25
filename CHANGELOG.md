@@ -15,5 +15,6 @@ The first release. What was and was not tried is in the "Status" section of the 
   temperature, weather, notifications, disks and updates.
 - Themes, among them Catppuccin, and one TOML file that is applied when it is saved, also per
   monitor.
+- `specbar --info` prints what a report of a problem needs; `--version` and `--help`.
 - English, German, French, Spanish, Italian, Portuguese, Dutch and Polish. All but English are
   machine-made.

@@ -139,6 +139,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 
 - `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
+- `src/info.rs`: what `--info` prints, without a bar or the loop; a protocol or service that the
+  bar starts to use gets a line there
 - `src/supervise.rs`: the process the user starts, which runs the bar as a child and starts it
   again after a crash. No loop, no Wayland
 - `src/watch.rs`: inotify on the files that are read again, through symlinks and missing

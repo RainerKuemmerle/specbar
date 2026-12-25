@@ -4,13 +4,34 @@ specbar prints what goes wrong to standard error, each line starting with `specb
 starts it from `autostart`, that output goes where labwc's goes. To read it, stop the running bar
 (`pkill -x specbar`) and start `specbar` from a terminal.
 
+## What to look at first
+
+`specbar --info` starts no bar and disturbs none that runs. It prints the version, which
+configuration file is used and whether it is good, the language, where the
+[translations](configuration.md#a-script-and-the-bars-language) of each script are looked for, and
+what the compositor and the session offer, with what you lose for each thing missing:
+
+```
+specbar 0.1.0
+configuration: ~/.config/specbar/config.toml, good
+language: de
+compositor: wayland-0, connected, 1 outputs
+  zwlr_layer_shell_v1: version 4
+  ext_workspace_manager_v1: missing: no workspaces
+labwc IPC (window list, keyboard layouts): LABWC_IPC_SOCK not set
+```
+
+Run it in a terminal of the same session, with the same `-c FILE` if you use one, and add its output
+to a report of a problem. Your home directory is shown as `~`; names of your scripts are in it.
+Its status is 1 if the configuration is bad, so it also checks a file: `specbar --info -c new.toml`.
+
 ## It does not start
 
 The exit status is 1, or 2 for wrong arguments.
 
 | Message | What to do |
 |---|---|
-| `unexpected argument: X`, `-c needs a path` | The only option is `-c FILE` (or `--config FILE`) |
+| `unexpected argument: X`, `-c needs a path` | `specbar --help` lists the options |
 | `FILE: TOML parse error at line N, column M` … `unknown field` | A key that does not exist; the message lists those that do. See the [configuration guide](configuration.md) |
 | `FILE: TOML parse error` … with another reason | The line shown has a syntax error, a value of the wrong type or out of range, an invalid colour, font, time format or action |
 | `FILE: line N: KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |

@@ -191,6 +191,17 @@ impl Folder {
         }
     }
 
+    /// Which folder it is, for `specbar --info`.
+    pub fn told(&self) -> String {
+        let none = match self {
+            Self::Unknown => "none, no script file is seen in exec".to_owned(),
+            Self::Named(folder) => format!("no directory {}", folder.display()),
+            Self::Beside { script, .. } => format!("none beside {}", script.display()),
+        };
+        let found = self.folders().iter().find(|folder| folder.is_dir());
+        found.map_or(none, |folder| folder.display().to_string())
+    }
+
     /// What may change the answer of [`Self::read`]: the files of the languages that are asked
     /// for, and the script, which may be a link that is pointed elsewhere.
     pub fn watched(&self, words: &Words) -> Vec<PathBuf> {

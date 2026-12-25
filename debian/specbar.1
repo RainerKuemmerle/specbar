@@ -5,6 +5,7 @@ specbar \- status bar for Wayland
 .B specbar
 .RB [ \-c
 .IR FILE ]
+.RB [ \-\-info ]
 .SH DESCRIPTION
 Shows a bar on every monitor of a Wayland compositor with the layer shell
 protocol: launcher, taskbar, tray, battery, volume and clock.
@@ -18,6 +19,18 @@ starts it again after a crash, at most three times in a minute.
 .TP
 .BR \-c ", " \-\-config " " \fIFILE\fR
 Read this configuration file, which must exist.
+.TP
+.B \-\-info
+Print what a report of a problem needs and start no bar: the version, the
+configuration file and whether it is good, and what the compositor and the
+session offer.
+The status is 1 if the configuration is bad.
+.TP
+.BR \-V ", " \-\-version
+Print the version.
+.TP
+.BR \-h ", " \-\-help
+Print the options.
 .SH ENVIRONMENT
 .TP
 .BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG

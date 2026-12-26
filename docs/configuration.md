@@ -866,6 +866,24 @@ thick the signs are a few pixels, and 0 and 5 % look much the same; the tooltip 
 icons = []
 ```
 
+**On its side.** With `orientation = "horizontal"` the drawn battery lies down: the cap is on the
+right and it fills from left to right, to the nearest pixel. It is twice as wide as high, three
+quarters as high as the icon's line, and lower where the bar is too narrow for that. In a vertical
+bar it takes the width that is there and less height than the upright one; in a horizontal bar it
+takes more length. Bolt and plug lie on it as on the upright one. Here discharging, charging and
+plugged in:
+
+![the battery on its side at 34 %, charging with a bolt, and plugged in with a plug](images/battery-horizontal.png)
+
+```toml
+[battery]
+icons = []
+orientation = "horizontal"
+```
+
+The key only turns what specbar draws. A glyph is shown as its font has it, so with `icons` it
+changes nothing, except for a state whose glyph no installed font has.
+
 **Glyphs of your own.** `icons` takes characters of a font, not names or files of an icon theme.
 Give as many as you like, from empty to full: each stands for an equal part of the level, so four
 glyphs are for 0 to 24, 25 to 49, 50 to 74 and 75 to 100 %. They are shown while the battery
@@ -902,6 +920,7 @@ is drawn. If you set `icons` alone, the other two keep their default glyphs.
 | `plugged_icon` | up to 8 characters | `"\uF1E6"` | `"~"` | On mains, neither charging nor full |
 | `color` | [colour](#values) | `"good"` | `"#e7e7e7 80"` | Of the icon |
 | `sign_color` | [colour](#values) | `"text"` | `"#ffff00"` | Of the bolt and the plug on the drawn battery |
+| `orientation` | `"vertical"` or `"horizontal"` | `"vertical"` | `"horizontal"` | Which way the drawn battery stands: cap on top, or on the right |
 | `warning_color` | [colour](#values) | `"warning"` | `"#ffff00"` | Discharging at or below `warning` |
 | `critical_color` | [colour](#values) | `"critical"` | `"#ff00ff"` | Discharging at or below `critical` |
 | `warning` | percent, 0 to 100 | `10` | `20` | See `warning_color` |

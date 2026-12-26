@@ -374,7 +374,13 @@ fn a_running_bar_takes_up_and_drops_its_own_battery() {
     assert_eq!(words(&log, 1), ["low"]);
     session.drain();
     // A glyph every font has, then the drawing again: each is a new picture.
-    for icons in ["[\"A\"]", "[]"] {
+    for icons in [
+        "[\"A\"]",
+        "[]",
+        // The drawing on its side, and upright again.
+        "[]\norientation = \"horizontal\"",
+        "[]\norientation = \"vertical\"",
+    ] {
         session.save(&config(icons));
         session.until(surface, 6);
         session.drain();

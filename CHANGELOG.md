@@ -4,6 +4,9 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- The battery that specbar draws can lie on its side: `orientation = "horizontal"` in `[battery]`,
+  with the cap on the right, filled from left to right.
+
 ## 0.1.0 (2026-12-26)
 
 The first release. What was and was not tried is in the "Status" section of the README.

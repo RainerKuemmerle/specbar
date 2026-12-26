@@ -248,7 +248,21 @@ drawn_battery_shot() {
         \( "$SHOTS/drawn-plugged.png" -splice 24x0 \) -background none +append -strip \
         -define png:exclude-chunks=date,time -define png:compression-level=9 \
         "$SHOTS/battery-drawn.png"
-    printf 'remove BAT1\nset BAT0 percentage=72 state=2\nac off\n' >&4
+    # The same on its side, without the second battery.
+    sed -i 's/^icons = \[\]$/icons = []\norientation = "horizontal"/' "$config"
+    printf 'remove BAT1\nset BAT0 percentage=34 state=2\nac off\n' >&4
+    sleep 1.5
+    shot lying-discharging 42x20+0+711
+    for state in 1:charging 5:plugged; do
+        printf 'ac on\nset BAT0 percentage=72 state=%s\n' "${state%:*}" >&4
+        sleep 1
+        shot "lying-${state#*:}" 42x20+0+711
+    done
+    magick "$SHOTS/lying-discharging.png" \( "$SHOTS/lying-charging.png" -splice 24x0 \) \
+        \( "$SHOTS/lying-plugged.png" -splice 24x0 \) -background none +append -strip \
+        -define png:exclude-chunks=date,time -define png:compression-level=9 \
+        "$SHOTS/battery-horizontal.png"
+    printf 'set BAT0 percentage=72 state=2\nac off\n' >&4
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 }
@@ -320,7 +334,7 @@ BUS
     start_bar
     started="$started $background"
     mkfifo "$SHOTS/commands"
-    TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page \
+    TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page TOPLEVELS_SECONDS=240 \
         "$repo/target/debug/examples/toplevels" <"$SHOTS/commands" >"$SHOTS/windows.log" &
     windows=$!
     started="$started $windows"
@@ -757,7 +771,7 @@ mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn translated osd; do
+    battery-drawn battery-horizontal translated osd; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

@@ -8,12 +8,12 @@
 use std::rc::Rc;
 
 use crate::asb::Asb;
-use crate::config::{Config, Edge, Font, Item, Label};
+use crate::config::{Config, Edge, Font, Item, Label, Orientation};
 use crate::indicator::{Cell, Grid as CellGrid, MIN_CELL, Room};
 use crate::placement::TaskBox;
 use crate::scene::{Align, Op, Picture, Rect, Scene};
 use crate::style::{Background, Color, Paint, State};
-use crate::symbols::Symbol;
+use crate::symbols::{self, Symbol};
 use crate::text::LineMetrics;
 use crate::windows::{Task, TaskState};
 
@@ -264,7 +264,7 @@ pub fn layout(
             Item::Clock => Some(clock_length(config, axis, content)),
             Item::Launcher => Some(launcher.length),
             Item::Tray => Some(tray.length),
-            Item::Battery => Some(battery_length(config, axis, content)),
+            Item::Battery => Some(battery_length(config, axis, content, area.width)),
             Item::Volume | Item::MicrophoneInUse | Item::Brightness | Item::KeepAwake => {
                 Some(level(config, content, *item).map_or(0, |level| level.length(axis)))
             }
@@ -430,7 +430,7 @@ pub fn layout(
                 if length > 0 {
                     let id = id(Part::Entry(0));
                     let rect = axis.turn(rect);
-                    draw_battery(&mut scene, config, axis, content, rect, state(id));
+                    draw_battery(&mut scene, config, axis, content, area, rect, state(id));
                     targets.push(Target { id, rect });
                 }
             }
@@ -1096,16 +1096,49 @@ fn slot(advance: i32, metrics: LineMetrics) -> i32 {
     advance.max(metrics.height)
 }
 
-fn battery_length(config: &Config, axis: Axis, content: &Content<'_>) -> i32 {
+/// The battery's mark as the configuration turns it, and the size of a drawn one on its side:
+/// `across` is the room that the bar has for it, its thickness inside the panel's padding.
+fn battery_mark(
+    config: &Config,
+    axis: Axis,
+    content: &Content<'_>,
+    across: i32,
+) -> Option<(Mark, Color, Option<(i32, i32)>)> {
     let battery = &config.battery;
-    if content.battery.is_none() {
+    let (mark, color) = content.battery.as_ref()?;
+    let drawn = match mark {
+        Mark::Symbol(symbol) if battery.orientation == Orientation::Horizontal => *symbol,
+        _ => return Some((mark.clone(), *color, None)),
+    };
+    let border = border_of(battery.background);
+    let [x, y] = battery.padding.map(|p| p as i32);
+    let room = if axis.horizontal {
+        (i32::MAX, across - 2 * (border + y))
+    } else {
+        (across - 2 * (border + x), i32::MAX)
+    };
+    let size = symbols::lying_size(content.battery_metrics.height, room);
+    Some((Mark::Symbol(drawn.lying()), *color, Some(size)))
+}
+
+fn battery_length(config: &Config, axis: Axis, content: &Content<'_>, across: i32) -> i32 {
+    let battery = &config.battery;
+    let Some((_, _, lying)) = battery_mark(config, axis, content, across) else {
         return 0;
+    };
+    let frame = 2 * (battery.padding[1] as i32 + border_of(battery.background));
+    if let Some((width, height)) = lying {
+        return if axis.horizontal {
+            across_text(width, battery.padding, battery.background)
+        } else {
+            height + frame
+        };
     }
     if axis.horizontal {
         let glyph = slot(content.advances.battery, content.battery_metrics);
         return across_text(glyph, battery.padding, battery.background);
     }
-    content.battery_metrics.height + 2 * (battery.padding[1] as i32 + border_of(battery.background))
+    content.battery_metrics.height + frame
 }
 
 /// One line of text in a box.
@@ -1161,27 +1194,31 @@ fn draw_battery(
     config: &Config,
     axis: Axis,
     content: &Content<'_>,
+    // What the panel's padding leaves of the bar, along and across.
+    area: Rect,
     rect: Rect,
     state: State,
 ) {
     let battery = &config.battery;
-    let Some((mark, color)) = &content.battery else {
+    let across = area.width;
+    let Some((mark, color, lying)) = battery_mark(config, axis, content, across) else {
         return;
     };
     push_box(scene, battery.background, rect, state);
     let inner = if axis.horizontal {
         let inner = text_inner(rect, battery.padding, battery.background);
-        middle(inner, content.battery_metrics.height)
+        let line = content.battery_metrics.height;
+        middle(inner, lying.map_or(line, |(_, height)| height))
     } else {
         let border = border_of(battery.background);
         let [x, y] = battery.padding.map(|p| p as i32);
         rect.inset(border + x, border + y)
     };
     scene.push(mark_op(
-        mark,
+        &mark,
         inner,
         &battery.font,
-        *color,
+        color,
         content.battery_metrics,
     ));
 }
@@ -2385,6 +2422,63 @@ mod tests {
             Op::Text { text, color, rect, .. }
                 if text == "B" && color.g == 255 && (rect.y, rect.height) == (2, 15)
         )));
+    }
+
+    #[test]
+    fn a_drawn_battery_on_its_side_takes_the_width_of_the_bar() {
+        let mut config = Config::default();
+        config.panel.items = vec![Item::Battery];
+        config.battery.orientation = Orientation::Horizontal;
+        let green = Color::rgb(0x00ff00, 100);
+        let content = |edge, mark| Content {
+            edge,
+            battery: Some((mark, green)),
+            // A line 15 high: a battery 11 high and 22 wide.
+            battery_metrics: METRICS[1],
+            advances: Advances {
+                battery: 9,
+                ..Advances::default()
+            },
+            ..empty()
+        };
+        let symbol = Mark::Symbol(Symbol::Battery(40));
+        let built = |config: &Config, edge: Edge, mark: &Mark, bounds| {
+            let (scene, targets) = layout(config, &content(edge, mark.clone()), bounds, |_| {
+                State::Normal
+            });
+            let op = scene.into_iter().find_map(|op| match op {
+                Op::Symbol { rect, symbol, .. } => Some((rect, Some(symbol))),
+                Op::Text { rect, .. } => Some((rect, None)),
+                _ => None,
+            });
+            (targets[0].rect, op.expect("a battery"))
+        };
+        // Lower than the upright one, and as wide as before.
+        let (item, (rect, drawn)) = built(&config, Edge::Left, &symbol, (42, 100));
+        assert_eq!(drawn, Some(Symbol::Battery(40).lying()));
+        assert_eq!((item.height, rect.height), (11 + 4, 11));
+        assert!(rect.width >= 22, "{rect:?}");
+        // In a narrow bar the width decides the height.
+        let (item, (rect, _)) = built(&config, Edge::Left, &symbol, (20, 100));
+        assert_eq!(rect.height, rect.width / 2);
+        assert_eq!(item.height, rect.height + 4);
+        // In a horizontal bar it is as wide as it needs, in the middle of the height.
+        let (item, (rect, _)) = built(&config, Edge::Bottom, &symbol, (100, 42));
+        assert_eq!((rect.width, rect.height), (22, 11));
+        assert_eq!(
+            item.width,
+            across_text(22, [1, 1], config.battery.background)
+        );
+        assert!((2 * rect.y + rect.height - 42).abs() <= 1, "{rect:?}");
+        // A glyph is as it is.
+        let glyph = Mark::Glyph("B".into());
+        let (item, (rect, drawn)) = built(&config, Edge::Left, &glyph, (42, 100));
+        assert_eq!((item.height, rect.height, drawn), (19, 15, None));
+        // Upright the battery is as it was.
+        config.battery.orientation = Orientation::Vertical;
+        let (item, (rect, drawn)) = built(&config, Edge::Left, &symbol, (42, 100));
+        assert_eq!(drawn, Some(Symbol::Battery(40)));
+        assert_eq!((item.height, rect.height), (19, 15));
     }
 
     fn turned(r: Rect) -> Rect {

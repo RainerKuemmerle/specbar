@@ -457,6 +457,18 @@ pub struct Battery {
     pub ac_disconnected_command: Option<String>,
     /// On a left click.
     pub command: Option<String>,
+    /// Of the drawn battery; a glyph is as its font has it.
+    pub orientation: Orientation,
+}
+
+/// Which way the drawn battery stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    /// Upright, with the cap on top, filled from the bottom.
+    Vertical,
+    /// On its side, with the cap on the right, filled from the left.
+    Horizontal,
 }
 
 /// The menus of tray items.
@@ -1016,6 +1028,7 @@ impl Config {
                     r#"notify-send -u normal "AC disconnected""#.to_owned(),
                 ),
                 command: None,
+                orientation: Orientation::Vertical,
             },
             volume: Volume {
                 background: None,
@@ -1219,6 +1232,7 @@ struct FileBattery {
     icons: Option<Spanned<Vec<Glyph>>>,
     charging_icon: Option<Glyph>,
     plugged_icon: Option<Glyph>,
+    orientation: Option<Orientation>,
     color: Option<Spanned<ColorRef>>,
     sign_color: Option<Spanned<ColorRef>>,
     warning_color: Option<Spanned<ColorRef>>,
@@ -2199,6 +2213,7 @@ impl Config {
             *percent = value.map_or(*percent, |v| v.0);
         }
         target.tooltip = battery.tooltip.unwrap_or(target.tooltip);
+        target.orientation = battery.orientation.unwrap_or(target.orientation);
         for (value, command) in [
             (battery.low_command, &mut target.low_command),
             (
@@ -3603,6 +3618,19 @@ mod tests {
     }
 
     #[test]
+    fn the_drawn_battery_is_upright_unless_it_is_told_to_lie() {
+        let orientation = |text: &str| Config::parse(text).unwrap().battery.orientation;
+        assert_eq!(orientation(""), Orientation::Vertical);
+        let lying = "[battery]\norientation = \"horizontal\"\n";
+        assert_eq!(orientation(lying), Orientation::Horizontal);
+        let upright = "[battery]\norientation = \"vertical\"\n";
+        assert_eq!(orientation(upright), Orientation::Vertical);
+        // No error with glyphs, and the same for the bar of every monitor.
+        let file = format!("{lying}icons = [\"a\"]\n[[monitor]]\nname = \"b\"\nsize = 24\n");
+        assert_eq!(orientation(&file), Orientation::Horizontal);
+    }
+
+    #[test]
     fn a_font_without_a_size_takes_that_of_its_place() {
         let font = |family: &str, size| Font {
             family: family.to_owned(),
@@ -3779,6 +3807,11 @@ mod tests {
             ("[panel]\nsize = 0\n", "line 2", "size"),
             ("[panel]\nsize = 30\nwidth = 30\n", "line 3", "panel.size"),
             ("[panel]\nposition = \"middle\"\n", "line 2", "position"),
+            (
+                "[battery]\norientation = \"flat\"\n",
+                "line 2",
+                "orientation",
+            ),
             (
                 "[clock]\nhorizontal_lines = []\n",
                 "line 2",

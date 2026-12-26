@@ -22,6 +22,12 @@ pub enum Symbol {
         percent: u8,
         sign: Color,
     },
+    /// Any of the three on its side, twice as wide as high, with the cap on the right. Made by
+    /// [`Symbol::lying`], and measured by [`lying_size`].
+    Lying {
+        percent: u8,
+        sign: Option<(Sign, Color)>,
+    },
     /// With one to three waves.
     Speaker(u8),
     Muted,
@@ -37,6 +43,29 @@ pub enum Symbol {
     Play,
     /// One that does not.
     Pause,
+}
+
+impl Symbol {
+    /// The same battery on its side; any other symbol as it is.
+    pub fn lying(self) -> Self {
+        let (percent, sign) = match self {
+            Self::Battery(percent) => (percent, None),
+            Self::Charging { percent, sign } => (percent, Some((Sign::Bolt, sign))),
+            Self::Plugged { percent, sign } => (percent, Some((Sign::Plug, sign))),
+            other => return other,
+        };
+        Self::Lying { percent, sign }
+    }
+}
+
+/// The width and height of a battery on its side, in the place of a line of text `line` high:
+/// three quarters of the line and twice that, or less where `width` or `height` has less room.
+pub fn lying_size(line: i32, (width, height): (i32, i32)) -> (i32, i32) {
+    let high = ((line.max(0) * 3 + 2) / 4)
+        .min(width / 2)
+        .min(height)
+        .max(0);
+    (2 * high, high)
 }
 
 /// The side of the square that the shapes are written in.
@@ -68,6 +97,9 @@ pub fn draw(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), symbol: Sym
                 Some((Sign::Plug, sign)),
             );
         }
+        Symbol::Lying { percent, sign } => {
+            return lying(pixmap, (x, y, w, h), percent, color, sign);
+        }
         _ => {}
     }
     let side = w.min(h).max(0) as f32 * SHARE;
@@ -96,18 +128,17 @@ pub fn draw(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), symbol: Sym
 }
 
 /// What lies on the battery.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sign {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
     Bolt,
     Plug,
 }
 
-/// The outline of `sign` in a square of `side` pixels, whose battery ends at `bottom` and
-/// begins at `top`.
-fn outline(sign: Sign, side: f32, top: f32) -> Option<Path> {
+/// The outline of `sign` on a battery from `top` down, `height` high, in the middle of `side`
+/// pixels from `start`, to which its width goes.
+fn outline(sign: Sign, start: f32, side: f32, top: f32, height: f32) -> Option<Path> {
     let mut path = PathBuilder::new();
-    let middle = side / 2.0;
-    let height = side - top;
+    let middle = start + side / 2.0;
     match sign {
         Sign::Bolt => {
             // In parts of the square's width and of the battery's height.
@@ -134,7 +165,7 @@ fn outline(sign: Sign, side: f32, top: f32) -> Option<Path> {
             // where the square is a dozen pixels.
             let pin = (side / 13.0).round().max(1.0);
             let width = (side * 0.34).floor() + (side - (side * 0.34).floor()).rem_euclid(2.0);
-            let left = (side - width) / 2.0;
+            let left = start + (side - width) / 2.0;
             let first = (top + height * 0.14).round();
             let body = (top + height * 0.38).round();
             let cord = (top + height * 0.66).round();
@@ -146,7 +177,7 @@ fn outline(sign: Sign, side: f32, top: f32) -> Option<Path> {
                 (left, first, pin, body - first),
                 (left + width - pin, first, pin, body - first),
                 (left - lip, body, width + 2.0 * lip, cord - body),
-                ((side - thin) / 2.0, cord, thin, end - cord),
+                (start + (side - thin) / 2.0, cord, thin, end - cord),
             ] {
                 path.push_rect(Rect::from_xywh(x, y, w, h)?);
             }
@@ -201,35 +232,16 @@ fn battery(
         level,
         &paint,
     );
-    let sign = sign.and_then(|(kind, color)| Some((outline(kind, s, nub)?, color)));
-    let clear = Paint {
-        blend_mode: BlendMode::Clear,
-        anti_alias: true,
-        ..Paint::default()
-    };
-    if let Some((path, _)) = &sign {
-        let gap = Stroke {
-            width: 2.0 * (s / 24.0).round().max(1.0),
-            ..Stroke::default()
-        };
-        square.stroke_path(path, &clear, &gap, Transform::identity(), None);
-    }
+    let sign = sign.and_then(|(kind, color)| Some((outline(kind, 0.0, s, nub, height)?, color)));
     let tip = even(body * 0.45, body);
-    for (x, y, w, h) in [
+    let case = [
         ((s - tip) / 2.0, 0.0, tip, nub),
         (left, nub, body, line),
         (left, s - line, body, line),
         (left, nub + line, line, height - 2.0 * line),
         (left + body - line, nub + line, line, height - 2.0 * line),
-    ] {
-        fill_rect(&mut square, x, y, w, h, &paint);
-    }
-    if let Some((path, color)) = &sign {
-        // What is under a translucent sign would show through it.
-        square.fill_path(path, &clear, FillRule::Winding, Transform::identity(), None);
-        paint.set_color_rgba8(color.r, color.g, color.b, color.a);
-        square.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
-    }
+    ];
+    finish(&mut square, &case, sign, s, paint);
     pixmap.draw_pixmap(
         x + (w - side as i32) / 2,
         y + (h - side as i32) / 2,
@@ -238,6 +250,97 @@ fn battery(
         Transform::identity(),
         None,
     );
+}
+
+/// As [`battery`], on its side: twice as wide as high, filled from the left.
+fn lying(
+    pixmap: &mut Pixmap,
+    (x, y, w, h): (i32, i32, i32, i32),
+    percent: u8,
+    color: Color,
+    sign: Option<(Sign, Color)>,
+) {
+    let high = h.min(w / 2).max(0);
+    let wide = 2 * high;
+    let Some(mut own) = Pixmap::new(wide as u32, high as u32) else {
+        return;
+    };
+    let tall = high as f32;
+    // The side of the square of an upright battery beside which lines and gaps weigh the same.
+    let s = (tall * 1.25).round();
+    let line = (s / 14.0).round().max(1.0);
+    let space = (s / 30.0).round();
+    let inset = line + space;
+    let nub = (tall / 7.0).round().max(1.0);
+    let body = wide as f32 - nub;
+    // Of the same parity as what it is in the middle of.
+    let even = |v: f32, of: f32| v.round() + (of - v.round()).rem_euclid(2.0);
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(color.r, color.g, color.b, color.a);
+    paint.anti_alias = true;
+    // To the nearest pixel, but neither empty nor full unless it is.
+    let room = (body - 2.0 * inset).max(0.0);
+    let percent = percent.min(100);
+    let mut level = (room * f32::from(percent) / 100.0).round();
+    if percent > 0 {
+        level = level.max(1.0);
+    }
+    if percent < 100 {
+        level = level.min(room - 1.0);
+    }
+    fill_rect(&mut own, inset, inset, level, tall - 2.0 * inset, &paint);
+    let across = even(tall * 1.1, body);
+    let start = (body - across) / 2.0;
+    let sign =
+        sign.and_then(|(kind, color)| Some((outline(kind, start, across, 0.0, tall)?, color)));
+    let tip = even(tall * 0.45, tall);
+    let case = [
+        (body, (tall - tip) / 2.0, nub, tip),
+        (0.0, 0.0, body, line),
+        (0.0, tall - line, body, line),
+        (0.0, line, line, tall - 2.0 * line),
+        (body - line, line, line, tall - 2.0 * line),
+    ];
+    finish(&mut own, &case, sign, s, paint);
+    pixmap.draw_pixmap(
+        x + (w - wide) / 2,
+        y + (h - high) / 2,
+        own.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+}
+
+/// What comes after the filling: a gap cleared around the sign, the case, and the sign.
+fn finish(
+    pixmap: &mut Pixmap,
+    case: &[(f32, f32, f32, f32)],
+    sign: Option<(Path, Color)>,
+    side: f32,
+    mut paint: Paint<'_>,
+) {
+    let clear = Paint {
+        blend_mode: BlendMode::Clear,
+        anti_alias: true,
+        ..Paint::default()
+    };
+    if let Some((path, _)) = &sign {
+        let gap = Stroke {
+            width: 2.0 * (side / 24.0).round().max(1.0),
+            ..Stroke::default()
+        };
+        pixmap.stroke_path(path, &clear, &gap, Transform::identity(), None);
+    }
+    for &(x, y, w, h) in case {
+        fill_rect(pixmap, x, y, w, h, &paint);
+    }
+    if let Some((path, color)) = &sign {
+        // What is under a translucent sign would show through it.
+        pixmap.fill_path(path, &clear, FillRule::Winding, Transform::identity(), None);
+        paint.set_color_rgba8(color.r, color.g, color.b, color.a);
+        pixmap.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
 }
 
 /// The shapes to fill and the lines to stroke, on the grid.
@@ -263,6 +366,8 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
     match symbol {
         // Drawn by `battery`, in whole pixels.
         Symbol::Battery(_) | Symbol::Charging { .. } | Symbol::Plugged { .. } => {}
+        // And by `lying`.
+        Symbol::Lying { .. } => {}
         Symbol::Speaker(_) | Symbol::Muted => {
             let cone = [
                 (0.5, 5.5),
@@ -457,7 +562,138 @@ mod tests {
     }
 
     #[test]
+    fn the_upright_battery_keeps_its_pixels() {
+        // All sizes of a line, in every state. A change of this number is a change of what
+        // users see.
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for side in 1..=96 {
+            for percent in [0, 5, 20, 50, 80, 100] {
+                for symbol in [
+                    Symbol::Battery(percent),
+                    charging(percent),
+                    plugged(percent),
+                ] {
+                    let mut pixmap = Pixmap::new(100, 100).expect("a size");
+                    let color = Color::rgb(0x00ff00, 80);
+                    draw(&mut pixmap, (1, 2, side + 7, side), symbol, color);
+                    for byte in pixmap.data() {
+                        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+                    }
+                }
+            }
+        }
+        assert_eq!(hash, 0x7f0f_ad67_c35c_0149, "{hash:#x}");
+    }
+
+    /// Which pixels of a battery on its side, drawn `high` pixels high, are covered.
+    fn lain(symbol: Symbol, high: i32) -> Vec<Vec<bool>> {
+        let mut pixmap = Pixmap::new(2 * high as u32, high as u32).expect("a size");
+        let white = Color::rgb(0xffffff, 100);
+        draw(&mut pixmap, (0, 0, 2 * high, high), symbol.lying(), white);
+        let rows = pixmap.data().chunks(8 * high as usize);
+        rows.map(|row| {
+            row.chunks(4)
+                .map(|p| {
+                    assert!(p[3] == 0 || p[3] == 255, "{symbol:?} at {high}: {}", p[3]);
+                    p[3] > 0
+                })
+                .collect()
+        })
+        .collect()
+    }
+
+    /// The columns of filling, on the row through the middle.
+    fn filled(picture: &[Vec<bool>]) -> usize {
+        let count = |p: &[Vec<bool>]| p[p.len() / 2].iter().filter(|&&p| p).count();
+        count(picture) - count(&lain(Symbol::Battery(0), picture.len() as i32))
+    }
+
+    #[test]
+    fn a_battery_on_its_side_is_on_whole_pixels_and_has_its_cap_on_the_right() {
+        for high in 6..=96 {
+            for percent in [0, 5, 20, 50, 80, 100] {
+                let picture = lain(Symbol::Battery(percent), high);
+                let h = high as usize;
+                // The case begins in the first column and takes the whole height.
+                assert!(picture.iter().all(|row| row[0]), "{high}");
+                // The cap is in the last column, in the middle of the height.
+                let cap: Vec<bool> = picture.iter().map(|row| row[2 * h - 1]).collect();
+                let above = cap.iter().take_while(|&&p| !p).count();
+                let below = cap.iter().rev().take_while(|&&p| !p).count();
+                assert!(above == below && above > 0, "{high}: {above} {below}");
+                // The same above and below the middle.
+                assert!(picture.iter().eq(picture.iter().rev()), "{high} {percent}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_battery_on_its_side_fills_from_the_left_to_its_level() {
+        // As high as on bars of 24 to 72 at scales 1 to 2.
+        for high in [10, 13, 16, 17, 21, 32, 60] {
+            let columns = [0, 5, 20, 50, 80, 100].map(|p| filled(&lain(Symbol::Battery(p), high)));
+            assert_eq!(columns[0], 0, "{high}: {columns:?}");
+            assert!(columns[1] >= 1, "{high}: {columns:?}");
+            assert!(
+                columns.windows(2).all(|w| w[0] < w[1]),
+                "{high}: {columns:?}"
+            );
+            // Halfway and four fifths, to the pixel.
+            let full = columns[5] as f32;
+            assert!((columns[3] as f32 - full * 0.5).abs() <= 0.5, "{columns:?}");
+            assert!((columns[4] as f32 - full * 0.8).abs() <= 0.5, "{columns:?}");
+            // One less than full is not full.
+            assert!(filled(&lain(Symbol::Battery(99), high)) < columns[5]);
+        }
+    }
+
+    #[test]
+    fn a_sign_on_a_battery_on_its_side_leaves_every_level_apart() {
+        let color = Color::rgb(0x00ff00, 100);
+        for (width, high) in [(20, 10), (32, 16), (64, 32)] {
+            for symbol in [charging as fn(u8) -> Symbol, plugged] {
+                let pictures = [5, 20, 50, 80, 100].map(|p| {
+                    let mut pixmap = Pixmap::new(64, 32).expect("a size");
+                    let at = (0, 0, width, high);
+                    draw(&mut pixmap, at, symbol(p).lying(), color);
+                    pixmap.take()
+                });
+                for pair in pictures.windows(2) {
+                    assert!(pair[0] != pair[1], "{:?} hides a step", symbol(0));
+                }
+                for picture in &pictures {
+                    let signs = picture.chunks(4).filter(|p| p[0] > 128 && p[1] < 64);
+                    assert!(signs.count() >= 3);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_batteries_lie_down() {
+        assert_eq!(Symbol::Sun.lying(), Symbol::Sun);
+        let lying = |sign| Symbol::Lying { percent: 7, sign };
+        assert_eq!(Symbol::Battery(7).lying(), lying(None));
+        assert_eq!(charging(7).lying(), lying(Some((Sign::Bolt, SIGN))));
+        assert_eq!(plugged(7).lying(), lying(Some((Sign::Plug, SIGN))));
+    }
+
+    #[test]
+    fn a_battery_on_its_side_is_twice_as_wide_as_high_and_fits_its_room() {
+        let any = (i32::MAX, i32::MAX);
+        assert_eq!(lying_size(20, any), (30, 15));
+        assert_eq!(lying_size(23, any), (34, 17));
+        assert_eq!(lying_size(23, (21, i32::MAX)), (20, 10));
+        assert_eq!(lying_size(23, (i32::MAX, 12)), (24, 12));
+        assert_eq!(lying_size(23, (-3, i32::MAX)), (0, 0));
+        assert_eq!(lying_size(0, any), (0, 0));
+    }
+
+    #[test]
     fn no_room_draws_nothing() {
+        let lying = charging(50).lying();
+        assert_eq!(covered(&drawn(lying, 0)), 0);
+        assert_eq!(covered(&drawn(lying, 1)), 0);
         assert_eq!(covered(&drawn(charging(50), 0)), 0);
     }
 }

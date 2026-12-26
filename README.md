@@ -56,8 +56,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **System tray** for StatusNotifierItem applications, beside waybar's or alone, with their
   menus, submenus and check marks; <kbd>Esc</kbd> closes a menu. Icons that a theme has only as
   `-symbolic` are drawn in the bar's text colour.
-- **Battery** as one icon for level and charge, a font's glyph or specbar's own drawing filled to
-  the exact level, with percentage and time in its tooltip (and a line for each of several
+- **Battery** as one icon for level and charge, a font's glyph or specbar's own drawing, upright
+  or on its side, filled to the level, with percentage and time in its tooltip (and a line for each of several
   batteries), a warning when low and notifications for mains power (needs UPower).
 - **Volume** of the default output, if you add it: wheel to change, middle click to mute, click
   for a panel with sliders for output and microphone, the choice of device and your mixer

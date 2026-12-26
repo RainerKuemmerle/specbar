@@ -68,6 +68,7 @@ icons = ["\U000F008E", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E", "
 charging_icon = "\U000F0084"
 plugged_icon = "\uF1E6" # on mains, but neither charging nor full
 # icons = [] instead of the three keys above: the bar draws the battery, filled to the level
+orientation = "vertical" # or "horizontal": the drawn battery on its side, cap on the right
 color = "good"  # green
 sign_color = "text" # the bolt and the plug on a drawn battery
 warning_color = "warning" # discharging at or below `warning` percent

@@ -81,11 +81,11 @@ for i, (kind, col) in enumerate((("c", "crust"), ("s", "crust"), ("d", "crust"))
     if kind == "s": b(f'<rect x="{mid-9}" y="{y-9}" width="18" height="18" rx="4" {f}/>')
     if kind == "d": b(f'<path d="M{mid} {y-11}L{mid+11} {y}L{mid} {y+11}L{mid-11} {y}Z" {f}/>')
 y = base + 6
-box(y, y + 46)  # battery
-# upright and in one colour, as specbar draws it
-b(f'<rect x="{mid-10}" y="{y+11}" width="20" height="27" fill="none" stroke="{C["green"]}" stroke-width="3"/>')
-b(f'<path d="M{mid-5} {y+6}h10v4h-10zM{mid-10} {y+22}h20v16h-20z" fill="{C["green"]}"/>')
-y += 52
+box(y, y + 32)  # battery
+# On its side and in one colour, as specbar draws it in a bar 42 thick (36 by 18 pixels, here
+# 1.3 times that): the case, the cap on the right, and the filling at 72 %.
+b(f'<path transform="translate({mid-23.4:.1f} {y+16-11.7:.1f}) scale(1.3)" fill="{C["green"]}" d="M0 0h33v18H0zM2 2v14h29V2zM33 5h3v8h-3zM3 3h19v12H3z"/>')
+y += 38
 box(y, H - 6)   # clock
 m = (y + H - 6) / 2
 b(text("09", mid, m - 4, 27, C["text"], "middle")); b(text("41", mid, m + 24, 27, C["text"], "middle"))

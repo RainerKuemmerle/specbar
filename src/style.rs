@@ -79,7 +79,7 @@ pub struct Background {
 
 impl Background {
     /// Of a background that does not say.
-    pub const BORDER_WIDTH: u32 = 1;
+    pub(crate) const BORDER_WIDTH: u32 = 1;
 
     /// The same paint in every state.
     pub const fn flat(fill: Color, border: Color) -> Self {

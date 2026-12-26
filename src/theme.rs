@@ -228,7 +228,7 @@ pub fn is_built_in(name: &str) -> bool {
 }
 
 /// The built-in theme of a configuration that names none, and the base of a theme file without one.
-pub const DEFAULT: &str = "default";
+pub(crate) const DEFAULT: &str = "default";
 
 /// The built-in theme of this name.
 pub fn built_in(name: &str) -> Option<Theme> {

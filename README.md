@@ -1,3 +1,5 @@
+<img src="docs/images/banner.svg" width="100%" alt="The word specbar; the stem of the b is a vertical bar with workspaces, windows, battery and clock. A status bar for Wayland, in the spirit of tint2.">
+
 # specbar
 
 A status bar, vertical or horizontal, for people who miss their

@@ -114,58 +114,58 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 Young. **It has been used only briefly as a daily bar**, by its maintainer:
 try it beside your bar first ([switching](docs/switching.md)).
 
-- **Tried briefly on a real desktop**, with labwc, and working: the tray with a few real
-  applications; the volume with real devices, also muting, headphones and bluetooth; the battery
-  while charging, unplugged and low; suspend and resume; plugging a monitor in and out;
-  `labwc --reconfigure`. Everything else below was tried only as it says there.
+**Works on a real desktop**, tried briefly with labwc:
 
-- **Missing:** a sign on the bar itself that the saved configuration has a mistake
-  (it is only named on standard error).
-  Sizes that follow `size` were looked at from 24 to 72 with the default fonts, in headless
-  screenshots, not on a real screen or with other fonts than DejaVu and Ubuntu Mono; below 24
-  text may be cut. A thick bar with many modules needs a long edge: what does not fit is cut off
-  at the end.
-  The themes were checked by screenshots and by calculating contrast, not on a real screen.
-  The script module was tried with its examples and test scripts, not with other people's.
-  The notification, disk and update scripts were run from a bar in the headless rig with made-up
-  `gdbus`, `dunstctl`, `df` and `apt-get`, never against the real apt; the notification script
-  was also run there with the real dunst 1.12.
-  The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
-  not run against the real service from a bar, on a real network or across a real suspend.
-  The forecast panel, like the script, saw only made-up and recorded weather, in tests and in the
-  headless rig; it was not tried on a real screen, with touch or against the real service.
-  The on-screen display was tried only in tests and the headless rig, with made-up sound servers
-  and backlights: never with real volume or brightness keys, a sound card, a laptop's backlight,
-  two real monitors or a lock screen. A sound server that sets a device's stored volume right
-  after the device appears, as at login, may make it show up then.
-  The media item was tried only with made-up players, in tests and in the rig: never with a
-  real player, a browser or a real `playerctld`, nor with a real touchpad.
-  Brightness was tried only with a made-up backlight and a made-up logind, never a real one;
-  keep-awake with labwc in a headless session and `swayidle`, not with another compositor.
-  The keyboard layout was tried in a headless labwc and one nested in it, never with a real
-  keyboard: its own switching keys only through a test build with a made-up keyboard.
-  The application menu was tried with made-up applications and stand-in commands, never with a
-  real desktop's set of them or a real lock, suspend or shut down, and typing with a virtual
-  keyboard (US and German layouts). Input methods (IBus, Fcitx) do not work in its search, and
-  the search does not ignore accents.
-  Translations beside a script of one's own were tried in tests and the headless rig only.
-  **All translations are machine-made.** No native speaker has
-  checked French, Spanish, Italian, Portuguese, Dutch or Polish. They were looked at
-  in headless screenshots only.
-- **Tested** more thoroughly only in a headless labwc with software rendering, on one machine:
-  virtual pointer, virtual outputs, screenshots. There it was compared with tint2
-  ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
-  coming and going, scale changes, its services restarting, hundreds of windows and some minutes
-  of random input without a crash or growth ([numbers](docs/performance.md)). Those long runs
-  were of the left bar. The right, top and bottom bars were checked by screenshots at scales 1
-  and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests. The workspace indicator was
-  tried the same way, on all four edges and two virtual outputs. So were reloading, the
-  `[[monitor]]` sections and the restart after a crash, which was provoked by signals.
-- **Not tried:** touch, weeks of running, a machine with two batteries, and any compositor other
-  than labwc. The microphone-in-use icon never saw a real program record. The calendar's clipboard was
-  tried with `wl-paste`, not with a clipboard manager in daily use.
-- **Packages:** GitHub builds them for Ubuntu 26.04 and 26.10 (amd64), installs each in a
-  container and starts the program there.
+- Tray with a few real applications
+- Volume with real devices: changing it, muting, headphones, bluetooth
+- Battery: charging, unplugged, low
+- Suspend and resume, plugging a monitor in and out, `labwc --reconfigure`
+
+**Tested without a screen**, in a headless labwc with software rendering, a virtual pointer and
+screenshots, on one machine:
+
+- Everything the bar shows, also compared with tint2
+  ([side by side](docs/from-tint2.md#side-by-side))
+- All four edges at scales 1 and 1.5, popups also on small outputs
+- Outputs coming and going, reloading, the `[[monitor]]` sections, services restarting
+- The restart after a crash, provoked by signals
+- Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
+  growth ([numbers](docs/performance.md))
+
+**Tried only with made-up counterparts**, never the real thing:
+
+- **On-screen display:** no real volume or brightness keys, laptop backlight, second monitor or
+  lock screen
+- **Brightness:** no real backlight or logind
+- **Media:** no real player, browser, `playerctld` or touchpad
+- **Microphone in use:** no real program that records
+- **Keyboard layout:** no real keyboard
+- **Application menu:** no real desktop's set of applications; no real lock, suspend or shut down
+- **Weather** and its forecast panel: recorded and made-up answers, not the real service
+- **Scripts:** the examples and test scripts, not other people's; the update script not with the
+  real apt. The notification script did run with the real dunst 1.12
+- **Keep-awake:** only with `swayidle`
+- **Calendar's clipboard:** only with `wl-paste`, not with a clipboard manager
+
+**Not tried at all:**
+
+- Any compositor other than labwc
+- Weeks of running, touch, a machine with two batteries
+- Themes on a real screen: they were checked by screenshots and calculated contrast
+- Sizes below 24 or above 72, and fonts other than DejaVu and Ubuntu Mono
+
+**Known limits:**
+
+- A mistake in a saved configuration is only named on standard error, not on the bar
+- What does not fit on the bar is cut off at the end; below a `size` of 24 text may be cut
+- The search of the application menu takes no input methods (IBus, Fcitx) and does not ignore
+  accents
+- The on-screen display may appear at login, if the sound server restores a stored volume late
+- **All translations are machine-made.** No native speaker has checked French, Spanish, Italian,
+  Portuguese, Dutch or Polish
+
+**Packages:** GitHub builds them for Ubuntu 26.04 and 26.10 (amd64), installs each in a container
+and starts the program there.
 
 ## Requirements
 

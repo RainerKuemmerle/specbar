@@ -216,7 +216,7 @@ pub(super) struct FileMedia {
     pub(super) paused_icon: Option<Glyph>,
     pub(super) max_length: Option<Bounded<1, 256>>,
     pub(super) tooltip: Option<bool>,
-    pub(super) exclude: Vec<String>,
+    pub(super) exclude: Option<Vec<String>>,
 }
 
 #[derive(Default, Deserialize)]

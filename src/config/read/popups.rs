@@ -1,16 +1,20 @@
 //! The tables of what is shown over the desktop: `[osd]`, `[menu]`, `[app_menu]` and
 //! `[tooltip]`.
 
-use super::{Invalid, Reader, given};
+use super::{Invalid, Reader, set_given};
 use crate::config::tables::{FileAppMenu, FileMenu, FileOsd, FileTooltip};
 use crate::config::{AppMenu, Menu, Osd, Tooltip};
 
 impl Reader<'_> {
     pub(super) fn osd(&self, osd: FileOsd, target: &mut Osd) -> Result<(), Invalid> {
-        target.show = osd.show.unwrap_or_default();
+        if let Some(show) = osd.show {
+            target.show = show;
+        }
         target.position = osd.position.unwrap_or(target.position);
         target.margin = osd.margin.map_or(target.margin, |v| v.0);
-        target.monitor = osd.monitor.unwrap_or_default();
+        if let Some(monitor) = osd.monitor {
+            target.monitor = monitor;
+        }
         target.timeout = osd.timeout.map_or(target.timeout, |v| v.0);
         target.size = osd.size.map_or(target.size, |s| s.map(|s| s.0));
         if let Some(font) = osd.font {
@@ -57,11 +61,15 @@ impl Reader<'_> {
 
     pub(super) fn app_menu(&self, table: FileAppMenu, target: &mut AppMenu) {
         target.width = table.width.map_or(target.width, |w| w.0);
-        target.lock_command = given(table.lock_command);
-        target.logout_command = given(table.logout_command);
-        target.suspend_command = given(table.suspend_command);
-        target.restart_command = given(table.restart_command);
-        target.shutdown_command = given(table.shutdown_command);
+        for (value, command) in [
+            (table.lock_command, &mut target.lock_command),
+            (table.logout_command, &mut target.logout_command),
+            (table.suspend_command, &mut target.suspend_command),
+            (table.restart_command, &mut target.restart_command),
+            (table.shutdown_command, &mut target.shutdown_command),
+        ] {
+            set_given(value, command);
+        }
     }
 
     pub(super) fn tooltip(

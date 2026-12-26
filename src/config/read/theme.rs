@@ -41,7 +41,7 @@ fn theme_from(path: &Path) -> Result<(Theme, String, Places), Invalid> {
     let in_file = |e: &dyn fmt::Display| Invalid(format!("theme {}: {e}", path.display()));
     let data = crate::file::read(path, MAX_THEME).map_err(|e| in_file(&e))?;
     let text = String::from_utf8(data).map_err(|e| in_file(&e))?;
-    let base = |name: Option<&str>| theme::built_in(name.unwrap_or("default"));
+    let base = |name: Option<&str>| theme::built_in(name.unwrap_or(theme::DEFAULT));
     let (theme, at) = theme::from_file(&text, base).map_err(|e| in_file(&theme_fault(&text, e)))?;
     Ok((theme, text, at))
 }
@@ -57,7 +57,7 @@ pub(super) fn palette(
     // The file of the theme, its text and where its entries are.
     let mut file = None;
     let mut theme = match &name {
-        None => theme::built_in("default").unwrap_or_default(),
+        None => theme::built_in(theme::DEFAULT).unwrap_or_default(),
         Some(name) => {
             let wanted = name.get_ref();
             match theme::built_in(wanted) {

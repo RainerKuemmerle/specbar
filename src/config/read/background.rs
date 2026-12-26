@@ -30,7 +30,7 @@ impl FileBackground {
         };
         let hover = over("hover", self.hover, normal)?;
         Ok(Background {
-            border_width: self.border_width.map_or(1, |w| w.0),
+            border_width: self.border_width.map_or(Background::BORDER_WIDTH, |w| w.0),
             normal,
             hover,
             pressed: over("pressed", self.pressed, hover)?,

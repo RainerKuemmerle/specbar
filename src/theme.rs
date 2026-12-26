@@ -148,7 +148,7 @@ impl Palette {
 impl Default for Palette {
     fn default() -> Self {
         // The default theme has no name that fails.
-        Self::new(&built_in("default").unwrap_or_default()).unwrap_or_default()
+        Self::new(&built_in(DEFAULT).unwrap_or_default()).unwrap_or_default()
     }
 }
 
@@ -227,6 +227,9 @@ pub fn is_built_in(name: &str) -> bool {
     BUILT_IN.iter().any(|(built_in, _)| *built_in == name)
 }
 
+/// The built-in theme of a configuration that names none, and the base of a theme file without one.
+pub const DEFAULT: &str = "default";
+
 /// The built-in theme of this name.
 pub fn built_in(name: &str) -> Option<Theme> {
     layered(BUILT_IN, name, BUILT_IN.len())
@@ -238,8 +241,8 @@ fn layered(files: &[(&str, &str)], name: &str, depth: usize) -> Option<Theme> {
     let text = files.iter().find(|(n, _)| *n == name)?.1;
     let depth = depth.checked_sub(1)?;
     let read = from_file(text, |base| match base {
-        None if name == "default" => Some(Theme::default()),
-        base => layered(files, base.unwrap_or("default"), depth),
+        None if name == DEFAULT => Some(Theme::default()),
+        base => layered(files, base.unwrap_or(DEFAULT), depth),
     });
     Some(read.ok()?.0)
 }

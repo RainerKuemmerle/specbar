@@ -78,11 +78,14 @@ pub struct Background {
 }
 
 impl Background {
+    /// Of a background that does not say.
+    pub const BORDER_WIDTH: u32 = 1;
+
     /// The same paint in every state.
     pub const fn flat(fill: Color, border: Color) -> Self {
         let paint = Paint { fill, border };
         Self {
-            border_width: 1,
+            border_width: Self::BORDER_WIDTH,
             normal: paint,
             hover: paint,
             pressed: paint,

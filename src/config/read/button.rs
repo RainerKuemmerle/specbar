@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use toml::Spanned;
 
 use super::{Invalid, Reader, given, valid_name};
+use crate::config::defaults;
 use crate::config::tables::{FileButton, FileButtonMenu};
-use crate::config::{Button, ButtonFace, Font, LeftClick};
+use crate::config::{Button, ButtonFace, LeftClick};
 use crate::sizes::Sizes;
 use crate::theme::Palette;
 
@@ -19,25 +20,18 @@ impl FileButton {
                 }
                 ButtonFace::Icon(icon)
             }
-            (None, Some(text)) if !text.trim().is_empty() => ButtonFace::Glyph {
-                text,
-                font: {
-                    let points = sizes.points(20.0);
-                    match self.font {
-                        Some(font) => font.or_points(points),
-                        None => Font {
-                            family: "monospace".to_owned(),
-                            size: points,
-                        },
-                    }
-                },
-                color: match self.color {
-                    Some(color) => palette
-                        .get(color.get_ref())
-                        .map_err(|e| format!("color: {e}"))?,
-                    None => palette.role("text"),
-                },
-            },
+            (None, Some(text)) if !text.trim().is_empty() => {
+                let (mut font, mut color) = defaults::button_glyph(palette, sizes);
+                if let Some(own) = self.font {
+                    own.set(&mut font);
+                }
+                if let Some(own) = self.color {
+                    color = palette
+                        .get(own.get_ref())
+                        .map_err(|e| format!("color: {e}"))?;
+                }
+                ButtonFace::Glyph { text, font, color }
+            }
             _ => return Err("expected either icon or glyph".into()),
         };
         let left = match (given(self.command), self.menu) {

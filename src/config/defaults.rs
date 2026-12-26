@@ -1,12 +1,14 @@
 //! The defaults: what a setting is without a key of its own.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use jiff::civil::Weekday;
 
 use super::*;
 use crate::asb::Asb;
 use crate::calendar::{Months, Numbering};
+use crate::script;
 use crate::sizes::Sizes;
 use crate::style::{Background, Color, Paint};
 use crate::theme::Palette;
@@ -26,7 +28,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
         border: role("border"),
     };
     let box_ = Background {
-        border_width: 1,
+        border_width: Background::BORDER_WIDTH,
         normal: rest,
         hover: rest,
         pressed: Paint {
@@ -51,7 +53,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
         (
             "item",
             Background {
-                border_width: 1,
+                border_width: Background::BORDER_WIDTH,
                 normal: step(0, 0),
                 hover: step(30, 30),
                 pressed: step(70, 70),
@@ -60,7 +62,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
         (
             "cell",
             Background {
-                border_width: 1,
+                border_width: Background::BORDER_WIDTH,
                 // Quieter than "active", so that the current cell stands out from a hovered one.
                 normal: step(0, 15),
                 hover: step(15, 30),
@@ -72,6 +74,70 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
     .into_iter()
     .map(|(name, background)| (name.to_owned(), background))
     .collect()
+}
+
+/// The font of everything on the bar and in the calendar and the display.
+fn mono(points: f32) -> Font {
+    Font {
+        family: "monospace".to_owned(),
+        size: points,
+    }
+}
+
+/// The format of a further clock of the calendar without one.
+pub(super) const WORLD_CLOCK_FORMAT: &str = "%H:%M";
+
+/// The font and colour of the glyph of a `[button.NAME]`.
+pub(super) fn button_glyph(palette: &Palette, sizes: Sizes) -> (Font, Color) {
+    (mono(sizes.points(20.0)), palette.role("text"))
+}
+
+/// A `[script.NAME]` of which only `exec` is said. There is none without a table, so it is not
+/// part of [`Config::themed`]; `named` are the backgrounds, as for the others.
+pub(super) fn script(
+    palette: &Palette,
+    sizes: Sizes,
+    named: &BTreeMap<String, Background>,
+) -> Script {
+    let states = [
+        ("good", "good"),
+        ("warning", "warning"),
+        ("critical", "critical"),
+        // Of a value that is old.
+        ("stale", "dimmed"),
+        // Of less weight, but to be read.
+        ("dimmed", "subtext"),
+    ]
+    .map(|(class, role)| (class.to_owned(), palette.role(role)))
+    .into();
+    Script {
+        spec: script::Spec {
+            exec: String::new(),
+            interval: None,
+            timeout: Duration::from_secs(10),
+            environment: Default::default(),
+        },
+        translations: None,
+        background: named.get("box").copied(),
+        padding: [sizes.length(1); 2],
+        font: mono(sizes.points(9.0)),
+        color: palette.role("text"),
+        icon: String::new(),
+        icon_size: sizes.icon(20),
+        glyph: String::new(),
+        glyphs: Vec::new(),
+        glyph_font: mono(sizes.points(15.0)),
+        max_lines: 3,
+        max_length: 40,
+        tooltip: String::new(),
+        states,
+        failed_color: palette.role("dimmed"),
+        command: None,
+        middle_command: None,
+        right_command: None,
+        scroll_up_command: None,
+        scroll_down_command: None,
+    }
 }
 
 impl Default for Config {
@@ -89,10 +155,6 @@ impl Config {
         let lengths = |[x, y]: [u32; 2]| [sizes.length(x), sizes.length(y)];
         // Brightening would fade the dark marks of a light theme.
         let lift: i8 = if palette.light { -1 } else { 1 };
-        let mono = |points| Font {
-            family: "monospace".to_owned(),
-            size: points,
-        };
         // Of what is on the bar.
         let on_bar = |points| mono(sizes.points(points));
         let line = |format: &str, points| Line {
@@ -111,7 +173,7 @@ impl Config {
             script_items: Vec::new(),
             monitors: Vec::new(),
             panel: Panel {
-                position: Edge::Left,
+                position: Edge::default(),
                 size: sizes.size,
                 items: vec![
                     Item::Launcher,

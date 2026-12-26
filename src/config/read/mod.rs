@@ -190,6 +190,14 @@ fn given(command: Option<String>) -> Option<String> {
     command.filter(|c| !c.trim().is_empty())
 }
 
+/// Puts into `target` what a key says, `None` for nothing but spaces. Without the key it keeps
+/// its default.
+fn set_given(value: Option<String>, target: &mut Option<String>) {
+    if value.is_some() {
+        *target = given(value);
+    }
+}
+
 /// Whether a button or a script may be called this.
 fn valid_name(name: &str) -> bool {
     !name.is_empty()

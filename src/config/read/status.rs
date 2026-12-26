@@ -1,7 +1,7 @@
 //! The tables of what shows the machine's state: `[battery]`, `[volume]`, `[microphone_in_use]`,
 //! `[brightness]`, `[keep_awake]`, `[keyboard_layout]` and `[media]`.
 
-use super::{Invalid, Reader, glyphs};
+use super::{Invalid, Reader, glyphs, set_given};
 use crate::config::defaults::PANEL_POINTS;
 use crate::config::tables::{
     FileBattery, FileBrightness, FileKeepAwake, FileKeyboardLayout, FileMedia, FileMicrophone,
@@ -77,9 +77,7 @@ impl Reader<'_> {
             ),
             (battery.command, &mut target.command),
         ] {
-            if let Some(value) = value {
-                *command = Some(value).filter(|c| !c.trim().is_empty());
-            }
+            set_given(value, command);
         }
         Ok(())
     }
@@ -121,12 +119,8 @@ impl Reader<'_> {
         if let Some(font) = volume.percentage_font {
             font.set(&mut target.percentage_font);
         }
-        if let Some(command) = volume.command {
-            target.command = Some(command).filter(|c| !c.trim().is_empty());
-        }
-        if let Some(command) = volume.mixer_command {
-            target.mixer_command = Some(command).filter(|c| !c.trim().is_empty());
-        }
+        set_given(volume.command, &mut target.command);
+        set_given(volume.mixer_command, &mut target.mixer_command);
         self.colour(
             "volume.slider_color",
             volume.slider_color,
@@ -204,10 +198,10 @@ impl Reader<'_> {
         if let Some(font) = brightness.percentage_font {
             font.set(&mut target.percentage_font);
         }
-        target.device = brightness.device.unwrap_or_default();
-        if let Some(command) = brightness.command {
-            target.command = Some(command).filter(|c| !c.trim().is_empty());
+        if let Some(device) = brightness.device {
+            target.device = device;
         }
+        set_given(brightness.command, &mut target.command);
         Ok(())
     }
 
@@ -262,11 +256,10 @@ impl Reader<'_> {
         }
         self.colour("keyboard_layout.color", layouts.color, &mut target.color)?;
         target.tooltip = layouts.tooltip.unwrap_or(target.tooltip);
-        target.names = layouts
+        let names = layouts.names.into_iter();
+        target
             .names
-            .into_iter()
-            .map(|(name, short)| (name, short.0))
-            .collect();
+            .extend(names.map(|(name, short)| (name, short.0)));
         Ok(())
     }
 
@@ -299,7 +292,9 @@ impl Reader<'_> {
         }
         target.max_length = media.max_length.map_or(target.max_length, |v| v.0);
         target.tooltip = media.tooltip.unwrap_or(target.tooltip);
-        target.exclude = media.exclude;
+        if let Some(exclude) = media.exclude {
+            target.exclude = exclude;
+        }
         Ok(())
     }
 }

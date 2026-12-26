@@ -6,6 +6,7 @@ use toml::Spanned;
 
 use super::{Invalid, Reader, invalid_at};
 use crate::calendar::Months;
+use crate::config::defaults::WORLD_CLOCK_FORMAT;
 use crate::config::tables::{FileCalendar, FileClock, FileLine};
 use crate::config::{Calendar, Clock, ClockClick, Line, WorldClock};
 use crate::locale::Names;
@@ -186,7 +187,9 @@ impl Reader<'_> {
                             clock.timezone,
                             &inherited,
                         )?,
-                        format: clock.format.map_or_else(|| "%H:%M".to_owned(), |f| f.0),
+                        format: clock
+                            .format
+                            .map_or_else(|| WORLD_CLOCK_FORMAT.to_owned(), |f| f.0),
                     })
                 })
                 .collect::<Result<_, Invalid>>()?;

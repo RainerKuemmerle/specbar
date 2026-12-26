@@ -64,6 +64,11 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   (needs PipeWire's PulseAudio server or PulseAudio). A **microphone in use** icon can appear
   while a program records.
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
+- **On-screen display**, if you turn it on: a short popup with the level when the volume, a mute or
+  the brightness changes, by your keys or another program, so that you need no `swayosd` or `wob`
+  ([`[osd]`](docs/configuration.md#osd)).
+
+  <img src="docs/images/osd.png" width="320" alt="the on-screen display at the bottom of the screen: a speaker, a level bar and 60 %">
 - **Keep-awake**, if you add it: one click stops the screen from locking and turning off.
 - **Media**, if you add it: the title and artist of what a player plays (MPRIS), click to play or
   pause, wheel for the next or previous track ([`[media]`](docs/configuration.md#media)).
@@ -124,6 +129,10 @@ try it beside your bar first ([switching](docs/switching.md)).
   not run against the real service from a bar, on a real network or across a real suspend.
   The forecast panel, like the script, saw only made-up and recorded weather, in tests and in the
   headless rig; it was not tried on a real screen, with touch or against the real service.
+  The on-screen display was tried only in tests and the headless rig, with made-up sound servers
+  and backlights: never with real volume or brightness keys, a sound card, a laptop's backlight,
+  two real monitors or a lock screen. A sound server that sets a device's stored volume right
+  after the device appears, as at login, may make it show up then.
   The media item was tried only with made-up players, in tests and in the rig: never with a
   real player, a browser or a real `playerctld`, nor with a real touchpad.
   Brightness was tried only with a made-up backlight and a made-up logind, never a real one;

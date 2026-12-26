@@ -16,6 +16,8 @@ The first release. What was and was not tried is in the "Status" section of the 
 - Further items: workspace indicator, volume with a panel, microphone in use, brightness,
   keep-awake and media player.
 - With the IPC of a labwc fork: one taskbar box per workspace, and the keyboard layout.
+- An on-screen display, off unless turned on: the level when the volume, a mute or the
+  brightness changes, by keys or another program (`[osd]`).
 
 **Your own**
 

@@ -1096,19 +1096,32 @@ fn slot(advance: i32, metrics: LineMetrics) -> i32 {
     advance.max(metrics.height)
 }
 
-/// The battery's mark as the configuration turns it, and the size of a drawn one on its side:
+/// The battery's mark as the configuration turns it.
+struct BatteryMark {
+    mark: Mark,
+    color: Color,
+    /// Width and height of a drawn one on its side.
+    lying: Option<(i32, i32)>,
+}
+
 /// `across` is the room that the bar has for it, its thickness inside the panel's padding.
 fn battery_mark(
     config: &Config,
     axis: Axis,
     content: &Content<'_>,
     across: i32,
-) -> Option<(Mark, Color, Option<(i32, i32)>)> {
+) -> Option<BatteryMark> {
     let battery = &config.battery;
     let (mark, color) = content.battery.as_ref()?;
     let drawn = match mark {
         Mark::Symbol(symbol) if battery.orientation == Orientation::Horizontal => *symbol,
-        _ => return Some((mark.clone(), *color, None)),
+        _ => {
+            return Some(BatteryMark {
+                mark: mark.clone(),
+                color: *color,
+                lying: None,
+            });
+        }
     };
     let border = border_of(battery.background);
     let [x, y] = battery.padding.map(|p| p as i32);
@@ -1118,12 +1131,16 @@ fn battery_mark(
         (across - 2 * (border + x), i32::MAX)
     };
     let size = symbols::lying_size(content.battery_metrics.height, room);
-    Some((Mark::Symbol(drawn.lying()), *color, Some(size)))
+    Some(BatteryMark {
+        mark: Mark::Symbol(drawn.lying()),
+        color: *color,
+        lying: Some(size),
+    })
 }
 
 fn battery_length(config: &Config, axis: Axis, content: &Content<'_>, across: i32) -> i32 {
     let battery = &config.battery;
-    let Some((_, _, lying)) = battery_mark(config, axis, content, across) else {
+    let Some(BatteryMark { lying, .. }) = battery_mark(config, axis, content, across) else {
         return 0;
     };
     let frame = 2 * (battery.padding[1] as i32 + border_of(battery.background));
@@ -1201,7 +1218,8 @@ fn draw_battery(
 ) {
     let battery = &config.battery;
     let across = area.width;
-    let Some((mark, color, lying)) = battery_mark(config, axis, content, across) else {
+    let Some(BatteryMark { mark, color, lying }) = battery_mark(config, axis, content, across)
+    else {
         return;
     };
     push_box(scene, battery.background, rect, state);

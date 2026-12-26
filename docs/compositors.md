@@ -22,7 +22,9 @@ What is worth knowing:
 - **sway and niri** hand a popup the keyboard only if the bar asks for it. So while a menu, the
   calendar or a panel is open, the bar's surface asks for the keyboard for itself
   (`exclusive`), and gives it back when the popup closes. The window that had it gets it again.
-  After a click on the empty desktop no window has it, with or without the bar.
+  After a click on the empty desktop no window has it, with or without the bar. In sway the same
+  happens if the window that had the keyboard closes while a popup is open: click a window to
+  go on.
 - **Keep-awake** asks for an idle inhibitor in all four; whether an idle daemon then waits was
   not tried outside labwc.
 - **Wayfire** 0.10.1 has no `ext-workspace-v1`, so there is no workspace indicator, and no

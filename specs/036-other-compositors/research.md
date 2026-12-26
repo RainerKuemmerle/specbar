@@ -35,6 +35,11 @@ same as with the request left out. So no compositor is detected.
 - sway: after a click on the empty desktop closes a popup, no window has the keyboard, with or
   without the request; with it, `wl_keyboard.leave` comes only with the next focus. A new window,
   a click on a window or a switch of workspace take it.
+- sway: if the window that had the keyboard closes while a popup is open, closing the popup
+  leaves no window focused; without the request another window would have had it at once.
+- labwc: an exclusive layer surface keeps other windows from taking the keyboard. So does a
+  popup's grab, and a new window, a request to activate one, the window switcher's keys and a
+  close while a popup was open ended with the same focus as with the request left out.
 - niri: after a client destroys its grabbing popup itself, the first pointer motion is lost.
   Nothing with a mouse; a rig has to move twice.
 - Wayfire: without a background program, old pictures of a moved bar stay on the empty desktop.

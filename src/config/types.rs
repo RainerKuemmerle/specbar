@@ -742,3 +742,81 @@ impl Config {
         self.osd.show.contains(&what)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::config::{Config, Edge, Item};
+
+    #[test]
+    fn a_monitor_section_starts_from_the_general_panel() {
+        let config = Config::parse(
+            r#"
+            [panel]
+            position = "top"
+            items = ["clock", "button:a"]
+            spacing = 7
+            [button.a]
+            glyph = "a"
+            command = "true"
+            [[monitor]]
+            name = "DP-1"
+            size = 30
+            items = ["button:a", "taskbar"]
+            [[monitor]]
+            description = "Dell U2720Q"
+            position = "left"
+            [[monitor]]
+            name = "HDMI-A-1"
+            description = "Acme"
+            bar = false
+            "#,
+        )
+        .unwrap();
+        assert_eq!(config.monitor_for("DP-1", "Dell U2720Q X (DP-1)"), Some(0));
+        assert_eq!(config.monitor_for("DP-2", "Dell U2720Q X (DP-2)"), Some(1));
+        assert_eq!(config.monitor_for("HDMI-A-1", "Acme 1"), Some(2));
+        assert_eq!(config.monitor_for("HDMI-A-1", "Other"), None);
+        assert_eq!(config.monitor_for("DP-3", ""), None);
+
+        let first = config.monitors[0].panel.as_ref().unwrap();
+        assert_eq!((first.position, first.size), (Edge::Top, 30));
+        assert_eq!(first.items, [Item::Buttons(1), Item::Taskbar]);
+        assert_eq!(first.spacing, 7);
+        let second = config.monitors[1].panel.as_ref().unwrap();
+        assert_eq!((second.position, second.size), (Edge::Left, 42));
+        assert_eq!(second.items, config.panel.items);
+        assert_eq!(config.monitors[2].panel, None);
+        assert_eq!(config.button_boxes, [["a"], ["a"]]);
+        assert!(config.shows(Item::Taskbar));
+        assert!(!config.shows(Item::Tray));
+        assert_eq!(&config.for_monitor(0).panel, first);
+    }
+
+    #[test]
+    fn a_monitor_follows_its_own_size_and_direction() {
+        let file = "[panel]\nsize = 42\n[launcher]\nspacing = 3\n\
+                    [[monitor]]\nname = \"a\"\nsize = 84\n\
+                    [[monitor]]\nname = \"b\"\nposition = \"top\"\nsize = 24\n\
+                    [[monitor]]\nname = \"c\"\nposition = \"right\"\n\
+                    [[monitor]]\nname = \"d\"\nbar = false\nsize = 84\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.launcher.icon_size, 24);
+        let thick = config.for_monitor(0);
+        assert_eq!((thick.panel.size, thick.panel.spacing), (84, 4));
+        assert_eq!((thick.launcher.icon_size, thick.launcher.spacing), (48, 3));
+        let flat = config.for_monitor(1);
+        assert_eq!((flat.panel.size, flat.panel.position), (24, Edge::Top));
+        assert_eq!(flat.launcher.icon_size, 14);
+        assert_eq!(flat.clock.horizontal_lines[0].font.size, 7.5);
+        let same = config.for_monitor(2);
+        assert_eq!(same.panel.position, Edge::Right);
+        assert_eq!(same.launcher.icon_size, 24);
+        assert_eq!(config.monitors[3].panel, None);
+        // The general size, which a section without one inherits, scales too.
+        let file = "[panel]\nsize = 84\n[[monitor]]\nname = \"a\"\nsize = 42\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.launcher.icon_size, 48);
+        let back = config.for_monitor(0);
+        assert_eq!((back.launcher.icon_size, back.panel.spacing), (24, 2));
+    }
+}

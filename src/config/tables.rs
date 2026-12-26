@@ -432,3 +432,105 @@ pub(super) struct FilePaint {
     pub(super) fill: Option<Spanned<ColorRef>>,
     pub(super) border: Option<Spanned<ColorRef>>,
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::config::error;
+    use crate::config::{ClockClick, Config, Item};
+
+    #[test]
+    fn errors_name_line_and_key() {
+        for (text, line, key) in [
+            ("[panel]\nwidht = 1\n", "line 2", "widht"),
+            ("[panle]\n", "line 1", "panle"),
+            ("[panel]\nwidth = 0\n", "line 2", "width"),
+            ("[panel]\nsize = 0\n", "line 2", "size"),
+            ("[panel]\nsize = 30\nwidth = 30\n", "line 3", "panel.size"),
+            ("[panel]\nposition = \"middle\"\n", "line 2", "position"),
+            (
+                "[battery]\norientation = \"flat\"\n",
+                "line 2",
+                "orientation",
+            ),
+            (
+                "[clock]\nhorizontal_lines = []\n",
+                "line 2",
+                "clock.horizontal_lines",
+            ),
+            ("[panel]\nwidth = \"42\"\n", "line 2", "width"),
+            ("[panel]\npadding = [1, -1]\n", "line 2", "padding"),
+            ("[panel]\nitems = [\"clok\"]\n", "line 2", "items"),
+            ("[clock]\n\ncolor = \"red\"\n", "line 3", "color"),
+            (
+                "[clock]\nbackground = \"nope\"\n",
+                "line 2",
+                "clock.background",
+            ),
+            (
+                "[panel]\nbackground = \"nope\"\n",
+                "line 2",
+                "panel.background",
+            ),
+            ("[clock]\nlines = []\n", "line 2", "clock.lines"),
+            (
+                "[panel]\nhover_icon_asb = [101, 0, 0]\n",
+                "line 2",
+                "hover_icon_asb",
+            ),
+            ("[launcher]\nicon_asb = [100, 0]\n", "line 2", "icon_asb"),
+            ("[launcher]\nicon_size = 0\n", "line 2", "icon_size"),
+            ("[launcher]\nterminal = []\n", "line 2", "launcher.terminal"),
+            (
+                "[launcher]\nicon_background = \"no\"\n",
+                "line 2",
+                "launcher.icon_background",
+            ),
+            (
+                "[clock]\nlines = [{ format = \"%H:%\", font = \"a 8\" }]\n",
+                "line 2",
+                "format",
+            ),
+            (
+                "[clock]\nlines = [{ format = \"%H\", font = \"9\" }]\n",
+                "line 2",
+                "font",
+            ),
+            (
+                "[taskbar]\nmouse_left = \"minimize\"\n",
+                "line 2",
+                "mouse_left",
+            ),
+            ("[taskbar]\ntask_size = 0\n", "line 2", "task_size"),
+            (
+                "[taskbar]\nactive_background = \"no\"\n",
+                "line 2",
+                "taskbar.active_background",
+            ),
+            ("[background.box]\nfil = \"#000000\"\n", "line 2", "fil"),
+            (
+                "[background.box]\nhover = { fill = \"#00\" }\n",
+                "line 2",
+                "fill",
+            ),
+        ] {
+            let error = error(text);
+            assert!(error.contains(line), "{text:?}: {error}");
+            assert!(error.contains(key), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn keys_override_the_defaults_one_by_one() {
+        let config = Config::parse(
+            "[panel]\nwidth = 50\nitems = [\"clock\"]\n[clock]\npadding = [3, 4]\ncommand = \"\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.panel.size, 50);
+        assert_eq!(config.panel.items, [Item::Clock]);
+        assert_eq!(config.panel.spacing, 2);
+        assert_eq!(config.clock.padding, [3, 4]);
+        assert_eq!(config.clock.command, ClockClick::Nothing);
+        // What is not set follows the size.
+        assert_eq!(config.clock.lines[0].font.size, 9.5);
+    }
+}

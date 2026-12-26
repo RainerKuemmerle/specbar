@@ -205,3 +205,58 @@ impl<'de> Deserialize<'de> for Format {
         Ok(Self(format))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::config::error;
+    use crate::config::{ButtonFace, Config, Font};
+
+    #[test]
+    fn a_font_without_a_size_takes_that_of_its_place() {
+        let font = |family: &str, size| Font {
+            family: family.to_owned(),
+            size,
+        };
+        let file = "[panel]\nsize = 84\n\
+                    [battery]\nfont = \"Ubuntu Mono\"\n\
+                    [volume]\nfont = \" Symbols Nerd Font Mono \"\n\
+                    [menu]\nfont = \"Liberation Sans\"\n\
+                    [calendar]\nheader_font = \"Sans\"\n\
+                    [button.b]\nglyph = \"g\"\nfont = \"Sans\"\ncommand = \"c\"\n\
+                    [script.s]\nexec = \"c\"\nfont = \"Sans\"\n\
+                    [clock]\nlines = [{ format = \"%d\", font = \"Sans\" }, \
+                    { format = \"%H\", font = \"IBM 3270 12\" }, \
+                    { format = \"%M\", font = \"Sans\" }]\n";
+        let config = Config::parse(file).unwrap();
+        assert_eq!(config.battery.font, font("Ubuntu Mono", 30.0));
+        assert_eq!(config.volume.font, font("Symbols Nerd Font Mono", 40.0));
+        assert_eq!(config.volume.panel_points, 16.0);
+        // A popup's stays.
+        assert_eq!(config.menu.font, font("Liberation Sans", 10.0));
+        assert_eq!(config.calendar.header_font, font("Sans", 10.0));
+        let ButtonFace::Glyph { font: button, .. } = &config.buttons["b"].face else {
+            panic!("a glyph");
+        };
+        assert_eq!(*button, font("Sans", 40.0));
+        assert_eq!(config.scripts["s"].font, font("Sans", 18.0));
+        let lines: Vec<_> = config
+            .clock
+            .lines
+            .iter()
+            .map(|l| (&l.font, l.fit))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (&font("Sans", 16.0), true),
+                (&font("IBM 3270", 12.0), false),
+                // As the built-in line there is none of: the last one's.
+                (&font("Sans", 18.0), true),
+            ]
+        );
+        for bad in ["", "12", "Sans 0", "Sans 201", "IBM 3270", "Sans -1"] {
+            let what = error(&format!("[battery]\nfont = \"{bad}\""));
+            assert!(what.contains("invalid font"), "{bad:?}: {what}");
+        }
+    }
+}

@@ -162,8 +162,12 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   built from `Config` in `App::new` must be rebuilt in `App::apply`. `App::sections` has one
   `Config` per `[[monitor]]`, chosen by `bar_config(bar)`
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
-- `src/config.rs`: the TOML file and the defaults (`examples/config.toml` must equal them);
-  format in `docs/configuration.md`
+- `src/config/`: the TOML file, its defaults and checks (`examples/config.toml` must equal the
+  defaults); format in `docs/configuration.md`. `types.rs` is what the bar uses, `defaults.rs`
+  every default (also those of `[button.NAME]` and `[script.NAME]`), `tables.rs` and `values.rs`
+  the file as written (serde). `read/` reads and checks: `mod.rs` has the entry points and calls
+  one method of `Reader` per table, in the order in which mistakes are reported; the other files
+  there hold those methods, by kind
 - `src/sizes.rs`: the one rule for sizes that follow `panel.size`, and fitting a clock line to a
   narrow bar. A new length or font on the bar gets its default through `Sizes` in
   `Config::themed`, is commented out in `examples/config.toml` (a font there is given without a
@@ -175,9 +179,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   checks them), never a literal in a module; take `&Words`. An example script's words are in
   `examples/scripts/translations/` (every language, same checks), found beside the script as any
   script's are. `build.rs` lists the files
-- `src/theme.rs`: the palette and the reader of theme files; nothing after `config.rs`
+- `src/theme.rs`: the palette and the reader of theme files; nothing after `config/`
   knows of them. A new default colour is a role in `themes/default.toml` (and in Catppuccin's
-  names in `themes/catppuccin-mocha.toml`), never a literal in `config.rs`
+  names in `themes/catppuccin-mocha.toml`), never a literal in `config/`
 - `themes/`: the built-in themes, in the format of a user's theme file; `build.rs` embeds and
   lists them, so a new one is a file. `tests/data/theme-colours.txt` holds the colours of the
   first five: change it only with a colour that is meant to change
@@ -296,7 +300,8 @@ panel (`script_panel.rs`), the
 
 ## Adding a module
 
-Add an `Item` to `config.rs` with its table, give it a length and a draw arm in `layout.rs`
+Add an `Item` to `config/types.rs` (and its name to `ITEMS`) with its table (its type there, its
+defaults in `defaults.rs`, its keys in `tables.rs`, its reading in `read/`), give it a length and a draw arm in `layout.rs`
 (registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
 `App::dirty` when its state changes; bars are redrawn only if their scene differs.
 A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a

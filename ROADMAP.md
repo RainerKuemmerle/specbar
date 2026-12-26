@@ -10,29 +10,12 @@ feature in [specs/](specs/), and is taken out here. What works today is under "S
 
 Ideas and reports are welcome as [issues](https://github.com/RainerKuemmerle/specbar/issues).
 
-## M27: Split the configuration code
-
-`src/config.rs` is about 3,900 lines, a tenth of the code, of which about 900 are tests. Nothing
-changes for users.
-
-- [ ] `src/config.rs` becomes `src/config/`: the types that the bar uses, the defaults, the tables as
-      written in the file, and reading and checking them, each in a file of its own with its tests
-- [ ] The long function that builds the configuration has one part per table (`[battery]`,
-      `[script.NAME]`, ...)
-- [ ] A default is written in one place only, as the backgrounds are; look for others that
-      are set twice
-- [ ] The rest of the code still uses `config::...` as before
-- [ ] Same defaults, same messages with the same line numbers: the tests pass without being changed,
-      and the screenshots differ only in the clock
-- [ ] Size of the program, start-up time and memory are not worse
-- [ ] "Layout" in `CLAUDE.md` names the new files
-
 ## M28: Better checking of the configuration
 
 A mistake in the file is easy to find and to correct. Today specbar stops at the first mistake; those
 in the form of the file are shown with the line and a mark below it, those in the meaning (an unknown
 item, background or theme) only with the line number; and a running bar reports a bad file only on
-standard error, which hardly anybody sees. After M27, which splits the code this changes.
+standard error, which hardly anybody sees.
 
 - [ ] All mistakes of a file at once, in the order of its lines, not only the first. After a syntax
       error, which leaves the rest unreadable, only that one

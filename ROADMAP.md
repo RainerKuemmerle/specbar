@@ -10,29 +10,6 @@ feature in [specs/](specs/), and is taken out here. What works today is under "S
 
 Ideas and reports are welcome as [issues](https://github.com/RainerKuemmerle/specbar/issues).
 
-## M26: Three months and a whole year in the calendar
-
-A middle click on the clock opens three months, a right click the whole year; a left click opens one
-month as before.
-
-- [ ] `middle_command` and `right_command` in `[clock]`, as buttons and scripts have them. Like
-      `command` they take the built-in calendar or a command: `"calendar"`, `"calendar:3"`,
-      `"calendar:12"`, `""` for none. By default middle is three months and right the year
-- [ ] Three months: the previous, the current and the next, side by side, today marked. Arrows, wheel
-      and keys move by one month
-- [ ] Twelve months: January to December of one year, the year as the title. They move by one year
-- [ ] The same week numbers, weekend colours, first weekday, grid and click to copy a day as with one
-      month. Days of neighbouring months are not repeated in every month: they stay empty
-- [ ] The view fits the screen: the year in as many columns as there is room for (4 x 3, 3 x 4, 6 x 2),
-      then without week numbers and with smaller text, before anything is cut off. Tried at 1280x720,
-      at scale 1.5 and with a bar on each edge
-- [ ] The further clocks of other zones once below, not under each month
-- [ ] A click of another button while the calendar is open changes the view; the same button closes it
-- [ ] Opening the year is not noticeably slower than one month: measured, with the memory it takes
-- [ ] The left click's calendar looks as before, to the pixel
-- [ ] Tests, guide, `docs/from-tint2.md`, screenshots of both views, translations if there are new
-      words, changelog
-
 ## M27: Split the configuration code
 
 `src/config.rs` is about 3,900 lines, a tenth of the code, of which about 900 are tests. Nothing

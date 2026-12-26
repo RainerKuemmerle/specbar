@@ -1397,7 +1397,9 @@ your buttons (their `tooltip`), workspace cells (the name), tray icons (the titl
 | `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the border |
 | `spacing` | integer, 0 to 1000 | `0` | `2` | Space between lines |
 | `color` | colour | `"text"` | `"#ffcc00"` | Colour of the text, and of `+N` |
-| `command` | string | `"calendar"` | `"gsimplecal"` | What a left click does: `"calendar"` opens the built-in [calendar](#calendar), `""` does nothing, anything else is run by `sh -c` |
+| `command` | string | `"calendar"` | `"gsimplecal"` | What a left click does: `"calendar"` opens the built-in [calendar](#calendar) with one month, `"calendar:3"` with three, `"calendar:12"` with a year, `""` does nothing, anything else is run by `sh -c` |
+| `middle_command` | string | `"calendar:3"` | `""` | The same for a middle click |
+| `right_command` | string | `"calendar:12"` | `"gsimplecal"` | The same for a right click |
 | `timezone` | time zone | `""` | `"America/New_York"` | Of the clock, its tooltip and the calendar. See [time zones](#time-zones) |
 | `tooltip_timezone` | time zone | `""` | `"Asia/Tokyo"` | Of the tooltip; `""` for `timezone` |
 | `locale` | locale | `""` | `"de_DE"` | Language of month and day names (`%a %A %b %B`) on the clock, in its tooltip and in the calendar. `""` for that of the [bar's language](#language): English names on the clock of an English bar |
@@ -1432,16 +1434,28 @@ font = "Liberation Sans 10"
 
 ## `[calendar]`
 
-A left click on the clock opens a month beside the bar (with `clock.command = "calendar"`, the
-default). Today is marked, weekends have a colour, and the column at the left has the week
-numbers. It closes on Escape, on a click elsewhere or on the clock again.
+A left click on the clock opens a month beside the bar, a middle click three months (the one
+before, this one and the next) and a right click January to December of this year, as
+[`clock.command`](#clock), `middle_command` and `right_command` say by default. Today is marked,
+weekends have a colour, and the column at the left of a month has the week numbers. It closes on
+Escape, on a click elsewhere (not in Wayfire) or on the same button on the clock again; another
+button of the clock changes the view.
 
-- The arrows and the wheel change the month; a click on the title goes back to today.
-- Keys: Left or Page Up and Right or Page Down change the month, Up and Down the year, Home goes
-  back to today.
+- The arrows and the wheel move by one month, in the view of a year by one year; a click on the
+  title goes back to today.
+- Keys: Left or Page Up and Right or Page Down do as the arrows, Up and Down move by a year, Home
+  goes back to today.
+- With several months each shows its own days only, and the further clocks are below all of them,
+  once.
 - A click on a day copies its date (`date_format`) to the clipboard; the title shows the text for
   a moment. specbar holds the clipboard, so the date can be pasted until something else is copied
   or specbar ends; a clipboard manager keeps it longer.
+
+Several months are never larger than the room that the bar leaves of its screen. A year takes 4,
+3, 6 or 2 columns, whichever fits first. Where none does, the week numbers go, then the text gets
+smaller (down to 6 points), then the weekday names shorter. On a screen too small even for that a
+right click shows three months, on top of each other if need be, and at last one, as a left click
+does. One month is always as large as configured.
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|

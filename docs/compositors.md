@@ -27,6 +27,8 @@ What is worth knowing:
   go on.
 - **Keep-awake** asks for an idle inhibitor in all four; whether an idle daemon then waits was
   not tried outside labwc.
+- In **Wayfire** a click on the empty desktop does not close the calendar; Escape or a click on
+  the clock does.
 - **Wayfire** 0.10.1 has no `ext-workspace-v1`, so there is no workspace indicator, and no
   `xdg_activation_v1`, so what the bar starts may not get the focus. Without a wallpaper
   program, parts of the bar's old picture stayed on the empty desktop after it moved to another

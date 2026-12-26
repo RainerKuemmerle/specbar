@@ -9,11 +9,15 @@ use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use common::session::{LEFT, Popups, REGISTRY, RIGHT, Request, SERVER, Session};
+use common::session::{HEIGHT, LEFT, MIDDLE, Popups, REGISTRY, RIGHT, Request, SERVER, Session};
 use common::{Fake, event};
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
-use specbar::calendar::{self, Month};
+use specbar::calendar::view::{self, Geometry, Hit, Page};
+use specbar::calendar::{self, Month, Months};
+use specbar::config::Config;
+use specbar::locale::Names;
+use specbar::text::Text;
 
 /// Of the compositor's requests and events.
 const DESTROY: u16 = 0;
@@ -111,11 +115,15 @@ impl Test {
     }
 
     fn click_at_clock(&mut self) -> Vec<Request> {
+        self.click_clock_with(LEFT)
+    }
+
+    fn click_clock_with(&mut self, button: u32) -> Vec<Request> {
         self.session.over_y(CLOCK);
         // The tooltip comes up before the click, as it can on a busy machine.
         let mut requests = self.session.drain();
-        self.session.button(LEFT, true);
-        self.session.button(LEFT, false);
+        self.session.button(button, true);
+        self.session.button(button, false);
         requests.extend(self.session.drain());
         requests
     }
@@ -156,8 +164,17 @@ impl Test {
 
     /// Clicks the clock, and places and draws the calendar.
     fn open(&mut self) -> Calendar {
-        let requests = self.click_at_clock();
-        let (xdg, calendar) = self.asked_for(&requests).expect("no calendar");
+        self.open_with(LEFT)
+    }
+
+    fn open_with(&mut self, button: u32) -> Calendar {
+        let requests = self.click_clock_with(button);
+        self.place(&requests)
+    }
+
+    /// Places and draws the calendar that `requests` ask for.
+    fn place(&mut self, requests: &[Request]) -> Calendar {
+        let (xdg, calendar) = self.asked_for(requests).expect("no calendar");
         self.session.popup_surfaces.push(calendar.surface);
         let size = [0, 0, calendar.width, calendar.height];
         event(&mut self.session.peer, calendar.popup, 0, &size);
@@ -200,7 +217,11 @@ impl Test {
 
     /// Clicks the day at `n` and returns the source of the clipboard.
     fn copy(&mut self, calendar: &Calendar, n: usize) -> u32 {
-        let requests = self.click(calendar, calendar.day(n));
+        self.copy_at(calendar, calendar.day(n))
+    }
+
+    fn copy_at(&mut self, calendar: &Calendar, at: (u32, u32)) -> u32 {
+        let requests = self.click(calendar, at);
         let source = requests
             .iter()
             .find(|r| (r.0, r.1) == (self.manager, 0))
@@ -225,7 +246,12 @@ impl Test {
 
     /// What the day at `n` puts on the clipboard.
     fn paste(&mut self, calendar: &Calendar, n: usize) -> String {
-        let source = self.copy(calendar, n);
+        self.paste_at(calendar, calendar.day(n))
+    }
+
+    /// What a click at `at` puts on the clipboard.
+    fn paste_at(&mut self, calendar: &Calendar, at: (u32, u32)) -> String {
+        let source = self.copy_at(calendar, at);
         let (mut read, write) = std::io::pipe().unwrap();
         self.send(source, write.into());
         self.session.drain();
@@ -662,6 +688,20 @@ fn system_zone(offset: i32) -> (Test, std::path::PathBuf) {
 
 #[test]
 fn midnight_passes_while_it_is_open() {
+    midnight_passes(LEFT);
+}
+
+#[test]
+fn midnight_passes_while_three_months_are_open() {
+    midnight_passes(MIDDLE);
+}
+
+#[test]
+fn midnight_passes_while_a_year_is_open() {
+    midnight_passes(RIGHT);
+}
+
+fn midnight_passes(button: u32) {
     // The offset that makes it some seconds before midnight now.
     let now = jiff::Timestamp::now().as_second();
     let wait: i64 = 6;
@@ -673,7 +713,7 @@ fn midnight_passes_while_it_is_open() {
     }
     let midnight = now + wait;
     let (mut test, _) = system_zone(offset);
-    let calendar = test.open();
+    let calendar = test.open_with(button);
     // Nothing is drawn again while the day stays, although the clock ticks.
     std::thread::sleep(Duration::from_millis(1200));
     let requests = test.session.drain();
@@ -731,4 +771,291 @@ fn a_command_runs_in_its_place() {
         std::thread::sleep(Duration::from_millis(10));
     }
     test.end();
+}
+
+/// The calendar of the views of several months, worked out as the bar does: with names that do
+/// not follow the machine's language.
+struct Expected {
+    config: Config,
+    names: Names,
+    at: Geometry,
+}
+
+const ENGLISH: &str = "locale = \"en_US\"\ntimezone = \"UTC\"\n";
+
+impl Expected {
+    /// Beside the bar of the fake session, on an output of this size.
+    fn new(months: Months, output: (i32, i32)) -> Self {
+        let config = Config::parse(&format!("{CALENDAR}{ENGLISH}")).unwrap();
+        let names = Names::find("en_US").unwrap();
+        let room = (output.0 - 42, HEIGHT as i32);
+        let at = view::fit(
+            &config.calendar,
+            &names,
+            &[],
+            120,
+            &mut Text::default(),
+            months,
+            room,
+        );
+        Self { config, names, at }
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (self.at.size.0 as u32, self.at.size.1 as u32)
+    }
+
+    /// Where `hit` is while `month` is the one turned to.
+    fn find(&self, month: Month, hit: Hit) -> (u32, u32) {
+        let page = Page {
+            month,
+            today: today(),
+            hover: None,
+            copied: None,
+            clocks: &[],
+        };
+        let shown = view::view(&self.config.calendar, &self.names, &self.at, &page);
+        let (rect, _) = shown.hits.iter().find(|h| h.1 == hit).expect("not shown");
+        (
+            (rect.x + rect.width / 2) as u32,
+            (rect.y + rect.height / 2) as u32,
+        )
+    }
+
+    /// Clicks the day `date` of the calendar, which is shown while `month` is turned to, and
+    /// checks that this is the date copied.
+    fn check(&self, test: &mut Test, calendar: &Calendar, month: Month, date: Date) {
+        let at = self.find(month, Hit::Day(date));
+        assert_eq!(test.paste_at(calendar, at), date.to_string(), "{month:?}");
+    }
+}
+
+/// The 15th of the month.
+fn mid(month: Month) -> Date {
+    jiff::civil::date(month.year, month.month, 15)
+}
+
+/// The size of the output that the fake session does not tell.
+const UNTOLD: (i32, i32) = (1024, 600);
+
+fn size(calendar: &Calendar) -> (u32, u32) {
+    (calendar.width, calendar.height)
+}
+
+fn views() -> Test {
+    Test::start(&format!("{CALENDAR}{ENGLISH}"), Fake::new())
+}
+
+#[test]
+fn three_buttons_open_one_three_and_twelve_months() {
+    let mut test = views();
+    let mut sizes = Vec::new();
+    for (button, months) in [
+        (LEFT, Months::One),
+        (MIDDLE, Months::Three),
+        (RIGHT, Months::Twelve),
+    ] {
+        let calendar = test.open_with(button);
+        let expected = Expected::new(months, UNTOLD);
+        assert_eq!(expected.at.months, months);
+        assert_eq!(size(&calendar), expected.size(), "{months:?}");
+        sizes.push(size(&calendar));
+        // Today is there to be copied.
+        let month = Month::of(today());
+        expected.check(&mut test, &calendar, month, today());
+        test.key(ESC);
+    }
+    sizes.dedup();
+    assert_eq!(sizes.len(), 3, "{sizes:?}");
+    test.end();
+}
+
+#[test]
+fn another_button_changes_the_view_and_the_same_one_closes() {
+    let mut test = views();
+    let mut calendar = test.open();
+    for (button, months) in [
+        (MIDDLE, Months::Three),
+        (RIGHT, Months::Twelve),
+        (LEFT, Months::One),
+        (RIGHT, Months::Twelve),
+    ] {
+        test.session.pointer(1, &[1, calendar.surface]);
+        let requests = test.click_clock_with(button);
+        assert!(closed(&requests, &calendar), "{months:?}");
+        // The bar keeps the keyboard for the new one.
+        assert!(!keyboard(&test, &requests).contains(&NONE));
+        calendar = test.place(&requests);
+        assert_eq!(size(&calendar), Expected::new(months, UNTOLD).size());
+    }
+    test.session.pointer(1, &[1, calendar.surface]);
+    let requests = test.click_clock_with(RIGHT);
+    assert!(closed(&requests, &calendar));
+    assert!(test.asked_for(&requests).is_none(), "opened again");
+    test.end();
+}
+
+#[test]
+fn a_button_with_a_command_or_none_only_closes() {
+    let fake = Fake::new();
+    let ran = fake.file("ran");
+    let config = format!(
+        "{CALENDAR}{ENGLISH}[clock]\nmiddle_command = \"touch {}\"\nright_command = \"\"\n",
+        ran.display()
+    );
+    let mut test = Test::start(&config, fake);
+    for button in [MIDDLE, RIGHT] {
+        let calendar = test.open();
+        test.session.pointer(1, &[1, calendar.surface]);
+        let requests = test.click_clock_with(button);
+        assert!(closed(&requests, &calendar), "{button:#x}");
+        assert!(test.asked_for(&requests).is_none());
+    }
+    assert!(!ran.exists(), "the press that closed ran the command");
+    // Without a calendar open each button does what it says.
+    let requests = test.click_clock_with(RIGHT);
+    assert!(test.asked_for(&requests).is_none());
+    test.click_clock_with(MIDDLE);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !ran.exists() {
+        assert!(Instant::now() < deadline, "not run");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    test.end();
+}
+
+#[test]
+fn three_months_move_by_one() {
+    let mut test = views();
+    let expected = Expected::new(Months::Three, UNTOLD);
+    let calendar = test.open_with(MIDDLE);
+    let now = Month::of(today());
+    // The first and the last month tell where it is.
+    let check = |test: &mut Test, by: i32| {
+        let month = now.plus(by);
+        for day in [mid(month.plus(-1)), mid(month.plus(1))] {
+            expected.check(test, &calendar, month, day);
+        }
+    };
+    check(&mut test, 0);
+    test.click(&calendar, expected.find(now, Hit::Next));
+    check(&mut test, 1);
+    let back = expected.find(now.plus(1), Hit::Previous);
+    test.click(&calendar, back);
+    test.click(&calendar, back);
+    check(&mut test, -1);
+    test.click(&calendar, expected.find(now.plus(-1), Hit::Title));
+    check(&mut test, 0);
+    test.wheel(&calendar, 2);
+    check(&mut test, 2);
+    for (key, by) in [
+        (HOME, 0),
+        (RIGHTWARDS, 1),
+        (PAGEUP, 0),
+        (LEFTWARDS, -1),
+        (DOWN, 11),
+        (UP, -1),
+        (HOME, 0),
+    ] {
+        test.key(key);
+        check(&mut test, by);
+    }
+    test.end();
+}
+
+#[test]
+fn a_year_moves_by_a_year() {
+    let mut test = views();
+    let expected = Expected::new(Months::Twelve, UNTOLD);
+    let calendar = test.open_with(RIGHT);
+    let now = Month::of(today());
+    let check = |test: &mut Test, by: i16| {
+        let year = now.year + by;
+        for (month, day) in [(1, 1), (12, 31)] {
+            let date = jiff::civil::date(year, month, day);
+            expected.check(test, &calendar, Month { year, month }, date);
+        }
+    };
+    check(&mut test, 0);
+    test.click(&calendar, expected.find(now, Hit::Next));
+    check(&mut test, 1);
+    test.click(&calendar, expected.find(now, Hit::Previous));
+    test.click(&calendar, expected.find(now, Hit::Previous));
+    check(&mut test, -1);
+    test.click(&calendar, expected.find(now, Hit::Title));
+    check(&mut test, 0);
+    test.wheel(&calendar, -2);
+    check(&mut test, -2);
+    for (key, by) in [
+        (HOME, 0),
+        (RIGHTWARDS, 1),
+        (DOWN, 2),
+        (PAGEUP, 1),
+        (LEFTWARDS, 0),
+        (UP, -1),
+        (HOME, 0),
+    ] {
+        test.key(key);
+        check(&mut test, by);
+    }
+    // Copying leaves the size and the year as they are.
+    let requests = test.key(RIGHTWARDS);
+    assert!(requests.iter().all(|r| (r.0, r.1) != (calendar.popup, 2)));
+    check(&mut test, 1);
+    test.end();
+}
+
+#[test]
+fn the_views_fit_the_output() {
+    for output in [(1920, 1080), (500, 700)] {
+        let mut test = views();
+        let wl_output = test.session.output;
+        let words = [1, output.0 as u32, output.1 as u32, 60_000];
+        event(&mut test.session.peer, wl_output, 1, &words);
+        event(&mut test.session.peer, wl_output, 2, &[]);
+        test.session.drain();
+        for (button, months) in [(MIDDLE, Months::Three), (RIGHT, Months::Twelve)] {
+            let calendar = test.open_with(button);
+            let expected = Expected::new(months, output);
+            assert_eq!(size(&calendar), expected.size(), "{output:?} {months:?}");
+            assert!(calendar.width <= output.0 as u32 - 42);
+            assert!(calendar.height <= HEIGHT);
+            test.key(ESC);
+        }
+        test.end();
+    }
+}
+
+#[test]
+fn a_reload_changes_what_a_button_opens() {
+    let mut test = views();
+    let config = format!(
+        "[panel]\nitems = [\"clock\"]\n{CALENDAR}{ENGLISH}[clock]\ncommand = \"calendar:12\"\n"
+    );
+    test.session.save(&config);
+    std::thread::sleep(Duration::from_millis(300));
+    test.session.drain();
+    let calendar = test.open();
+    assert_eq!(
+        size(&calendar),
+        Expected::new(Months::Twelve, UNTOLD).size()
+    );
+    test.end();
+}
+
+#[test]
+fn a_calendar_that_there_is_not_is_an_error_of_the_configuration() {
+    let fake = Fake::new();
+    let config = fake.file("config.toml");
+    std::fs::write(&config, "[clock]\nright_command = \"calendar:6\"\n").unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_specbar"))
+        .arg("-c")
+        .arg(&config)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("line 2: clock.right_command"), "{said}");
 }

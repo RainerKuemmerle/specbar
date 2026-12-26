@@ -21,11 +21,12 @@ use wayland_client::{
 };
 use zruntime::{Runtime, Shared};
 
-use super::App;
+use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, output_size};
 use crate::calendar::view::{self, Geometry, Hit, Page, View};
-use crate::calendar::{self, Month};
+use crate::calendar::{self, Month, Months};
 use crate::clipboard::Sends;
 use crate::clock;
+use crate::config::{ClockClick, Item};
 use crate::layout::ItemId;
 use crate::locale::Names;
 use crate::pointer::Scroll;
@@ -35,6 +36,8 @@ use crate::wayland::popup::{self, Kind, Parent, Place, Popup};
 const FIRST_ID: u32 = 1 << 30;
 /// How long the title shows what was copied.
 const COPIED: Duration = Duration::from_millis(1500);
+/// The size assumed of an output that has said no mode.
+const FALLBACK_OUTPUT: (i32, i32) = (1024, 600);
 /// Of the text that goes to the clipboard.
 const MAX_COPY: usize = 1024;
 /// What the copied date is offered as.
@@ -57,10 +60,13 @@ const KEY_PAGEDOWN: u32 = 109;
 
 struct Open {
     bar: u32,
+    /// What was clicked for; fewer may be shown where there is no room.
+    asked: Months,
     popup: Popup,
     geometry: Geometry,
     scale: u32,
-    /// The month chosen; `None` for today's, also after midnight.
+    /// The month chosen, the middle one of three or any of a year; `None` for today's, also
+    /// after midnight.
     month: Option<Month>,
     /// As last drawn.
     view: View,
@@ -186,11 +192,37 @@ impl App {
         clocks.map(|c| clock::step_of(&c.format)).min()
     }
 
-    /// Opens the calendar beside the item of the bar under the pointer, for the click of
-    /// `serial` and `seat`.
+    /// What a click with `button` on the clock does.
+    pub(super) fn clock_click(&self, button: u32) -> Option<&ClockClick> {
+        let clock = &self.config.clock;
+        match button {
+            BTN_LEFT => Some(&clock.command),
+            BTN_MIDDLE => Some(&clock.middle_command),
+            BTN_RIGHT => Some(&clock.right_command),
+            _ => None,
+        }
+    }
+
+    /// Whether `button`, down on the bar while the calendar is open, asks for another view of
+    /// it: on the clock of its bar, with other months than were asked for.
+    pub(super) fn calendar_switches(&self, button: u32) -> bool {
+        let (Some(open), Some((bar, item))) = (&self.calendar.open, self.pointer.over()) else {
+            return false;
+        };
+        bar == open.bar
+            && self.item_of(bar, item) == Some(Item::Clock)
+            && matches!(
+                self.clock_click(button),
+                Some(&ClockClick::Calendar(months)) if months != open.asked
+            )
+    }
+
+    /// Opens the calendar of `months` beside the item of the bar under the pointer, for the
+    /// click of `serial` and `seat`.
     pub(super) fn open_calendar(
         &mut self,
         item: ItemId,
+        months: Months,
         (serial, seat): (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
@@ -201,11 +233,19 @@ impl App {
         let Some(id) = self.pointer_bar else {
             return;
         };
-        let Some((scale, edge, anchor)) = self.outputs.iter().find_map(|o| {
+        let Some((scale, edge, anchor, room)) = self.outputs.iter().find_map(|o| {
             let bar = o.bar.as_ref().filter(|b| b.id == id)?;
             let target = bar.targets.iter().find(|t| t.id == item)?;
-            let anchor = popup::beside(bar.edge, bar.size?, target.rect)?;
-            Some((bar.scale(o.scale), bar.edge, anchor))
+            let size = bar.size?;
+            let anchor = popup::beside(bar.edge, size, target.rect)?;
+            // What the bar leaves of the output; along the bar, as much as it has itself.
+            let output = output_size(o).unwrap_or(FALLBACK_OUTPUT);
+            let room = if bar.edge.horizontal() {
+                (size.0, output.1 - size.1)
+            } else {
+                (output.0 - size.0, size.1)
+            };
+            Some((bar.scale(o.scale), bar.edge, anchor, room))
         }) else {
             return;
         };
@@ -221,12 +261,14 @@ impl App {
                 (c.label.as_str(), samples(&c.format, zone, &names))
             })
             .collect();
-        let geometry = view::geometry(
+        let geometry = view::fit(
             &self.config.calendar,
             &names,
             &clocks,
             scale,
             &mut self.text,
+            months,
+            room,
         );
         let globals = &self.globals;
         let (Some(compositor), Some(wm_base)) = (&globals.compositor, &globals.wm_base) else {
@@ -273,6 +315,7 @@ impl App {
         }
         self.calendar.open = Some(Open {
             bar: id,
+            asked: months,
             popup,
             geometry,
             scale,
@@ -341,17 +384,24 @@ impl App {
         );
     }
 
-    /// Shows the month `by` months from the shown one, or today's for 0.
+    /// Shows the months `by` months from the shown ones, or today's for 0.
     fn turn(&mut self, by: i32) {
         let today = calendar::today(Timestamp::now(), &self.calendar_zone());
         let Some(open) = &mut self.calendar.open else {
             return;
         };
+        let months = open.geometry.months;
         let current = Month::of(today);
-        let shown = open.month.unwrap_or(current);
+        let shown = months.anchor(open.month.unwrap_or(current));
         let month = if by == 0 { current } else { shown.plus(by) };
-        open.month = Some(month).filter(|m| *m != current);
+        open.month = Some(month).filter(|m| !months.is_current(*m, current));
         open.stale = true;
+    }
+
+    /// How many months one step of the open calendar is.
+    fn calendar_step_months(&self) -> i32 {
+        let open = self.calendar.open.as_ref();
+        open.map_or(1, |o| o.geometry.months.step())
     }
 
     /// Whether `surface` is the calendar's, which then has the pointer.
@@ -397,8 +447,8 @@ impl App {
             return;
         };
         match hit {
-            Hit::Previous => self.turn(-1),
-            Hit::Next => self.turn(1),
+            Hit::Previous => self.turn(-self.calendar_step_months()),
+            Hit::Next => self.turn(self.calendar_step_months()),
             Hit::Title => self.turn(0),
             Hit::Day(day) => self.copy(day, (serial, seat), queue),
         }
@@ -411,15 +461,16 @@ impl App {
             .scroll
             .frame(self.calendar.under.then_some(()));
         if self.calendar.under && notches != 0 {
-            self.turn(notches);
+            self.turn(notches.saturating_mul(self.calendar_step_months()));
         }
     }
 
     /// A key went down while the bar has the keyboard.
     pub(super) fn calendar_key(&mut self, key: u32) {
+        let step = self.calendar_step_months();
         let by = match key {
-            KEY_LEFT | KEY_PAGEUP => -1,
-            KEY_RIGHT | KEY_PAGEDOWN => 1,
+            KEY_LEFT | KEY_PAGEUP => -step,
+            KEY_RIGHT | KEY_PAGEDOWN => step,
             KEY_UP => -12,
             KEY_DOWN => 12,
             KEY_HOME => 0,

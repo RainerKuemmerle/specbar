@@ -4,6 +4,11 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- A middle click on the clock opens three months, a right click the whole year; they fit
+  themselves to the screen. `middle_command` and `right_command` in `[clock]` choose otherwise,
+  with `"calendar"`, `"calendar:3"`, `"calendar:12"`, a command or `""`. These two buttons did
+  nothing before: also with a `command` of your own on the left click they now open the calendar
+  unless you set them.
 - The battery that specbar draws can lie on its side: `orientation = "horizontal"` in `[battery]`,
   with the cap on the right, filled from left to right.
 - The on-screen display can also show mains power being connected and disconnected (`"power"` in

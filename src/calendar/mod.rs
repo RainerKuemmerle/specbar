@@ -24,6 +24,63 @@ pub enum Numbering {
     FirstFullWeek,
 }
 
+/// How many months a calendar shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Months {
+    One,
+    /// The month before, the month and the one after.
+    Three,
+    /// January to December of a year.
+    Twelve,
+}
+
+impl Months {
+    /// How many months the arrows, the wheel and the keys of a month move by.
+    pub fn step(self) -> i32 {
+        match self {
+            Self::One | Self::Three => 1,
+            Self::Twelve => 12,
+        }
+    }
+
+    /// How many months are shown.
+    pub fn count(self) -> i32 {
+        match self {
+            Self::One => 1,
+            Self::Three => 3,
+            Self::Twelve => 12,
+        }
+    }
+
+    /// The month to turn from when `month` is asked for: of three, both neighbours must exist.
+    pub fn anchor(self, month: Month) -> Month {
+        match self {
+            Self::Three if month.plus(-1) == month => month.plus(1),
+            Self::Three if month.plus(1) == month => month.plus(-1),
+            _ => month,
+        }
+    }
+
+    /// The months shown for `month`, in order.
+    pub fn shown(self, month: Month) -> Vec<Month> {
+        let month = self.anchor(month);
+        match self {
+            Self::One => vec![month],
+            Self::Three => (-1..=1).map(|by| month.plus(by)).collect(),
+            Self::Twelve => (1..=12).map(|m| Month { month: m, ..month }).collect(),
+        }
+    }
+
+    /// Whether `month` shows what today's month would.
+    pub fn is_current(self, month: Month, today: Month) -> bool {
+        match self {
+            Self::One => month == today,
+            Self::Three => self.anchor(month) == self.anchor(today),
+            Self::Twelve => month.year == today.year,
+        }
+    }
+}
+
 /// A month of a year.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Month {
@@ -260,6 +317,31 @@ mod tests {
         // Before the first year there are still dates; after the last, none.
         assert_eq!(grid(first, Sunday)[0], Some(date(0, 12, 31)));
         assert_eq!(grid(last, Monday)[41], None);
+    }
+
+    #[test]
+    fn the_months_of_each_view() {
+        let month = |year, month| Month { year, month };
+        let now = month(2026, 12);
+        assert_eq!(Months::One.shown(now), [now]);
+        let three = [month(2026, 11), now, month(2027, 1)];
+        assert_eq!(Months::Three.shown(now), three);
+        let year = Months::Twelve.shown(now);
+        assert_eq!(year.len(), 12);
+        assert_eq!((year[0], year[11]), (month(2026, 1), now));
+        // At the ends of the years there are three months all the same.
+        let first = [month(1, 1), month(1, 2), month(1, 3)];
+        assert_eq!(Months::Three.shown(month(1, 1)), first);
+        let last = [month(9999, 10), month(9999, 11), month(9999, 12)];
+        assert_eq!(Months::Three.shown(month(9999, 12)), last);
+        assert_eq!(Months::Twelve.shown(month(9999, 12))[0], month(9999, 1));
+
+        assert!(Months::Twelve.is_current(month(2026, 1), now));
+        assert!(!Months::Twelve.is_current(month(2027, 12), now));
+        assert!(Months::Three.is_current(now, now));
+        assert!(!Months::Three.is_current(month(2026, 11), now));
+        assert!(Months::Three.is_current(month(1, 2), month(1, 1)));
+        assert_eq!([Months::One.step(), Months::Twelve.step()], [1, 12]);
     }
 
     #[test]

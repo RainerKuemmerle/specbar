@@ -16,6 +16,8 @@ compositors with layer shell.
 
 <img src="docs/images/calendar.png" width="330" alt="the calendar beside the clock: a month with week numbers, weekends in red, today marked, the pointer on a day, and a clock of New York below">
 
+<img src="docs/images/calendar-three.png" width="430" alt="three months beside the clock, opened by a middle click: the previous, current and next month, each with its week numbers"> <img src="docs/images/calendar-year.png" width="560" alt="the whole year beside the clock, opened by a right click: January to December in four columns, today marked">
+
 <img src="docs/images/scripts.png" width="220" alt="three script items above the clock: processor load, memory in warning colour and temperature, with a tooltip"> <img src="docs/images/weather.png" width="330" alt="the weather: a partly cloudy symbol and 21°, with a tooltip of the forecast (made-up data)"> <img src="docs/images/forecast.png" width="330" alt="the forecast panel: the weather of now, five hours and five days (made-up data)"> <img src="docs/images/media.png" width="520" alt="a bar along the top with a made-up track in the media item and its tooltip, two waiting notifications, a disk 92 % full and three updates"> <img src="docs/images/power.png" width="220" alt="the brightness at 45 % and the keep-awake button switched on"> <img src="docs/images/volume.png" width="270" alt="the volume icon with its tooltip: Built-in Audio Analogue Stereo, 45 %"> <img src="docs/images/volume-panel.png" width="300" alt="the volume panel: output slider at 45 % with two devices, microphone slider at 80 % with two devices, and Open mixer"> <img src="docs/images/buttons.png" width="160" alt="a button of one's own under the pointer, with its tooltip Screenshot"> <img src="docs/images/keyboard-layout.png" width="150" alt="the keyboard layout DE above the clock, with its tooltip German">
 
 <img src="docs/images/horizontal.png" width="800" alt="specbar at the bottom of the screen: launcher, four workspace boxes side by side, a button, tray, battery, volume and a one-line clock, with the calendar open above the clock">
@@ -91,9 +93,10 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   [weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0).
 - **Clock** with up to four lines, in any time zone and language; one line by default in a
   horizontal bar.
-- **Calendar** on a click on the clock: week numbers, weekend colour, today marked, months by
-  arrows, wheel and keys, further clocks of other zones; a click on a day copies its date. Or a
-  command of your choice instead.
+- **Calendar** on the clock: one month on a left click, three on a middle click, the whole year on
+  a right click. Week numbers, weekend colour, today marked, arrows, wheel and keys, further
+  clocks of other zones; a click on a day copies its date. Or a command of your choice for any of
+  the buttons.
 - **Tooltips** for windows, launcher icons, buttons, tray icons, the battery, the volume, the
   media player and the clock.
 - **Your language:** the bar's own words in English, German, French, Spanish, Italian,
@@ -150,6 +153,8 @@ screenshots, on one machine:
   real apt. The notification script did run with the real dunst 1.12
 - **Keep-awake:** only with `swayidle`
 - **Calendar's clipboard:** only with `wl-paste`, not with a clipboard manager
+- **Three months and the year:** not yet used on a real screen; how small the text of a year may
+  get and still be read was judged from screenshots
 
 **Not tried at all:**
 

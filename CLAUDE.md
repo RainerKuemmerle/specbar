@@ -190,8 +190,10 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - `src/wayland/popup.rs`: popups of a bar and where they go, by its edge (tooltips and menus);
   `canvas.rs`: a surface with its buffers
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
-- `src/calendar/`: dates and week numbers (`mod.rs`), and the scene, size and hit areas
-  (`view.rs`); no Wayland. `src/wayland/app/calendar.rs` is the grab popup and the data source
+- `src/calendar/`: dates, week numbers and which months a view has (`mod.rs`), and the scene,
+  size and hit areas, also how several months fit beside the bar (`view.rs`); no Wayland.
+  `src/wayland/app/calendar.rs` is the grab popup and the data source. The view of one month is
+  never changed to fit
 - `src/locale.rs`: names and first weekday of locales (`pure-rust-locales`, glibc's data)
 - `src/clipboard.rs`: writing what was copied to each receiver, non-blocking and bounded
 - `src/tray/`: StatusNotifierItem over the session bus, no Wayland or drawing. `host.rs` is one

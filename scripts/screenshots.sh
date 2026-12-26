@@ -419,6 +419,26 @@ BUS
     wait "$pointer"
     "$repo/target/debug/examples/vpointer" move 500 100 down sleep 100 up
     sleep 0.3
+    # Three months by a middle click and the year by a right one, on an output wide enough for
+    # four months side by side.
+    wlr-randr --output HEADLESS-1 --on --custom-mode 2400x1600 --scale 2
+    export SPECBAR_LAYOUT=1200x800
+    sleep 1.5
+    for view in "three middle 860x232+0+568" "year right 1130x578+0+222"; do
+        # shellcheck disable=SC2086
+        set -- $view
+        "$repo/target/debug/examples/vpointer" move 21 780 sleep 100 "$2-down" sleep 100 "$2-up" \
+            sleep 2500 &
+        pointer=$!
+        sleep 1.8
+        shot "calendar-$1" "$3"
+        wait "$pointer"
+        "$repo/target/debug/examples/vpointer" move 1100 100 down sleep 100 up
+        sleep 0.3
+    done
+    wlr-randr --output HEADLESS-1 --on --custom-mode "${WIDTH}x${HEIGHT}" --scale 2
+    export SPECBAR_LAYOUT="$((WIDTH / 2))x$((HEIGHT / 2))"
+    sleep 1.5
     # The menu of the second, with its submenu.
     menu_shot menu 21 660 100 730 360x240+0+560
 
@@ -799,6 +819,7 @@ env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC 
 
 mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
+    calendar-three calendar-year \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
     battery-drawn battery-horizontal translated osd osd-power osd-layout; do

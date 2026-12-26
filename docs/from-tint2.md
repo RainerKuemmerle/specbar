@@ -77,8 +77,11 @@ used (`launcher_icon_theme`, or your desktop's theme if tint2 took it from there
 `clock.horizontal_lines` in a horizontal one. The formats are written the same way. A font is a
 family and a size, such as `"sans-serif 9"`: write `sans-serif` for tint2's `sans`, and drop
 words such as `bold`, which specbar does not take. Without the size (`"sans-serif"`) the font
-follows the bar. A left click opens specbar's calendar; if you
-ran another program with `clock_lclick_command`, put it in `clock.command`.
+follows the bar. A click opens specbar's calendar: one month
+on the left button, three on the middle one, a year on the right one. If you ran programs with
+`clock_lclick_command`, `clock_mclick_command` or `clock_rclick_command`, put them in
+`clock.command`, `clock.middle_command` and `clock.right_command`; `""` is a button that does
+nothing.
 
 ### 6. Battery, tray, tasks, tooltips and buttons
 
@@ -313,7 +316,9 @@ replaces it. See [step 3](#3-colours-backgrounds) for translating ids.
 | `clock_background_id` | `clock.background` |
 | `clock_tooltip` | `clock.tooltip` |
 | `clock_lclick_command` | `clock.command`; the default `"calendar"` opens the built-in [calendar](configuration.md#calendar), so a `calendar` or `gsimplecal` program is not needed |
-| `clock_rclick_command`, `clock_mclick_command`, `clock_uwheel_command`, `clock_dwheel_command` | none |
+| `clock_mclick_command` | `clock.middle_command`; by default three months of the calendar |
+| `clock_rclick_command` | `clock.right_command`; by default the calendar of the year |
+| `clock_uwheel_command`, `clock_dwheel_command` | none |
 
 ### Tooltips
 

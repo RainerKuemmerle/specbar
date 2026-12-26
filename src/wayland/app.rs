@@ -1219,10 +1219,12 @@ impl App {
             Some(Item::Script(_)) => {
                 self.script_click(bar, item, button, (serial, seat), queue);
             }
-            Some(Item::Clock) if button == BTN_LEFT => match &self.config.clock.command {
-                ClockClick::Calendar => self.open_calendar(item, (serial, seat), queue),
-                ClockClick::Run(command) => self.children.borrow_mut().shell(command),
-                ClockClick::Nothing => {}
+            Some(Item::Clock) => match self.clock_click(button) {
+                Some(&ClockClick::Calendar(months)) => {
+                    self.open_calendar(item, months, (serial, seat), queue);
+                }
+                Some(ClockClick::Run(command)) => self.children.borrow_mut().shell(command),
+                Some(ClockClick::Nothing) | None => {}
             },
             Some(Item::Launcher | Item::Buttons(_)) => {
                 if let Some(name) = self.button_at(bar, item) {
@@ -1950,8 +1952,13 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     if app.menus.under.is_none() && app.menus.busy() {
                         app.close_menu();
                     } else if !app.calendar.under && app.calendar.is_open() {
-                        // As with a menu: it closes, and nothing else.
-                        app.close_calendar();
+                        // As with a menu: it closes, and nothing else. But the clock's button
+                        // of another view goes on to its click, which replaces this one.
+                        if app.calendar_switches(button) {
+                            app.pointer.pressed(button);
+                        } else {
+                            app.close_calendar();
+                        }
                     } else if app.script_panel.under {
                         // Nothing in it is to be clicked.
                     } else if app.script_panel.is_open() {

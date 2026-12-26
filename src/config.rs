@@ -18,7 +18,7 @@ use serde::de::{Deserializer, Error as _};
 use toml::Spanned;
 
 use crate::asb::Asb;
-use crate::calendar::Numbering;
+use crate::calendar::{Months, Numbering};
 use crate::locale::Names;
 use crate::script;
 use crate::sizes::Sizes;
@@ -619,6 +619,9 @@ pub struct Clock {
     pub color: Color,
     /// What a left click does.
     pub command: ClockClick,
+    /// What a middle click does, and a right one.
+    pub middle_command: ClockClick,
+    pub right_command: ClockClick,
     /// The format of its tooltip; empty for none.
     pub tooltip: String,
     /// Of the tooltip; `None` is the system's zone, as everywhere.
@@ -644,11 +647,23 @@ impl Clock {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClockClick {
-    /// Opens the built-in calendar.
-    Calendar,
+    /// Opens the built-in calendar with that many months.
+    Calendar(Months),
     /// Run by `sh -c`.
     Run(String),
     Nothing,
+}
+
+/// What a `command` of the clock says; `None` for a calendar that there is not.
+fn clock_click(command: &str) -> Option<ClockClick> {
+    Some(match command.trim() {
+        "" => ClockClick::Nothing,
+        "calendar" => ClockClick::Calendar(Months::One),
+        "calendar:3" => ClockClick::Calendar(Months::Three),
+        "calendar:12" => ClockClick::Calendar(Months::Twelve),
+        other if other.starts_with("calendar:") => return None,
+        _ => ClockClick::Run(command.to_owned()),
+    })
 }
 
 /// How the weekdays are written over a calendar.
@@ -923,7 +938,9 @@ impl Config {
                 padding: lengths([1, 1]),
                 spacing: 0,
                 color: role("text"),
-                command: ClockClick::Calendar,
+                command: ClockClick::Calendar(Months::One),
+                middle_command: ClockClick::Calendar(Months::Three),
+                right_command: ClockClick::Calendar(Months::Twelve),
                 tooltip: "%Y-%m-%d %H:%M:%S".to_owned(),
                 tooltip_zone: None,
                 names: None,
@@ -1584,7 +1601,9 @@ struct FileClock {
     padding: Option<[Bounded<0, 1000>; 2]>,
     spacing: Option<Bounded<0, 1000>>,
     color: Option<Spanned<ColorRef>>,
-    command: Option<String>,
+    command: Option<Spanned<String>>,
+    middle_command: Option<Spanned<String>>,
+    right_command: Option<Spanned<String>>,
     tooltip: Option<Format>,
     timezone: Option<Spanned<String>>,
     tooltip_timezone: Option<Spanned<String>>,
@@ -2680,12 +2699,29 @@ impl Config {
             config.clock.spacing = spacing.0;
         }
         colour("clock.color", clock.color, &mut config.clock.color)?;
-        if let Some(command) = clock.command {
-            config.clock.command = match command.trim() {
-                "" => ClockClick::Nothing,
-                "calendar" => ClockClick::Calendar,
-                _ => ClockClick::Run(command),
+        for (key, command, target) in [
+            ("command", clock.command, &mut config.clock.command),
+            (
+                "middle_command",
+                clock.middle_command,
+                &mut config.clock.middle_command,
+            ),
+            (
+                "right_command",
+                clock.right_command,
+                &mut config.clock.right_command,
+            ),
+        ] {
+            let Some(command) = command else {
+                continue;
             };
+            *target = clock_click(command.get_ref()).ok_or_else(|| {
+                let what = format!(
+                    "clock.{key}: expected \"calendar\", \"calendar:3\", \"calendar:12\", \
+                     \"\" or a command"
+                );
+                invalid_at(text, command.span().start, what)
+            })?;
         }
         let common = zone(text, "clock.timezone", clock.timezone, &None)?;
         config.clock.tooltip_zone = zone(
@@ -3419,15 +3455,40 @@ mod tests {
 
     #[test]
     fn the_clock_opens_the_calendar_unless_told_otherwise() {
-        let command = |text: &str| Config::parse(text).unwrap().clock.command;
-        assert_eq!(command(""), ClockClick::Calendar);
+        use ClockClick::{Calendar, Nothing, Run};
+        use Months::{One, Three, Twelve};
+        let clicks = |text: &str| {
+            let clock = Config::parse(text).unwrap().clock;
+            [clock.command, clock.middle_command, clock.right_command]
+        };
+        let built_in = [Calendar(One), Calendar(Three), Calendar(Twelve)];
+        assert_eq!(clicks(""), built_in);
+        let given = "[clock]\ncommand = \"calendar:12\"\nmiddle_command = \"calendar\"\n\
+                     right_command = \" calendar:3 \"";
         assert_eq!(
-            command("[clock]\ncommand = \"calendar\""),
-            ClockClick::Calendar
+            clicks(given),
+            [Calendar(Twelve), Calendar(One), Calendar(Three)]
         );
-        assert_eq!(command("[clock]\ncommand = \"\""), ClockClick::Nothing);
-        let run = ClockClick::Run("gsimplecal".to_owned());
-        assert_eq!(command("[clock]\ncommand = \"gsimplecal\""), run);
+        let none = "[clock]\ncommand = \"\"\nmiddle_command = \"\"\nright_command = \" \"";
+        assert_eq!(clicks(none), [Nothing, Nothing, Nothing]);
+        // A command of one's own leaves the other buttons as they are.
+        let own = [
+            Run("gsimplecal".to_owned()),
+            Calendar(Three),
+            Calendar(Twelve),
+        ];
+        assert_eq!(clicks("[clock]\ncommand = \"gsimplecal\""), own);
+        assert_eq!(
+            clicks("[clock]\nright_command = \"calendar -y\"")[2],
+            Run("calendar -y".to_owned())
+        );
+        for key in ["command", "middle_command", "right_command"] {
+            for value in ["calendar:1", "calendar:6", "calendar:", "calendar:year"] {
+                let what = error(&format!("[clock]\n{key} = \"{value}\""));
+                let expected = format!("line 2: clock.{key}: expected \"calendar\"");
+                assert!(what.contains(&expected), "{value}: {what}");
+            }
+        }
     }
 
     #[test]

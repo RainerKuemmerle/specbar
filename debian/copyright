@@ -10,7 +10,7 @@ Files: *
 Copyright: 2026 Rainer Kuemmerle
 License: Expat
 
-Files: src/theme.rs
+Files: themes/catppuccin-*.toml tests/data/theme-colours.txt
 Copyright: 2026 Rainer Kuemmerle
   2021 Catppuccin
 License: Expat

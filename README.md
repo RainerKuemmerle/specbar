@@ -208,7 +208,7 @@ Try it from a terminal in your session with `~/.cargo/bin/specbar`; stop it with
 ### Debian package
 
 **Ready-made packages** for the current Ubuntu LTS and the current Ubuntu release (26.04 and 26.10,
-amd64) are attached to each [release](https://github.com/RainerKuemmerle/specbar/releases); there is none yet.
+amd64) are attached to each [release](https://github.com/RainerKuemmerle/specbar/releases).
 Take the file with your Ubuntu's number in its name and run `sudo apt install ./FILE.deb`. There
 is no package for 24.04: its Rust is too old to build specbar.
 

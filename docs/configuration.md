@@ -190,9 +190,9 @@ border = "outline 50"      # with an opacity that replaces the name's
 | `theme` | name | `"default"` | `"catppuccin-latte"` | `"default"` (the look of tint2), `"catppuccin-latte"` (light), `"catppuccin-frappe"`, `"catppuccin-macchiato"`, `"catppuccin-mocha"`, or a [theme of your own](#theme-files) |
 | `accent` | [colour](#values) | inherited | `"#8caaee"` | The theme's accent: a name such as `"blue"` or a colour. Mauve in the Catppuccin themes |
 
-A theme sets colours, nothing else: the icon theme stays `panel.icon_theme`. In the light theme,
-Latte, `hover_icon_asb` and `pressed_icon_asb` also default to darkening (`-10` and `-25`), as
-brightening would fade dark icons.
+A theme sets colours and whether it is light, nothing else: the icon theme stays
+`panel.icon_theme`. In a light theme, such as Latte, `hover_icon_asb` and `pressed_icon_asb` also
+default to darkening (`-10` and `-25`), as brightening would fade dark icons.
 
 ### `[palette]`
 
@@ -228,11 +228,12 @@ and yellow, which are hard to see on a light bar.
 ### Theme files
 
 `theme = "mine"` reads `themes/mine.toml` beside the configuration file (usually
-`~/.config/specbar/themes/mine.toml`). It may hold these keys and nothing else, so a theme from
-someone else cannot run a command:
+`~/.config/specbar/themes/mine.toml`). It may hold `base`, `light`, `accent` and `[palette]` and
+nothing else, so a theme from someone else cannot run a command:
 
 ```
 base = "catppuccin-mocha"   # a built-in theme to start from; "default" without it
+light = false               # true for dark text on light surfaces; as in `base` without it
 accent = "teal"
 
 [palette]
@@ -241,6 +242,23 @@ surface = "#101014 95"
 
 The file is at most 64 KiB and 256 names, and saving it applies it like a change of the
 configuration. A theme's name is letters, digits, `-` and `_`.
+
+The built-in themes are such files too, in [`themes/`](../themes) of the source (the Debian
+package has them in `/usr/share/doc/specbar/examples/themes/`). To start from one, copy it beside
+your configuration under a name of your own and change it:
+
+```sh
+mkdir -p ~/.config/specbar/themes
+cp /usr/share/doc/specbar/examples/themes/catppuccin-latte.toml ~/.config/specbar/themes/mine.toml
+```
+
+A built-in name always means the built-in theme: a file called `default.toml` or like another of
+them is not read. The copies in `/usr/share` are not read either, so changing them does nothing.
+
+**Adding a theme to specbar** is adding its file, `themes/NAME.toml`, and building: `theme =
+"NAME"` then works, and `cargo test` checks that its names resolve and that its text can be read
+(`default` excepted). Unlike yours, such a file may have as `base` a built-in theme that has a
+base itself. Add it to the `theme` row of the table above.
 
 ## Values
 

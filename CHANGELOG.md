@@ -13,7 +13,8 @@ The first release. What was and was not tried is in the "Status" section of the 
   keep-awake, media player and an application menu with search.
 - Scripts of your own with icon, tooltip, panel and translations; examples for processor, memory,
   temperature, weather, notifications, disks and updates.
-- Themes, among them Catppuccin, and one TOML file that is applied when it is saved, also per
+- Themes, among them Catppuccin, and themes of your own, which can be copies of the built-in
+  ones and say that they are light; one TOML file that is applied when it is saved, also per
   monitor.
 - `specbar --info` prints what a report of a problem needs; `--version` and `--help`.
 - English, German, French, Spanish, Italian, Portuguese, Dutch and Polish. All but English are

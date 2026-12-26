@@ -162,8 +162,12 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   checks them), never a literal in a module; take `&Words`. An example script's words are in
   `examples/scripts/translations/` (every language, same checks), found beside the script as any
   script's are. `build.rs` lists the files
-- `src/theme.rs`: the palette, the built-in themes and theme files; nothing after `config.rs`
-  knows of them. A new default colour is a role there, never a literal in `config.rs`
+- `src/theme.rs`: the palette and the reader of theme files; nothing after `config.rs`
+  knows of them. A new default colour is a role in `themes/default.toml` (and in Catppuccin's
+  names in `themes/catppuccin-mocha.toml`), never a literal in `config.rs`
+- `themes/`: the built-in themes, in the format of a user's theme file; `build.rs` embeds and
+  lists them, so a new one is a file. `tests/data/theme-colours.txt` holds the colours of the
+  first five: change it only with a colour that is meant to change
 - `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;
   `Axis::turn` makes screen rectangles of them
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it

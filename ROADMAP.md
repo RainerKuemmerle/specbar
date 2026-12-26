@@ -105,5 +105,4 @@ Boxes, cells and popups can have round corners, as many desktops and themes do.
 ## Not planned
 
 - Reading a `tint2rc`: [docs/from-tint2.md](docs/from-tint2.md) maps its settings instead
-- Titles beside the icons of the taskbar, thumbnails of windows, hiding the bar automatically,
-  gradients and font shadows
+- Titles beside the icons of the taskbar, thumbnails of windows, gradients and font shadows

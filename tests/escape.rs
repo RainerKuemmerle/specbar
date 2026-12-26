@@ -94,13 +94,20 @@ fn escape_closes_a_menu_and_nothing_else_does() {
     event(&mut session.peer, seat, 0, &[POINTER_AND_KEYBOARD]);
     session.drain();
     let keyboard = session.keyboard;
+    let layer = session.layer_surface;
     let destroyed = |session: &mut Session| session.drain().iter().any(|r| (r.0, r.1) == (menu, 0));
     key(&mut session, keyboard, A, true);
     key(&mut session, keyboard, A, false);
     key(&mut session, keyboard, ESC, false);
     assert!(!destroyed(&mut session), "closed by another key");
     key(&mut session, keyboard, ESC, true);
-    assert!(destroyed(&mut session), "not closed");
+    let closing = session.drain();
+    assert!(
+        closing.iter().any(|r| (r.0, r.1) == (menu, 0)),
+        "not closed"
+    );
+    // The keyboard, which the menu of a tray item was opened with, is given back.
+    assert!(closing.contains(&(layer, 4, vec![0])), "{closing:?}");
     // And with no menu it does nothing.
     key(&mut session, keyboard, ESC, true);
     assert!(session.drain().iter().all(|r| r.0 != menu));

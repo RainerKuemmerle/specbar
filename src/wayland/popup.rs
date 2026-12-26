@@ -127,12 +127,17 @@ pub struct Popup {
     pub at: (i32, i32),
     /// Acknowledged a configure event, so that it may be drawn.
     configured: bool,
+    /// The grab that [`Self::start`] still has to ask for.
+    held: Option<(wl_seat::WlSeat, u32)>,
+    /// The sync that [`Self::start`] follows has been asked for.
+    asked: bool,
     /// The token of a reposition that is not yet in effect.
     awaiting: Option<u32>,
     token: u32,
 }
 
 impl Popup {
+    /// One that takes no grab is on its way at once. One that does waits for [`Self::start`].
     pub fn new(
         id: u32,
         place: Place,
@@ -163,12 +168,10 @@ impl Popup {
         if let Parent::Bar(layer) = parent {
             layer.get_popup(&popup);
         }
-        // Before the first commit, as the protocol asks.
-        if let Some((seat, serial)) = grab {
-            popup.grab(seat, serial);
+        if grab.is_none() {
+            // Without a buffer, to be configured.
+            surface.commit();
         }
-        // Without a buffer, to be configured.
-        surface.commit();
         Self {
             id,
             canvas: Canvas::new(surface, viewport),
@@ -177,8 +180,24 @@ impl Popup {
             place,
             at: (0, 0),
             configured: false,
+            held: grab.map(|(seat, serial)| (seat.clone(), serial)),
+            asked: false,
             awaiting: None,
             token: 0,
+        }
+    }
+
+    /// Whether it is held and no sync has been asked for yet, which is then the caller's to do.
+    pub fn ask(&mut self) -> bool {
+        self.held.is_some() && !std::mem::replace(&mut self.asked, true)
+    }
+
+    /// Takes the grab and asks to be configured.
+    pub fn start(&mut self) {
+        if let Some((seat, serial)) = self.held.take() {
+            // Before the first commit, as the protocol asks.
+            self.popup.grab(&seat, serial);
+            self.surface().commit();
         }
     }
 

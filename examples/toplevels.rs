@@ -13,7 +13,8 @@
 //! child M APPID [TITLE] (a window that is a child of M from the start, as dialogs are)
 //! ```
 //!
-//! It prints `N state [maximized] [activated]` when that changes and `N close` when asked to
+//! It prints `N state [maximized] [activated]` when that changes, `N keyboard` and
+//! `N keyboard gone` when a window gets and loses the keyboard, and `N close` when asked to
 //! close, which it then does unless the application id starts with `stubborn`. It ends on `quit`
 //! or after `TOPLEVELS_SECONDS` (120).
 //!
@@ -28,9 +29,9 @@ use std::time::{Duration, Instant};
 
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 const SIZE: (i32, i32) = (240, 160);
@@ -51,6 +52,8 @@ struct Window {
 struct State {
     /// `None` once closed, so that the numbers stay.
     windows: Vec<Option<Window>>,
+    /// The seat has one.
+    keyboard: bool,
 }
 
 impl State {
@@ -150,6 +153,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let compositor: wl_compositor::WlCompositor = globals.bind(&handle, 1..=4, ())?;
     let shm: wl_shm::WlShm = globals.bind(&handle, 1..=1, ())?;
     let shell: xdg_wm_base::XdgWmBase = globals.bind(&handle, 1..=1, ())?;
+    // Without a seat, or a keyboard, nothing is said of it.
+    let _seat: Option<wl_seat::WlSeat> = globals.bind(&handle, 1..=5, ()).ok();
 
     let (send, commands) = mpsc::channel();
     for argument in std::env::args().skip(1) {
@@ -225,6 +230,61 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::sleep(Duration::from_millis(30));
     }
     Ok(())
+}
+
+impl State {
+    fn window_of(&self, surface: &wl_surface::WlSurface) -> Option<usize> {
+        self.windows
+            .iter()
+            .position(|w| w.as_ref().is_some_and(|w| w.surface == *surface))
+    }
+}
+
+impl Dispatch<wl_seat::WlSeat, ()> for State {
+    fn event(
+        state: &mut Self,
+        seat: &wl_seat::WlSeat,
+        event: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        handle: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+        {
+            let keyboard = capabilities.contains(wl_seat::Capability::Keyboard);
+            if keyboard && !state.keyboard {
+                seat.get_keyboard(handle, ());
+            }
+            state.keyboard = keyboard;
+        }
+    }
+}
+
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_keyboard::Event::Enter { surface, .. } => {
+                if let Some(n) = state.window_of(&surface) {
+                    println!("{n} keyboard");
+                }
+            }
+            wl_keyboard::Event::Leave { surface, .. } => {
+                if let Some(n) = state.window_of(&surface) {
+                    println!("{n} keyboard gone");
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Dispatch<xdg_surface::XdgSurface, usize> for State {

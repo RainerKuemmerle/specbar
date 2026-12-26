@@ -12,7 +12,7 @@ use wayland_protocols::wp::idle_inhibit::zv1::client::{
 use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
-    zwlr_layer_surface_v1::{Anchor, ZwlrLayerSurfaceV1},
+    zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
 };
 
 use super::App;
@@ -40,6 +40,8 @@ pub struct Bar {
     layer: ZwlrLayerSurfaceV1,
     fractional: Option<WpFractionalScaleV1>,
     pub popup: Option<Popup>,
+    /// Whether the surface asks for the keyboard.
+    keyboard: bool,
     /// While keep-awake is on.
     inhibitor: Option<ZwpIdleInhibitorV1>,
     /// The logical size, once configured.
@@ -96,6 +98,7 @@ impl Bar {
             layer,
             fractional,
             popup: None,
+            keyboard: false,
             inhibitor: None,
             size: None,
             preferred_fraction: None,
@@ -178,6 +181,23 @@ impl Bar {
         self.popup = None;
         let parent = popup::Parent::Bar(&self.layer);
         self.popup = Some(Popup::new(id, place, &parent, None, globals, queue));
+    }
+
+    /// Asks for the keyboard, or gives it back. sway and niri give a popup's grab none
+    /// without this.
+    ///
+    /// Exclusive, as neither gives an `on_demand` surface the keyboard before it is clicked.
+    /// Before version 4 the request is a boolean, and this is its value for yes.
+    pub fn set_keyboard(&mut self, wanted: bool) {
+        if self.keyboard != wanted {
+            self.keyboard = wanted;
+            self.layer.set_keyboard_interactivity(if wanted {
+                KeyboardInteractivity::Exclusive
+            } else {
+                KeyboardInteractivity::None
+            });
+            self.canvas.surface.commit();
+        }
     }
 
     /// Keeps the session from going idle for as long as `with` is given.

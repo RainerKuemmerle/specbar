@@ -130,6 +130,11 @@ impl Menus {
             || self.wanted.is_some_and(|w| w.bar == bar)
     }
 
+    /// Open, not only asked for, on the bar `bar`.
+    pub(super) fn open_on(&self, bar: u32) -> bool {
+        self.open.as_ref().is_some_and(|o| o.request.bar == bar)
+    }
+
     pub(super) fn has(&self, popup: u32) -> bool {
         self.open
             .as_ref()

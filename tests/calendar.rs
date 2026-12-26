@@ -19,6 +19,10 @@ use specbar::calendar::{self, Month};
 const DESTROY: u16 = 0;
 const COMMIT: u16 = 6;
 const ATTACH: u16 = 1;
+/// `zwlr_layer_surface_v1.set_keyboard_interactivity` and its values for none and exclusive.
+const SET_KEYBOARD: u16 = 4;
+const NONE: u32 = 0;
+const EXCLUSIVE: u32 = 1;
 /// `wl_seat.capabilities` of a pointer and a keyboard.
 const POINTER_AND_KEYBOARD: u32 = 3;
 const ESC: u32 = 1;
@@ -318,6 +322,132 @@ fn every_way_of_closing() {
     test.session.button(RIGHT, false);
     assert!(closed(&test.session.drain(), &calendar), "a right click");
     test.end();
+}
+
+/// What `requests` ask the bar's surface to be for the keyboard, in order.
+fn keyboard(test: &Test, requests: &[Request]) -> Vec<u32> {
+    let layer = test.session.layer_surface;
+    let asked = requests
+        .iter()
+        .filter(|r| (r.0, r.1) == (layer, SET_KEYBOARD));
+    asked.map(|r| r.2[0]).collect()
+}
+
+fn position(requests: &[Request], object: u32, opcode: u16) -> usize {
+    let found = requests.iter().position(|r| (r.0, r.1) == (object, opcode));
+    found.unwrap_or_else(|| panic!("no {object}.{opcode} in {requests:?}"))
+}
+
+/// A way of closing the calendar, which returns what it led to.
+type Close = fn(&mut Test, &Calendar) -> Vec<Request>;
+
+/// The keyboard is asked for before the grab, with a sync between, and given back however the
+/// calendar closes. A tooltip never asks.
+#[test]
+fn the_bar_has_the_keyboard_only_while_it_is_open() {
+    let mut test = Test::utc("");
+    test.session.over_y(CLOCK);
+    let tooltip = test.session.drain();
+    assert!(
+        tooltip
+            .iter()
+            .any(|r| (r.0, r.1) == (test.session.wm_base, 2)),
+        "no tooltip"
+    );
+    assert_eq!(keyboard(&test, &tooltip), [0u32; 0], "a tooltip");
+
+    let close: [(&str, Close); 4] = [
+        ("escape", |test, _| test.key(ESC)),
+        ("popup_done", |test, calendar| {
+            event(&mut test.session.peer, calendar.popup, 1, &[]);
+            test.session.drain()
+        }),
+        ("a click on the bar", |test, calendar| {
+            test.session.pointer(1, &[1, calendar.surface]);
+            test.click_at_clock()
+        }),
+        ("a reload", |test, _| {
+            let config = format!("[panel]\nitems = [\"clock\"]\n{CALENDAR}grid = true\n");
+            test.session.save(&config.replace("grid = false\n", ""));
+            std::thread::sleep(Duration::from_millis(300));
+            test.session.drain()
+        }),
+    ];
+    for (how, close) in close {
+        test.session.pointer(1, &[1, test.session.surface]);
+        let requests = test.click_at_clock();
+        let (xdg, calendar) = test.asked_for(&requests).expect("no calendar");
+        assert_eq!(keyboard(&test, &requests), [EXCLUSIVE], "{how}");
+        let surface = test.session.surface;
+        let asked = position(&requests, test.session.layer_surface, SET_KEYBOARD);
+        let committed = asked + position(&requests[asked..], surface, COMMIT);
+        let synced = committed + position(&requests[committed..], 1, 0);
+        assert!(
+            synced < position(&requests, calendar.popup, 1),
+            "{how}: the grab"
+        );
+        event(&mut test.session.peer, xdg, 0, &[7]);
+        test.session.popup_surfaces.push(calendar.surface);
+        let drawn = test.session.drain();
+        assert_eq!(keyboard(&test, &drawn), [0u32; 0], "{how}");
+
+        let requests = close(&mut test, &calendar);
+        assert!(closed(&requests, &calendar), "{how}");
+        assert_eq!(keyboard(&test, &requests), [NONE], "{how}");
+        // The popup goes first, and the change is committed.
+        let given = position(&requests, test.session.layer_surface, SET_KEYBOARD);
+        assert!(
+            position(&requests, calendar.popup, DESTROY) < given,
+            "{how}"
+        );
+        position(&requests[given..], surface, COMMIT);
+    }
+    test.end();
+}
+
+/// niri leaves the keyboard where it is once a grab is taken, so the grab has to wait.
+#[test]
+fn the_grab_waits_for_the_compositor_to_have_seen_the_request() {
+    let mut test = Test::utc("");
+    test.session.held_syncs = Some(Vec::new());
+    let requests = test.click_at_clock();
+    let held = test.session.held_syncs.take().unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(keyboard(&test, &requests), [EXCLUSIVE]);
+    assert!(
+        test.asked_for(&requests).is_none(),
+        "grabbed before the sync"
+    );
+    event(&mut test.session.peer, held[0], 0, &[0]);
+    let after = test.session.drain();
+    // `xdg_popup.grab`, and then the commit that asks for a configure.
+    let grab = after
+        .iter()
+        .position(|r| r.1 == 1 && r.2 == [test.session.seat, 2])
+        .expect("no grab");
+    assert!(
+        after[grab..]
+            .iter()
+            .any(|r| r.1 == COMMIT && r.0 != test.session.surface)
+    );
+    test.end();
+}
+
+/// Before version 4 the request is a boolean: the same value says yes.
+#[test]
+fn an_old_layer_shell_is_asked_the_same() {
+    for version in [1, 3] {
+        let mut fake = Fake::new();
+        fake.layer_version = version;
+        let mut test = Test::start(&format!("{CALENDAR}timezone = \"UTC\"\n"), fake);
+        let requests = test.click_at_clock();
+        assert_eq!(keyboard(&test, &requests), [EXCLUSIVE], "version {version}");
+        let (_, calendar) = test.asked_for(&requests).expect("no calendar");
+        event(&mut test.session.peer, calendar.popup, 1, &[]);
+        let requests = test.session.drain();
+        assert_eq!(keyboard(&test, &requests), [NONE]);
+        test.end();
+    }
 }
 
 #[test]

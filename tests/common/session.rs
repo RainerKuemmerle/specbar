@@ -62,6 +62,8 @@ pub struct Session {
     pub setup: Vec<Request>,
     /// Surfaces of popups, whose buffers are released as the bar's are.
     pub popup_surfaces: Vec<u32>,
+    /// While set, `wl_display.sync` is not answered, and its callbacks are kept here.
+    pub held_syncs: Option<Vec<u32>>,
 }
 
 /// What a session with popups is started with.
@@ -121,7 +123,7 @@ impl Session {
         let mut globals = vec![
             ("wl_compositor", 4),
             ("wl_shm", 1),
-            ("zwlr_layer_shell_v1", 4),
+            ("zwlr_layer_shell_v1", fake.layer_version),
             ("wl_seat", 8),
             ("wl_output", 4),
         ];
@@ -177,6 +179,7 @@ impl Session {
             output: ids[4],
             setup: Vec::new(),
             popup_surfaces: Vec::new(),
+            held_syncs: None,
         };
         // A bar with `[[monitor]]` sections waits to be told what its output is.
         if popups.config.contains("[[monitor]]") {
@@ -226,6 +229,13 @@ impl Session {
         }
         if (next.0, next.1) == (self.seat, 1) {
             self.keyboard = next.2[0];
+        }
+        // `wl_display.sync`, which a popup's grab waits for, is answered at once.
+        if (next.0, next.1) == (1, 0) {
+            match &mut self.held_syncs {
+                Some(held) => held.push(next.2[0]),
+                None => event(&mut self.peer, next.2[0], 0, &[0]),
+            }
         }
         next
     }

@@ -1,7 +1,13 @@
-//! The keyboard of the seats. The bar's surfaces never ask for it: it has it only while a popup
-//! holds a grab, such as a menu, for which the compositor hands it over. So the keys that arrive
-//! here are meant for that popup: Escape for any, the calendar's keys, and all of them for the
-//! application menu and the volume panel, which read the keymap.
+//! The keyboard of the seats. The bar has it only while a popup holds a grab: a menu, the
+//! calendar, the volume or a script's panel. So the keys that arrive here are meant for that
+//! popup: Escape for any, the calendar's keys, and all of them for the application menu and the
+//! volume panel, which read the keymap.
+//!
+//! labwc and Wayfire hand the keyboard over with the grab. sway and niri do not while the bar's
+//! surface asks for none, so the bar of such a popup asks for it, exclusively, until the popup
+//! is closed. niri keeps the keyboard where it is once a grab is taken, so it has to have moved
+//! by then: the popup's grab waits for a `wl_display.sync` behind the request.
+//! `specs/036-other-compositors/research.md` says what was tried.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -12,8 +18,9 @@ use wayland_client::protocol::wl_keyboard;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 use zruntime::{Runtime, Shared};
 
-use super::App;
+use super::{App, Sync};
 use crate::keymap::{Key, Modifiers};
+use crate::wayland::popup::Popup;
 
 /// Linux's code of the key, which Wayland sends as it is. Menus of tray items and the calendar
 /// take it as it is, without the keymap.
@@ -59,6 +66,37 @@ impl Repeat {
 }
 
 impl App {
+    /// The popups that take a grab: all but tooltips.
+    pub(super) fn grab_popups(&mut self) -> impl Iterator<Item = &mut Popup> {
+        self.menus
+            .popups()
+            .chain(self.calendar.popup())
+            .chain(self.panel.popup())
+            .chain(self.script_panel.popup())
+    }
+
+    /// Has the bar with such a popup ask for the keyboard, and every other bar give it back,
+    /// however its popup went. Lets a popup that is new take its grab once the compositor has
+    /// seen that.
+    pub(super) fn update_keyboard(&mut self, queue: &QueueHandle<Self>) {
+        let ask = self
+            .grab_popups()
+            .fold(false, |ask, popup| popup.ask() | ask);
+        let (menus, calendar) = (&self.menus, &self.calendar);
+        let (panel, script_panel) = (&self.panel, &self.script_panel);
+        for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
+            bar.set_keyboard(
+                menus.open_on(bar.id)
+                    || calendar.on(bar.id)
+                    || panel.on(bar.id)
+                    || script_panel.on(bar.id),
+            );
+        }
+        if ask && let Some(connection) = &self.connection {
+            connection.display().sync(queue, Sync::Grab);
+        }
+    }
+
     /// Steps back from what has the keyboard: the innermost submenu, then the menu.
     fn escape(&mut self) {
         if self.script_panel.is_open() {

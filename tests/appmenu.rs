@@ -270,6 +270,27 @@ fn arrows_open_categories_and_run_the_session_commands() {
     menu.session.end();
 }
 
+/// The application menu asks for the keyboard, keeps it for a submenu and gives it back with
+/// its last popup.
+#[test]
+fn the_keyboard_is_given_back_with_the_last_popup() {
+    let mut menu = Menu::start("");
+    menu.open();
+    let layer = menu.session.layer_surface;
+    let asked = |requests: Vec<(u32, u16, Vec<u32>)>| -> Vec<u32> {
+        let set = requests.into_iter().filter(|r| (r.0, r.1) == (layer, 4));
+        set.map(|r| r.2[0]).collect()
+    };
+    menu.press(&[DOWN, RIGHT_ARROW]);
+    menu.popup();
+    assert_eq!(asked(menu.session.drain()), [0u32; 0], "a submenu");
+    menu.press(&[ESC]);
+    assert_eq!(asked(menu.session.drain()), [0u32; 0], "its end");
+    menu.press(&[ESC]);
+    assert_eq!(asked(menu.session.drain()), [0]);
+    menu.session.end();
+}
+
 #[test]
 fn a_held_key_repeats() {
     let mut menu = Menu::start("");

@@ -121,6 +121,8 @@ pub enum Sync {
     Start,
     /// Recreate the closed bar of this output, unless it has gone in the meantime.
     Recreate(u32),
+    /// The compositor has seen a bar ask for the keyboard: popups may take their grab.
+    Grab,
 }
 
 /// What a cell of the launcher stands for.
@@ -1386,6 +1388,8 @@ impl event_loop::App for App {
         self.update_volume_panel(queue);
         self.update_script_panel(queue);
         self.update_osd(queue);
+        // Once all popups are opened and closed for this turn.
+        self.update_keyboard(queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -1619,6 +1623,7 @@ impl Dispatch<wl_callback::WlCallback, Sync> for App {
                 .find(|(missing, _)| *missing)
                 .map(|(_, name)| Error::Missing(name));
             }
+            Sync::Grab => app.grab_popups().for_each(Popup::start),
             Sync::Recreate(name) => {
                 if let Some(output) = app.outputs.iter_mut().find(|o| o.name == *name) {
                     output.closed = false;

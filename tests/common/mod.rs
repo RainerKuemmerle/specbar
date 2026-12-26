@@ -16,6 +16,8 @@ pub struct Fake {
     dir: PathBuf,
     /// More of the bar's environment.
     env: Vec<(String, String)>,
+    /// Of `zwlr_layer_shell_v1`, in a session.
+    pub layer_version: u32,
 }
 
 impl Fake {
@@ -30,6 +32,7 @@ impl Fake {
         Self {
             dir,
             env: Vec::new(),
+            layer_version: 4,
         }
     }
 

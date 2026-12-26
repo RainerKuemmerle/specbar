@@ -319,7 +319,11 @@ fn a_click_opens_it_and_every_way_of_closing_ends_what_was_subscribed() {
     // The compositor, for a click elsewhere.
     let panel = test.open(&view);
     event(&mut test.session.peer, panel.popup, 1, &[]);
-    assert!(closed(&test.session.drain(), &panel), "popup_done");
+    let requests = test.session.drain();
+    assert!(closed(&requests, &panel), "popup_done");
+    // With it goes the keyboard, which opening asked for.
+    let layer = test.session.layer_surface;
+    assert!(requests.contains(&(layer, 4, vec![0])), "{requests:?}");
     // The icon again: it closes, and the release does not open another.
     let panel = test.open(&view);
     let requests = test.click_icon();

@@ -96,6 +96,15 @@ Inside SCRIPT: `wlr-randr`, `wlrctl`, `grim`; `$LABWC_PID` is the headless compo
 - A binary run from a tmpfs counts its code as shared memory; compare total RSS.
 - `SPECBAR_ZONE_FILE=PATH` stands in for `/etc/localtime`, to test zone changes.
 
+### Other compositors
+
+`scripts/other-compositors.sh sway|niri|wayfire|labwc SCRIPT` runs SCRIPT inside that
+compositor, itself inside the headless labwc; `SWAY_BIN`, `NIRI_BIN` and `WAYFIRE_BIN` name
+programs that are not in `PATH` (read the script's header). It keeps one virtual keyboard and
+pointer alive and ends every process of the run. Hyprland needs a GPU render node even without
+a screen and is not in the rig. A change to popups, the keyboard or the protocols the bar uses
+is checked there too, and `docs/compositors.md` says what was found.
+
 ### tint2 for comparison
 
 tint2 runs under Xwayland in the rig. Copy `~/.config/tint2/tint2rc` to a temporary directory,
@@ -194,8 +203,11 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 - Tray menus: `src/tray/menu.rs` reads a dbusmenu layout into a bounded tree, `src/menu.rs` lays
   one level out (no Wayland), `src/wayland/app/menu.rs` opens the popups. Only the first popup
   grabs; destroy them deepest first, and before the bar's surface
-- `src/wayland/app/keyboard.rs`: the keyboard, which the bar has only through a popup's grab; a
-  popup that Escape closes gets an arm in `App::escape`. Surfaces keep interactivity `none`
+- `src/wayland/app/keyboard.rs`: the keyboard, which the bar has only while a popup holds a
+  grab; a popup that Escape closes gets an arm in `App::escape`. Surfaces keep interactivity
+  `none`, except a bar with such a popup, which asks for `exclusive` (sway and niri hand over no
+  keyboard otherwise). `App::update_keyboard` does both and sends the grab after a sync, so a new
+  kind of grab popup is added to `App::grab_popups` and there
 - `src/battery/`: UPower on the system bus, no Wayland or drawing. `upower.rs` is one future
   that reads everything again after a signal; `mod.rs` combines batteries, writes the tooltip and
   decides when commands run. `src/wayland/app/battery.rs` picks the glyph or the drawing

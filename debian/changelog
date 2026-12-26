@@ -1,5 +1,35 @@
-specbar (0.1.0) UNRELEASED; urgency=medium
+specbar (0.1.0) unstable; urgency=medium
 
-  * Initial package.
+  * A bar on any edge of every monitor, sharp at fractional scales. One
+    number, size, makes all of it thicker or thinner, and each monitor can
+    have its own.
+  * Launcher, buttons of your own, taskbar, system tray with menus, battery,
+    and a clock with a calendar: week numbers, further time zones, a click
+    copies a day.
+  * An application menu with categories and search.
+  * Further items: workspace indicator, volume with a panel, microphone in
+    use, brightness, keep-awake and media player.
+  * With the IPC of a labwc fork: one taskbar box per workspace, and the
+    keyboard layout.
+  * An on-screen display, off unless turned on: the level when the volume, a
+    mute or the brightness changes, by keys or another program ([osd]).
+  * One TOML file, applied when it is saved. A file with a mistake changes
+    nothing.
+  * Themes, among them the four Catppuccin flavours, and themes of your own,
+    which can start as copies of the built-in ones and say that they are
+    light.
+  * Scripts with icon, tooltip, panel and translations, also with JSON written
+    for waybar; examples for processor, memory, temperature, weather,
+    notifications, disks and updates.
+  * The bar's words in English, German, French, Spanish, Italian, Portuguese,
+    Dutch and Polish. All but English are machine-made.
+  * A guide for those who come from tint2.
+  * Packages for Ubuntu 26.04 and 26.10.
+  * Made for labwc; also tried, without a screen, in sway, niri and Wayfire
+    (what works in each).
+  * The bar starts again after a crash. Idle, it wakes about once a minute,
+    for the clock.
+  * specbar --info prints what a report of a problem needs and checks a
+    configuration file; --version and --help.
 
- -- Rainer Kuemmerle <rainer.kuemmerle@gmail.com>  Thu, 24 Dec 2026 11:43:18 +0100
+ -- Rainer Kuemmerle <rainer.kuemmerle@gmail.com>  Sat, 26 Dec 2026 18:33:19 +0100

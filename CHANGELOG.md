@@ -4,6 +4,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+## 0.1.0 (2026-12-26)
+
 The first release. What was and was not tried is in the "Status" section of the README.
 
 **On the bar**

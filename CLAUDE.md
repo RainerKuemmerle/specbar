@@ -1,7 +1,11 @@
 # specbar
 
-A Wayland status bar in Rust. Read `.specify/memory/constitution.md` (binding), `roadmap.md`
-(maintainer's file, not committed: do not edit) and `specs/*/` before changing anything.
+A Wayland status bar in Rust. Read `.specify/memory/constitution.md` (binding), `ROADMAP.md`
+and `specs/*/` before changing anything.
+
+`ROADMAP.md` is public and lists only what is open. A milestone that is finished is taken out in the
+same change that finishes it (the changelog and its spec tell of it); a new one, or a change of plan,
+is the maintainer's decision. Nothing about anybody's own setup goes in.
 
 ## Checks
 

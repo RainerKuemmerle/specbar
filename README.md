@@ -294,13 +294,15 @@ starts and again [whenever it changes](docs/configuration.md#changing-it-while-s
 - [Troubleshooting](docs/troubleshooting.md)
 - [Performance](docs/performance.md): wakeups and memory, beside waybar and tint2
 - [Changelog](CHANGELOG.md), and [how a release is made](docs/releasing.md)
+- [Roadmap](ROADMAP.md): what is planned, and what is not
 
 ## How it is made
 
 specbar is an experiment in agentic development. AI agents (Claude, by Anthropic, through Claude
 Code) write the specifications, plans, code, tests and documentation, following GitHub's
 [Spec Kit](https://github.com/github/spec-kit) (specify, plan, tasks, implement), under human
-direction: a human sets the goals, the roadmap, the project's constitution and the decisions.
+direction: a human sets the goals, the [roadmap](ROADMAP.md), the project's constitution and the
+decisions.
 
 You can check this: each feature has its documents in [specs/](specs/), the rules are in the
 [constitution](.specify/memory/constitution.md), the tests are in [tests/](tests/) and beside the

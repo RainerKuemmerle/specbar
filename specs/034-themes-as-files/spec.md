@@ -1,7 +1,7 @@
 # Feature Specification: Built-in themes as files
 
 **Feature**: `034-themes-as-files` | **Created**: 2026-12-26 | **Status**: Accepted
-**Input**: Roadmap M23: the built-in themes are files, as the translations are.
+**Input**: Roadmap M21: the built-in themes are files, as the translations are.
 
 ## User Scenarios & Testing
 

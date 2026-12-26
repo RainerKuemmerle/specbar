@@ -54,6 +54,7 @@ pub struct Session {
     /// The compositor's popup manager, if it offers one.
     pub wm_base: u32,
     pub compositor: u32,
+    pub layer_shell: u32,
     pub layer_surface: u32,
     pub output_name: u32,
     pub output: u32,
@@ -170,6 +171,7 @@ impl Session {
             handles: 0,
             wm_base: popups.version.map_or(0, |_| ids[globals.len() - 1]),
             compositor: ids[0],
+            layer_shell: ids[2],
             layer_surface: 0,
             output_name: 5,
             output: ids[4],

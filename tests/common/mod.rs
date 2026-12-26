@@ -176,6 +176,22 @@ impl Drop for Bar {
     }
 }
 
+/// Threads of the process and how often they have gone to sleep, which is once per wakeup.
+pub fn threads_and_sleeps(pid: u32) -> (usize, u64) {
+    let mut threads = 0;
+    let mut sleeps = 0;
+    for task in std::fs::read_dir(format!("/proc/{pid}/task")).unwrap() {
+        let status = std::fs::read_to_string(task.unwrap().path().join("status")).unwrap();
+        let count = status
+            .lines()
+            .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))
+            .unwrap();
+        threads += 1;
+        sleeps += count.trim().parse::<u64>().unwrap();
+    }
+    (threads, sleeps)
+}
+
 /// The bytes of a `wl_display.error` event.
 pub fn protocol_error(peer: &mut UnixStream, message: &str) {
     let mut text = message.as_bytes().to_vec();

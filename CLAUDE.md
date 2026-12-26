@@ -301,8 +301,8 @@ panel (`script_panel.rs`), the
 ## Adding a module
 
 Add an `Item` to `config/types.rs` (and its name to `ITEMS`) with its table (its type there, its
-defaults in `defaults.rs`, its keys in `tables.rs`, its reading in `read/`), give it a length and a draw arm in `layout.rs`
-(registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
+defaults in `defaults.rs`, its keys in `tables.rs`, its reading in `read/`), give it a length and
+a draw arm in `layout.rs` (registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
 `App::dirty` when its state changes; bars are redrawn only if their scene differs.
 A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a
 `Part`. Name things that can

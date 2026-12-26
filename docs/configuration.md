@@ -1177,7 +1177,7 @@ The tooltip has the full name. The layouts themselves are set in labwc, for exam
 `XKB_DEFAULT_LAYOUT=eu,de` and `XKB_DEFAULT_OPTIONS=grp:shift_caps_toggle` in
 `~/.config/labwc/environment`.
 
-**It needs a labwc with keyboard layouts in its IPC**, which is not yet published (see
+**It needs a labwc with keyboard layouts in its IPC**, that of a fork (see
 [README](../README.md#requirements)). Nothing is shown, not even a gap, with one layout, without
 a physical keyboard, with an earlier labwc IPC, or with any other compositor.
 

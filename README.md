@@ -111,8 +111,13 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 
 ## Status
 
-Young. **It has not been used as a daily bar**:
+Young. **It has been used only briefly as a daily bar**, by its maintainer:
 try it beside your bar first ([switching](docs/switching.md)).
+
+- **Tried briefly on a real desktop**, with labwc, and working: the tray with a few real
+  applications; the volume with real devices, also muting, headphones and bluetooth; the battery
+  while charging, unplugged and low; suspend and resume; plugging a monitor in and out;
+  `labwc --reconfigure`. Everything else below was tried only as it says there.
 
 - **Missing:** a sign on the bar itself that the saved configuration has a mistake
   (it is only named on standard error).
@@ -123,8 +128,8 @@ try it beside your bar first ([switching](docs/switching.md)).
   The themes were checked by screenshots and by calculating contrast, not on a real screen.
   The script module was tried with its examples and test scripts, not with other people's.
   The notification, disk and update scripts were run from a bar in the headless rig with made-up
-  `gdbus`, `dunstctl`, `df` and `apt-get`, never against dunst or apt; how the notification
-  script listens was also checked with the real `gdbus` and a made-up daemon on a private bus.
+  `gdbus`, `dunstctl`, `df` and `apt-get`, never against the real apt; the notification script
+  was also run there with the real dunst 1.12.
   The weather script was tested with made-up and recorded answers and a made-up `curl`; it has
   not run against the real service from a bar, on a real network or across a real suspend.
   The forecast panel, like the script, saw only made-up and recorded weather, in tests and in the
@@ -147,7 +152,7 @@ try it beside your bar first ([switching](docs/switching.md)).
   **All translations are machine-made.** No native speaker has
   checked French, Spanish, Italian, Portuguese, Dutch or Polish. They were looked at
   in headless screenshots only.
-- **Tested** only in a headless labwc with software rendering, on one developer's machine:
+- **Tested** more thoroughly only in a headless labwc with software rendering, on one machine:
   virtual pointer, virtual outputs, screenshots. There it was compared with tint2
   ([side by side](docs/from-tint2.md#side-by-side)), and went through reconfiguration, outputs
   coming and going, scale changes, its services restarting, hundreds of windows and some minutes
@@ -156,19 +161,11 @@ try it beside your bar first ([switching](docs/switching.md)).
   and 1.5, with popups also on 640x480 and 360x640 outputs, and by tests. The workspace indicator was
   tried the same way, on all four edges and two virtual outputs. So were reloading, the
   `[[monitor]]` sections and the restart after a crash, which was provoked by signals.
-- **Not tried:** real hardware output, hotplug of a real monitor and its description, suspend
-  and resume, touch, days of running, and any compositor other than labwc. The Debian package
-  was built on Ubuntu 26.04 (amd64) and run from its unpacked files, never installed. The tray was tried on a private bus
-  against test items and one real application; `nm-applet` only registered there.
-  The battery was tried only against a made-up UPower: no real discharge, charge or unplugging,
-  and no machine with two batteries.
-  The volume was tried against private PulseAudio and PipeWire servers with silent test outputs,
-  never with a sound card, real speakers, a microphone or a bluetooth device; so plugging in and
-  choosing real devices is untested. The volume panel was tried the same way; on PipeWire
-  without a session manager, so what WirePlumber does with a chosen device is untried. The
-  microphone-in-use icon never saw a real program record. The calendar's clipboard was
+- **Not tried:** touch, weeks of running, a machine with two batteries, and any compositor other
+  than labwc. The microphone-in-use icon never saw a real program record. The calendar's clipboard was
   tried with `wl-paste`, not with a clipboard manager in daily use.
-- **CI** and the packages it is to build for each release are set up but have never run on GitHub.
+- **Packages:** GitHub builds them for Ubuntu 26.04 and 26.10 (amd64), installs each in a
+  container and starts the program there.
 
 ## Requirements
 
@@ -193,8 +190,7 @@ specbar shows one list of all windows. The workspace indicator works without it,
 marks on workspaces with windows.
 
 **The keyboard layout item needs more of that IPC**: its requests for input devices, which are
-in the maintainer's own `rainer/ipc` branch (commit `f9a2afa4` or later) but not published yet.
-With the published branch and everywhere else the item is not shown.
+in the same branch from commit `f9a2afa4` on. Everywhere else the item is not shown.
 
 ## Build and install
 

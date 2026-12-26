@@ -1,7 +1,7 @@
 # Switching from another bar
 
 For labwc, whatever bar you have now: waybar, tint2, sfwbar or another. The steps keep it until
-you are satisfied, and are easy to undo. specbar has not yet been used as a daily bar (see
+you are satisfied, and are easy to undo. specbar has been used only briefly as a daily bar (see
 "Status" in the [README](../README.md#status)). From tint2, also read
 [Coming from tint2](from-tint2.md).
 

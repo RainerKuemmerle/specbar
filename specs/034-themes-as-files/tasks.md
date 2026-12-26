@@ -6,4 +6,4 @@
 - [X] T003 Tests over all built-in themes, `light`, circles, copies of built-in files
 - [X] T004 `debian/` (FR-007); not built, no debhelper here
 - [X] T005 Guide, changelog, `CLAUDE.md`
-- [ ] T006 Checks
+- [X] T006 Checks: fmt, clippy, 562 tests; size and start-up as before

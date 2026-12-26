@@ -330,6 +330,35 @@ mod tests {
         assert!(error.what.contains("\"no\""));
     }
 
+    /// Every resolved colour of the first five themes, as they were when they were Rust tables.
+    const GOLDEN: &str = include_str!("../tests/data/theme-colours.txt");
+
+    #[test]
+    fn the_first_five_themes_have_the_colours_they_had() {
+        let mut table = String::new();
+        for name in [
+            "default",
+            "catppuccin-frappe",
+            "catppuccin-latte",
+            "catppuccin-macchiato",
+            "catppuccin-mocha",
+        ] {
+            let palette = Palette::new(&built_in(name).unwrap()).unwrap();
+            table += &format!("{name} light {}\n", palette.light);
+            for (colour, c) in &palette.colours {
+                let [r, g, b, a] = [c.r, c.g, c.b, c.a];
+                table += &format!("{name} {colour} #{r:02x}{g:02x}{b:02x}{a:02x}\n");
+            }
+        }
+        if let Some(path) = std::env::var_os("GOLDEN_WRITE") {
+            std::fs::write(path, &table).unwrap();
+        }
+        for (got, expected) in table.lines().zip(GOLDEN.lines()) {
+            assert_eq!(got, expected);
+        }
+        assert_eq!(table, GOLDEN);
+    }
+
     #[test]
     fn every_built_in_theme_resolves_and_has_every_role() {
         let roles: Vec<&str> = DEFAULT.iter().map(|r| r.0).collect();

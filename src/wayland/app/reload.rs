@@ -8,7 +8,7 @@ use std::task::{Context, Poll};
 use wayland_client::QueueHandle;
 use zruntime::{Runtime, Shared};
 
-use super::{App, ipc_client, ipc_use, marks, sections, steps};
+use super::{App, ipc_client, ipc_use, marks, power, sections, steps, volume};
 use crate::config::{Config, Item};
 use crate::icons::Icons;
 use crate::pointer::{Pointer, Scroll};
@@ -101,6 +101,7 @@ impl App {
         self.close_calendar();
         self.close_volume_panel();
         self.close_script_panel();
+        self.close_osd();
         self.forget_tooltip();
         self.pointer = Pointer::default();
         self.scroll = Scroll::default();
@@ -132,11 +133,19 @@ impl App {
         if toggled(Item::Tray) {
             self.tray = super::TrayState::new(&self.config);
         }
-        if toggled(Item::Volume) || toggled(Item::MicrophoneInUse) {
+        if volume::wanted(&self.config) != volume::wanted(&old) {
             self.volume = super::VolumeState::new(&self.config);
+            self.osd.forget_sound();
+        } else {
+            // What it asks for may be more or less.
+            let want = volume::want(&self.config, false);
+            self.volume.client.set_want(want);
         }
-        if toggled(Item::Brightness) || self.config.brightness.device != old.brightness.device {
+        if power::wanted(&self.config) != power::wanted(&old)
+            || self.config.brightness.device != old.brightness.device
+        {
             self.brightness = super::BrightnessState::new(&self.config);
+            self.osd.forget_brightness();
         }
         // Without its button nothing could turn it off.
         if !self.config.shows(Item::KeepAwake) {

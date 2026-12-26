@@ -20,16 +20,19 @@ const ITEM: Want = Want {
     output: true,
     recording: false,
     panel: false,
+    input: false,
 };
 const PANEL: Want = Want {
     output: true,
     recording: false,
     panel: true,
+    input: false,
 };
 const MICROPHONE: Want = Want {
     output: false,
     recording: true,
     panel: false,
+    input: false,
 };
 
 fn timing() -> Timing {

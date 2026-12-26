@@ -5,7 +5,6 @@ use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_surface;
 
 use super::{App, BTN_LEFT, FALLBACK_HEIGHT, output_size};
-use crate::config::Item;
 use crate::keymap::Key;
 use crate::layout::{ItemId, Mark};
 use crate::pointer::Scroll;
@@ -339,11 +338,7 @@ impl App {
 
     /// What the panel tells the sound server it wants, besides what the items do.
     pub(super) fn want_of_sound(&mut self, panel: bool) {
-        let want = crate::volume::client::Want {
-            output: self.config.shows(Item::Volume),
-            recording: self.config.shows(Item::MicrophoneInUse),
-            panel,
-        };
+        let want = super::volume::want(&self.config, panel);
         self.volume.client.set_want(want);
     }
 

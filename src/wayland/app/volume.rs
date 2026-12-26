@@ -7,7 +7,7 @@ use wayland_client::QueueHandle;
 use zruntime::{Runtime, Shared};
 
 use super::{App, BTN_LEFT, BTN_MIDDLE};
-use crate::config::{self, Config, Item};
+use crate::config::{self, Config, Item, OsdShow};
 use crate::i18n::{Key, Words};
 use crate::layout::{ItemId, Mark, VolumeFace};
 use crate::symbols::Symbol;
@@ -23,9 +23,20 @@ pub(super) struct VolumeState {
     microphone: Option<(VolumeFace, Symbol)>,
 }
 
-/// Whether anything of the bar is about sound.
-fn wanted(config: &Config) -> bool {
-    config.shows(Item::Volume) || config.shows(Item::MicrophoneInUse)
+/// What is to be known of the sound server: what the items and the on-screen display need, and
+/// with `panel` all that the panel shows.
+pub(super) fn want(config: &Config, panel: bool) -> Want {
+    Want {
+        output: config.shows(Item::Volume) || config.osd_shows(OsdShow::Volume),
+        recording: config.shows(Item::MicrophoneInUse),
+        panel,
+        input: config.osd_shows(OsdShow::Microphone),
+    }
+}
+
+/// Whether anything is about sound.
+pub(super) fn wanted(config: &Config) -> bool {
+    want(config, false) != Want::default()
 }
 
 impl VolumeState {
@@ -139,15 +150,11 @@ impl App {
     /// Takes over what the sound server says.
     pub(super) fn update_volume(&mut self) {
         if self.ready && !self.outputs.is_empty() {
-            let want = Want {
-                output: self.config.shows(Item::Volume),
-                recording: self.config.shows(Item::MicrophoneInUse),
-                panel: false,
-            };
-            self.volume.start(&self.runtime, want);
+            self.volume.start(&self.runtime, want(&self.config, false));
         }
         if self.volume.client.take_changed() {
             self.show_volume();
+            self.osd_sound();
             self.panel.changed = true;
         }
     }

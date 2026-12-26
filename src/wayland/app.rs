@@ -52,6 +52,7 @@ mod keyboard;
 mod layouts;
 mod media;
 mod menu;
+mod osd;
 mod power;
 mod reload;
 mod script_panel;
@@ -69,6 +70,7 @@ use self::keyboard::Repeat;
 use self::layouts::LayoutState;
 use self::media::MediaState;
 use self::menu::Menus;
+use self::osd::OsdState;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::Source;
 use self::script_panel::ScriptPanelState;
@@ -408,6 +410,7 @@ pub struct App {
     panel: PanelState,
     brightness: BrightnessState,
     keep_awake: KeepAwakeState,
+    osd: OsdState,
     /// The keyboard layout's item.
     keyboard: LayoutState,
     /// The commands of the `script:` items.
@@ -479,6 +482,7 @@ impl App {
             panel: PanelState::default(),
             brightness: BrightnessState::new(&config),
             keep_awake: KeepAwakeState::default(),
+            osd: OsdState::default(),
             keyboard: LayoutState::default(),
             scripts: Scripts::new(runtime, Rc::clone(&children)),
             script_environment: Rc::new(words.script_environment()),
@@ -1381,6 +1385,7 @@ impl event_loop::App for App {
         self.update_calendar(changed, queue);
         self.update_volume_panel(queue);
         self.update_script_panel(queue);
+        self.update_osd(queue);
         if self.ready {
             self.update_tooltip(queue);
         }
@@ -1424,6 +1429,9 @@ impl event_loop::App for App {
             woken = Poll::Ready(());
         }
         if self.volume.poll(cx).is_ready() {
+            woken = Poll::Ready(());
+        }
+        if self.poll_osd(cx).is_ready() {
             woken = Poll::Ready(());
         }
         if self.tooltips.poll(cx).is_ready() {
@@ -1565,6 +1573,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 }) {
                     app.close_script_panel();
                 }
+                app.osd_output_gone(name);
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
                     if seat.name != name {
@@ -1687,6 +1696,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 width,
                 height,
             } => {
+                if app.osd_configure(*id, serial, (width, height)) {
+                    return;
+                }
                 if let Some(bar) = app.bar_mut(*id) {
                     // Zero leaves the choice to the bar: its thickness.
                     let or_thickness = |side| match side {
@@ -1702,6 +1714,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 }
             }
             zwlr_layer_surface_v1::Event::Closed => {
+                if app.osd_closed(*id) {
+                    return;
+                }
                 if app.menus.on(*id) {
                     app.close_menu();
                 }
@@ -1746,6 +1761,9 @@ impl Dispatch<wl_surface::WlSurface, u32> for App {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if app.osd_surface_event(*id, &event) {
+            return;
+        }
         if let wl_surface::Event::PreferredBufferScale { factor } = event
             && let Some(bar) = app.bar_mut(*id)
         {
@@ -1765,6 +1783,7 @@ impl Dispatch<WpFractionalScaleV1, u32> for App {
         _: &QueueHandle<Self>,
     ) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && !app.osd_fraction(*id, scale)
             && let Some(bar) = app.bar_mut(*id)
         {
             bar.preferred_fraction = Some(scale).filter(|s| *s > 0);

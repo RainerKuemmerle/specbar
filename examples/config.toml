@@ -125,6 +125,20 @@ percentage_font = "monospace" # 8 points at size 42
 device = ""  # a name in /sys/class/backlight; "" to choose
 command = "" # left click
 
+[osd] # a short popup for changes by keys or other programs; off while show is empty
+show = [] # "volume", "microphone" (its mute) and "brightness"
+position = "bottom" # "top", "bottom", "left", "right" or "center"
+margin = 60         # from that edge
+monitor = ""        # an output's name; "" for the compositor's choice
+timeout = 1500      # milliseconds after the last change
+size = [280, 44]    # [width, height]
+font = "monospace 11"
+background = "tooltip"
+color = "text"       # the symbol and the number
+muted_color = "muted"
+bar_color = "accent" # the filled part of the level
+track_color = "grid" # and the rest
+
 [keep_awake] # a button that stops idle locking; only with "keep-awake" in panel.items
 background = "box"
 active_background = "active" # while it is on

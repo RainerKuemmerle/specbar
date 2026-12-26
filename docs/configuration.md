@@ -42,7 +42,7 @@ size = 56   # everything on the bar is a third larger
 
 **What does not:** anything that you set, at every `size`. Also the popups, which are read and
 not squeezed into the bar (tooltips, tray menus, the application menu, the calendar, the volume
-and forecast panels), and border widths.
+and forecast panels), the [on-screen display](#osd), and border widths.
 
 **Fonts** follow when they are given without a size, or not at all:
 
@@ -204,17 +204,17 @@ uses it:
 |---|---|---|
 | `text` | `#e7e7e7 80` | All text, drawn symbols, the bolt and plug on the drawn battery, symbolic icons, button glyphs |
 | `subtext` | `text 55` | Week numbers, labels of further clocks |
-| `muted` | `text 40` | The volume icon while muted |
+| `muted` | `text 40` | The volume icon while muted, and the on-screen display then |
 | `dimmed` | `text 35` | Disabled menu entries, days of other months |
 | `surface` | `#181818 85` | Fill of the boxes, tooltips, menus and calendar |
 | `border` | `#303030 85` | Their border |
 | `pressed`, `pressed-border` | `#303030 85`, `#606060 85` | A box while pressed |
 | `selected`, `selected-border` | `#404040 85`, `#808080 85` | Current workspace, battery box, calendar header |
 | `highlight`, `highlight-border` | `#cfcfcf`, `#e7e7e7` | Under the pointer, at 15 to 70 % |
-| `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of; the volume's sliders |
+| `accent` | `#cfcfcf` | What `active` and, in Catppuccin, borders are made of; the volume's sliders; the on-screen display's level |
 | `active`, `active-border` | `accent 50`, `highlight-border 50` | The focused window, today |
-| `grid` | `#808080 35` | Lines of the calendar, the empty part of the volume's sliders |
-| `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery; `warning` also the microphone in use |
+| `grid` | `#808080 35` | Lines of the calendar, the empty part of the volume's sliders and of the on-screen display's level |
+| `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery; `warning` also the microphone in use, and a volume above 100 % on the on-screen display |
 | `weekend` | `#e78284` | Weekend days |
 
 The Catppuccin themes also have Catppuccin's names: `rosewater`, `flamingo`, `pink`, `mauve`,
@@ -1074,6 +1074,58 @@ a sun.
 | `percentage_font` | [font](#values) | `"monospace"` | `"sans-serif 8"` | Font of the number. 8 points [without a size](#sizes-that-follow-the-bar) |
 | `device` | string | `""` | `"intel_backlight"` | Which one, of several. `""`: a firmware's before a platform's before a raw one |
 | `command` | string | `""` | `"true"` | Left click, run by `sh -c` |
+
+## `[osd]`
+
+An on-screen display: a short popup with a symbol, a level bar and the percentage that appears
+when the volume, a mute or the screen's brightness changes, **by your keys or by another
+program**, and goes away by itself. With it you need no `swayosd` or `wob` beside specbar. **It is
+off by default**, as you may have such a program: two would show the same change twice.
+
+![The on-screen display at the bottom of the screen](images/osd.png)
+
+```toml
+[osd]
+show = ["volume", "microphone", "brightness"]
+```
+
+specbar does not take your keys. Bind them in the compositor to a program that changes the level,
+such as `wpctl`, `pactl` or `brightnessctl`; specbar sees the change and shows it. The items
+`"volume"` and `"brightness"` need not be on the bar.
+
+| `show` | Appears when |
+|---|---|
+| `"volume"` | The default output's volume or mute changes |
+| `"microphone"` | The default input is muted or unmuted; not for its level |
+| `"brightness"` | The backlight's level changes (that of [`[brightness]`](#brightness)`.device`) |
+
+It does **not** appear for what you do on the bar itself (the wheel or a click on an item, the
+volume panel), where the level is in view; at the start; when the file is read again; when the
+sound server comes back; or when another device becomes the default. A key that changes nothing,
+such as louder at the limit, shows nothing: specbar sees levels, not keys.
+
+A level above 100 % fills the bar, with the part above 100 in the theme's `warning` colour. While
+muted, everything is in `muted_color`.
+
+It lies above windows and the bar, takes neither the keyboard nor the pointer (clicks go through)
+and reserves no space. There is one for all monitors, and `[[monitor]]` sections have no `[osd]`
+of their own. **It is not shown over a lock screen:** the compositor draws that above everything,
+so a change made while the screen is locked is not seen. Its sizes do not follow `panel.size`.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `show` | list of `"volume"`, `"microphone"`, `"brightness"` | `[]` | `["volume"]` | What it appears for; `[]` turns it off |
+| `position` | `"top"`, `"bottom"`, `"left"`, `"right"` or `"center"` | `"bottom"` | `"top"` | Centred at that edge, or in the middle of the screen |
+| `margin` | 0 to 4000 | `60` | `24` | Distance from that edge, or from a bar on it |
+| `monitor` | string | `""` | `"HDMI-A-1"` | Name of the output. `""`, and a name that is not there, leave it to the compositor: labwc takes the output with the pointer |
+| `timeout` | milliseconds, 100 to 60000 | `1500` | `3000` | How long after the last change it goes away |
+| `size` | `[width, height]`, 20 to 2000 | `[280, 44]` | `[360, 56]` | Its size; symbol, bar and spacing follow the height |
+| `font` | [font](#values) | `"monospace 11"` | `"sans-serif 14"` | Font of the percentage; 11 points without a size |
+| `background` | background name | `"tooltip"` | `"box"` | Behind it |
+| `color` | [colour](#values) | `"text"` | `"#ffffff"` | Of the symbol and the number |
+| `muted_color` | [colour](#values) | `"muted"` | `"critical"` | Of symbol, number and level while muted |
+| `bar_color` | [colour](#values) | `"accent"` | `"good"` | Of the filled part of the level bar |
+| `track_color` | [colour](#values) | `"grid"` | `"#404040"` | Of the rest of it |
 
 ## `[keep_awake]`
 

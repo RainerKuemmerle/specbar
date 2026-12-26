@@ -6,7 +6,7 @@ use wayland_client::QueueHandle;
 
 use super::{App, BTN_LEFT};
 use crate::brightness::{self, Backlight};
-use crate::config::{self, Config, Item};
+use crate::config::{self, Config, Item, OsdShow};
 use crate::i18n::Key;
 use crate::layout::{Mark, VolumeFace};
 
@@ -16,16 +16,27 @@ pub(super) struct BrightnessState {
     backlight: Option<Backlight>,
 }
 
+/// Whether the backlight is to be looked for: for its item or for the on-screen display.
+pub(super) fn wanted(config: &Config) -> bool {
+    config.shows(Item::Brightness) || config.osd_shows(OsdShow::Brightness)
+}
+
 impl BrightnessState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
-            started: !config.shows(Item::Brightness),
+            started: !wanted(config),
             backlight: None,
         }
     }
 
     fn percent(&self) -> Option<u32> {
         self.backlight.as_ref()?.percent()
+    }
+
+    /// The level and whether the bar has asked for it.
+    pub(super) fn level(&self) -> Option<(u32, bool)> {
+        let backlight = self.backlight.as_ref()?;
+        Some((backlight.percent()?, backlight.asked()))
     }
 
     /// `None` without a backlight.
@@ -74,6 +85,7 @@ impl App {
             ));
             self.dirty = true;
         }
+        self.osd_backlight();
     }
 
     pub(super) fn poll_brightness(&mut self, cx: &mut Context<'_>) -> Poll<()> {

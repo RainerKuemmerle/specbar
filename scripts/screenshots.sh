@@ -458,6 +458,13 @@ SCRIPTS
     shot power 220x118+0+682
     wait "$pointer"
     "$repo/target/debug/examples/vpointer" move 600 600
+
+    # The on-screen display, for a volume that something else changes.
+    { cat "$SHOTS/plain.toml" && printf '\n[osd]\nshow = ["volume"]\ntimeout = 20000\n'; } >"$config"
+    sleep 1.5
+    printf 'sink speakers vol=60\n' >&5
+    sleep 0.8
+    shot osd 320x84+261+676
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 
@@ -750,7 +757,7 @@ mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn translated; do
+    battery-drawn translated osd; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

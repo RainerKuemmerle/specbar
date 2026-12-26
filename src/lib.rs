@@ -27,6 +27,7 @@ pub mod layout;
 pub mod locale;
 pub mod media;
 pub mod menu;
+pub mod osd;
 pub mod paint;
 pub mod placement;
 pub mod pointer;

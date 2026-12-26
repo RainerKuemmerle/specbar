@@ -189,6 +189,7 @@ pub struct Config {
     pub keyboard_layout: KeyboardLayout,
     pub media: Media,
     pub workspaces: Indicator,
+    pub osd: Osd,
     /// `[button.NAME]`, by name.
     pub buttons: BTreeMap<String, Button>,
     /// `[script.NAME]`, by name.
@@ -326,6 +327,54 @@ pub struct Brightness {
     pub device: String,
     /// On a left click.
     pub command: Option<String>,
+}
+
+/// A change that the on-screen display shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OsdShow {
+    Volume,
+    Microphone,
+    Brightness,
+}
+
+/// Where on the output the on-screen display is: centred along that edge, or in the middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OsdPosition {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    #[serde(alias = "centre")]
+    Center,
+}
+
+/// The on-screen display, `[osd]`. It is one for all monitors and its sizes do not follow a bar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Osd {
+    /// What it appears for; empty for none, and then there is no display.
+    pub show: Vec<OsdShow>,
+    pub position: OsdPosition,
+    /// From the edge of `position`.
+    pub margin: u32,
+    /// The connector of the output it is on; empty to leave the choice to the compositor.
+    pub monitor: String,
+    /// Milliseconds after the last change.
+    pub timeout: u32,
+    /// `[width, height]`.
+    pub size: [u32; 2],
+    pub font: Font,
+    pub background: Option<Background>,
+    /// Of the symbol and the number.
+    pub color: Color,
+    /// Of symbol, number and level while muted.
+    pub muted_color: Color,
+    /// The filled part of the level bar and the rest of it.
+    pub bar_color: Color,
+    pub track_color: Color,
+    /// Of the part above 100 %: the theme's `warning`, which no key of its own changes.
+    pub over_color: Color,
 }
 
 /// The button that keeps the session from going idle.
@@ -890,6 +939,21 @@ impl Config {
                 zone: None,
                 clocks: Vec::new(),
             },
+            osd: Osd {
+                show: Vec::new(),
+                position: OsdPosition::Bottom,
+                margin: 60,
+                monitor: String::new(),
+                timeout: 1500,
+                size: [280, 44],
+                font: mono(11.0),
+                background: None,
+                color: role("text"),
+                muted_color: role("muted"),
+                bar_color: role("accent"),
+                track_color: role("grid"),
+                over_color: role("warning"),
+            },
             tray: Tray {
                 background: None,
                 icon_background: None,
@@ -1098,6 +1162,7 @@ impl Config {
         self.tooltip.background = get("tooltip");
         self.menu.background = get("tooltip");
         self.calendar.background = get("tooltip");
+        self.osd.background = get("tooltip");
     }
 }
 
@@ -1126,6 +1191,7 @@ struct File {
     keep_awake: FileKeepAwake,
     keyboard_layout: FileKeyboardLayout,
     media: FileMedia,
+    osd: FileOsd,
     workspaces: FileIndicator,
     button: BTreeMap<String, Spanned<FileButton>>,
     script: BTreeMap<String, Spanned<FileScript>>,
@@ -1357,6 +1423,23 @@ struct FileMedia {
     max_length: Option<Bounded<1, 256>>,
     tooltip: Option<bool>,
     exclude: Vec<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileOsd {
+    show: Option<Vec<OsdShow>>,
+    position: Option<OsdPosition>,
+    margin: Option<Bounded<0, 4000>>,
+    monitor: Option<String>,
+    timeout: Option<Bounded<100, 60000>>,
+    size: Option<[Bounded<20, 2000>; 2]>,
+    font: Option<FontSpec>,
+    background: Option<Spanned<String>>,
+    color: Option<Spanned<ColorRef>>,
+    muted_color: Option<Spanned<ColorRef>>,
+    bar_color: Option<Spanned<ColorRef>>,
+    track_color: Option<Spanned<ColorRef>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -2249,6 +2332,29 @@ impl Config {
             target.command = Some(command).filter(|c| !c.trim().is_empty());
         }
 
+        let osd = file.osd;
+        let target = &mut config.osd;
+        target.show = osd.show.unwrap_or_default();
+        target.position = osd.position.unwrap_or(target.position);
+        target.margin = osd.margin.map_or(target.margin, |v| v.0);
+        target.monitor = osd.monitor.unwrap_or_default();
+        target.timeout = osd.timeout.map_or(target.timeout, |v| v.0);
+        target.size = osd.size.map_or(target.size, |s| s.map(|s| s.0));
+        if let Some(font) = osd.font {
+            font.set(&mut target.font);
+        }
+        if let Some(name) = osd.background {
+            target.background = lookup("osd.background", name)?;
+        }
+        for (key, value, color) in [
+            ("color", osd.color, &mut target.color),
+            ("muted_color", osd.muted_color, &mut target.muted_color),
+            ("bar_color", osd.bar_color, &mut target.bar_color),
+            ("track_color", osd.track_color, &mut target.track_color),
+        ] {
+            colour(&format!("osd.{key}"), value, color)?;
+        }
+
         let awake = file.keep_awake;
         let target = &mut config.keep_awake;
         if let Some(name) = awake.background {
@@ -2722,6 +2828,11 @@ impl Config {
         config
     }
 
+    /// Whether the on-screen display appears for `what`.
+    pub fn osd_shows(&self, what: OsdShow) -> bool {
+        self.osd.show.contains(&what)
+    }
+
     /// The theme file that the configuration file at `path` names, also if it is not there or
     /// the rest of either is wrong: what else to watch.
     pub fn theme_file(path: &Path) -> Option<PathBuf> {
@@ -2960,6 +3071,36 @@ mod tests {
 
     fn error(text: &str) -> String {
         Config::parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn the_display_is_off_unless_a_change_is_named() {
+        let config = Config::default();
+        assert!(config.osd.show.is_empty());
+        assert!(!config.osd_shows(OsdShow::Volume));
+        let config = Config::parse(
+            "[osd]\nshow = [\"brightness\", \"volume\"]\nposition = \"centre\"\nbar_color = \"good\"",
+        )
+        .unwrap();
+        assert!(config.osd_shows(OsdShow::Volume) && config.osd_shows(OsdShow::Brightness));
+        assert!(!config.osd_shows(OsdShow::Microphone));
+        assert_eq!(config.osd.position, OsdPosition::Center);
+        assert_eq!(config.osd.bar_color, Palette::default().role("good"));
+        for wrong in [
+            "show = [\"battery\"]",
+            "timeout = 0",
+            "size = [10, 10]",
+            "position = \"middle\"",
+            "background = \"nothing\"",
+        ] {
+            assert!(
+                Config::parse(&format!("[osd]\n{wrong}")).is_err(),
+                "{wrong}"
+            );
+        }
+        // A monitor's section has none of its own.
+        let section = "[[monitor]]\nname = \"a\"\n[monitor.osd]\nshow = []";
+        assert!(Config::parse(section).is_err());
     }
 
     #[test]

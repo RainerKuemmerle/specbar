@@ -92,6 +92,8 @@ pub struct Want {
     pub recording: bool,
     /// All outputs and inputs.
     pub panel: bool,
+    /// The default input.
+    pub input: bool,
 }
 
 impl Want {
@@ -99,7 +101,10 @@ impl Want {
         let bit = |wanted, bit| if wanted { bit } else { 0 };
         protocol::MASK_SERVER
             | bit(self.output || self.panel, protocol::MASK_SINK)
-            | bit(self.recording || self.panel, protocol::MASK_SOURCE)
+            | bit(
+                self.input || self.recording || self.panel,
+                protocol::MASK_SOURCE,
+            )
             | bit(self.recording, protocol::MASK_SOURCE_OUTPUT)
     }
 }
@@ -111,6 +116,7 @@ enum Request {
     Subscribe,
     ServerInfo,
     SinkInfo,
+    SourceInfo,
     Sinks,
     Sources,
     Recorders,
@@ -227,13 +233,18 @@ impl Link {
                     let default = state.default_device(Kind::Output);
                     default.is_none_or(|sink| sink.index == index)
                 };
+                let our_input = || {
+                    let default = state.default_device(Kind::Input);
+                    default.is_none_or(|source| source.index == index)
+                };
                 // The server (7); a sink (0): any that comes or goes, else ours, or any while
-                // all are shown; a source (1) and what records (3).
+                // all are shown; a source (1) likewise; what records (3).
                 self.stale |= match (event & 0x0f, event & 0x30) {
                     (7, _) => true,
                     (0, 0x10) => want.panel || want.output && ours(),
                     (0, _) => want.panel || want.output,
-                    (1, _) => want.panel || want.recording,
+                    (1, 0x10) => want.panel || want.recording || want.input && our_input(),
+                    (1, _) => want.panel || want.recording || want.input,
                     (3, _) => want.recording,
                     _ => false,
                 };
@@ -287,7 +298,7 @@ impl Link {
                 if let Some(reply) = reply {
                     cycle.snapshot.defaults = protocol::defaults(reply).map_err(invalid)?;
                 }
-                let default = cycle.snapshot.defaults[0].clone();
+                let [default, input] = cycle.snapshot.defaults.clone();
                 let mut more = 0;
                 if want.panel {
                     self.request(Request::Sinks, protocol::GET_SINK_INFO_LIST, |_| {});
@@ -302,6 +313,12 @@ impl Link {
                 if want.panel || want.recording {
                     self.request(Request::Sources, protocol::GET_SOURCE_INFO_LIST, |_| {});
                     more += 1;
+                } else if let Some(name) = input.filter(|_| want.input) {
+                    self.request(Request::SourceInfo, protocol::GET_SOURCE_INFO, |m| {
+                        m.u32(protocol::NONE);
+                        m.string(Some(&name));
+                    });
+                    more += 1;
                 }
                 if want.recording {
                     let command = protocol::GET_SOURCE_OUTPUT_INFO_LIST;
@@ -315,6 +332,7 @@ impl Link {
             }
             (
                 request @ (Request::SinkInfo
+                | Request::SourceInfo
                 | Request::Sinks
                 | Request::Sources
                 | Request::Recorders),
@@ -331,6 +349,10 @@ impl Link {
                         Request::SinkInfo => {
                             let sink = protocol::sink(reply, version).map_err(invalid)?;
                             outputs.extend(sink);
+                        }
+                        Request::SourceInfo => {
+                            let source = protocol::source(reply, version).map_err(invalid)?;
+                            inputs.extend(source);
                         }
                         Request::Sinks => {
                             *outputs = protocol::devices(reply, version, false).map_err(invalid)?;

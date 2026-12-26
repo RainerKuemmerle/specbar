@@ -213,6 +213,11 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   `src/wayland/app/power.rs` draws it, and keeps an idle inhibitor on every bar for keep-awake.
   `SPECBAR_BACKLIGHT_DIR` stands in for `/sys/class/backlight`: tests and rig set it, and never
   touch the real one or the real logind
+- `src/osd.rs`: the on-screen display without Wayland: which changes it shows (not the first
+  report, another device or what the bar itself asked for) and its scene.
+  `src/wayland/app/osd.rs` watches the sound and the backlight and owns the layer surface and the
+  timer, which exist only while it is shown. What it watches is started for it alone
+  (`volume::want`, `power::wanted`)
 - `src/xkb.rs`: short names of keyboard layouts from the descriptive names labwc tells, by the
   XKB rules files. `src/wayland/app/layouts.rs` holds the layouts the IPC reports and handles
   click and wheel
@@ -263,7 +268,7 @@ panel (`script_panel.rs`), the
   script against a made-up `curl` (`weather.rs`, needs `jq`; never the real service), and the
   media players against a private bus with made-up ones (`media.rs`, `common/mpris.rs`), the
   other example scripts against made-up programs (`example_scripts.rs`), buttons
-  (`buttons.rs`), the application menu (`appmenu.rs`), the workspaces and their indicator
+  (`buttons.rs`), the on-screen display (`osd.rs`), the application menu (`appmenu.rs`), the workspaces and their indicator
   (`workspaces.rs`, `indicator.rs`), the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
   (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by

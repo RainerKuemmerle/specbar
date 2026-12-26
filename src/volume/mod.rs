@@ -225,6 +225,12 @@ impl State {
             .collect()
     }
 
+    /// Whether a level and a mute of this device have been asked for and are not yet confirmed.
+    pub fn asked(&self, kind: Kind, index: u32) -> (bool, bool) {
+        self.change_of(kind, index)
+            .map_or((false, false), |c| (c.volumes.is_some(), c.mute.is_some()))
+    }
+
     /// The default device, which may be one only just chosen; not a monitor.
     pub fn default_device(&self, kind: Kind) -> Option<Device> {
         let k = kind as usize;

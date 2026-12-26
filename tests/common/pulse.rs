@@ -403,6 +403,14 @@ fn answer(state: &mut State, id: u64, command: u32, tag: u32, mut request: Reade
                 None => reply = error(NO_ENTITY),
             }
         }
+        protocol::GET_SOURCE_INFO => {
+            let _index = request.u32();
+            let name = request.string().unwrap().unwrap_or_default();
+            match state.devices[1].iter().find(|s| s.name == name) {
+                Some(source) => protocol::write_device(&mut reply, source, version, true),
+                None => reply = error(NO_ENTITY),
+            }
+        }
         protocol::GET_SINK_INFO_LIST | protocol::GET_SOURCE_INFO_LIST => {
             state.lists.push(command);
             let source = command == protocol::GET_SOURCE_INFO_LIST;

@@ -198,6 +198,11 @@ impl Backlight {
         Some(percent(self.target.or(self.raw)?, max))
     }
 
+    /// Whether a level has been asked for and not yet read back.
+    pub fn asked(&self) -> bool {
+        self.target.is_some()
+    }
+
     /// The device's name, for the tooltip.
     pub fn name(&self) -> Option<&str> {
         Some(&self.device.as_ref()?.name)
@@ -230,9 +235,9 @@ impl Backlight {
         )));
     }
 
-    /// Ready when the level to show may be another.
+    /// Ready when the level to show may be another, or what was asked has been answered.
     pub fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
-        let before = self.percent();
+        let before = (self.percent(), self.asked());
         if let Some(watch) = &self.watch {
             let mut changed = false;
             while let Poll::Ready(Ok(())) = watch.poll_read_with(cx, |inotify| {
@@ -271,7 +276,7 @@ impl Backlight {
                 }
             }
         }
-        if self.percent() == before {
+        if (self.percent(), self.asked()) == before {
             Poll::Pending
         } else {
             Poll::Ready(())

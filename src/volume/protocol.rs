@@ -12,6 +12,7 @@ pub const SET_CLIENT_NAME: u32 = 9;
 pub const GET_SERVER_INFO: u32 = 20;
 pub const GET_SINK_INFO: u32 = 21;
 pub const GET_SINK_INFO_LIST: u32 = 22;
+pub const GET_SOURCE_INFO: u32 = 23;
 pub const GET_SOURCE_INFO_LIST: u32 = 24;
 pub const GET_SINK_INPUT_INFO_LIST: u32 = 30;
 pub const GET_SOURCE_OUTPUT_INFO_LIST: u32 = 32;
@@ -399,6 +400,11 @@ fn device(reply: &mut Reader<'_>, version: u32, source: bool) -> Result<Option<D
 /// Of the reply to `GET_SINK_INFO`.
 pub fn sink(mut reply: Reader<'_>, version: u32) -> Result<Option<Device>, Invalid> {
     device(&mut reply, version, false)
+}
+
+/// Of the reply to `GET_SOURCE_INFO`.
+pub fn source(mut reply: Reader<'_>, version: u32) -> Result<Option<Device>, Invalid> {
+    device(&mut reply, version, true)
 }
 
 /// Of the reply to `GET_SINK_INFO_LIST` or, with `source`, `GET_SOURCE_INFO_LIST`. More than

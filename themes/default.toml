@@ -1,0 +1,25 @@
+# The default theme: the look of the reference tint2 setup. It has every role; what another theme
+# does not say comes from here or from its `base`.
+
+accent = "#cfcfcf"
+
+[palette]
+text = "#e7e7e7 80"
+subtext = "text 55"
+muted = "text 40"
+dimmed = "text 35"
+surface = "#181818 85"
+border = "#303030 85"
+pressed = "#303030 85"
+pressed-border = "#606060 85"
+selected = "#404040 85"
+selected-border = "#808080 85"
+highlight = "#cfcfcf"
+highlight-border = "#e7e7e7"
+active = "accent 50"
+active-border = "highlight-border 50"
+grid = "#808080 35"
+good = "#008000"
+warning = "#ffa500"
+critical = "#ff0000"
+weekend = "#e78284"

@@ -23,7 +23,7 @@ use crate::locale::Names;
 use crate::script;
 use crate::sizes::Sizes;
 use crate::style::{Background, Color, Paint};
-use crate::theme::{self, ColorRef, Palette, Theme};
+use crate::theme::{self, ColorRef, Fault, Palette, Places, Theme};
 
 /// No configuration needs more than this.
 const MAX_FILE: u64 = 1 << 20;
@@ -2730,7 +2730,7 @@ impl Config {
             theme: Option<String>,
         }
         let name = toml::from_str::<Named>(&read(path).ok()?).ok()?.theme?;
-        (theme::built_in(&name).is_none() && theme_name(&name))
+        (!theme::is_built_in(&name) && theme_name(&name))
             .then(|| themes_beside(path).join(format!("{name}.toml")))
     }
 
@@ -2774,44 +2774,12 @@ fn theme_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// A theme file.
-#[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct FileTheme {
-    /// A built-in theme to start from.
-    base: Option<Spanned<String>>,
-    accent: Option<Spanned<ColorRef>>,
-    palette: BTreeMap<String, Spanned<ColorRef>>,
-}
-
-/// Where each entry of a file is: its position, and its key up to its name.
-type Places = BTreeMap<String, (usize, &'static str)>;
-
-/// Puts the entries of a `[palette]` and an `accent` into `theme`, and returns where each is.
-fn extend(
-    theme: &mut Theme,
-    text: &str,
-    accent: Option<Spanned<ColorRef>>,
-    palette: BTreeMap<String, Spanned<ColorRef>>,
-) -> Result<Places, Invalid> {
-    let mut at = BTreeMap::new();
-    // The palette after the accent, so that it wins.
-    let accent = accent.map(|a| ("accent".to_owned(), a, "accent"));
-    let entries = palette.into_iter().map(|(n, v)| (n, v, "palette."));
-    for (name, value, key) in accent.into_iter().chain(entries) {
-        let start = value.span().start;
-        if !theme::valid_name(&name) {
-            let what = format!("palette.{name}: a name is a-z, digits, \"-\" and \"_\"");
-            return Err(invalid_at(text, start, what));
-        }
-        theme.colours.insert(name.clone(), value.into_inner());
-        at.insert(name, (start, key));
+/// The message for what is wrong with `text`, which has the `[palette]` or is a theme file.
+fn theme_fault(text: &str, fault: Fault) -> Invalid {
+    match fault {
+        Fault::Form(e) => Invalid(e.to_string()),
+        Fault::At(at, what) => invalid_at(text, at, what),
     }
-    if theme.colours.len() > theme::MAX_COLOURS {
-        let what = format!("palette: more than {} names", theme::MAX_COLOURS);
-        return Err(invalid_at(text, 0, what));
-    }
-    Ok(at)
 }
 
 /// The theme of the file `path`, and where its entries are.
@@ -2819,15 +2787,8 @@ fn theme_from(path: &Path) -> Result<(Theme, String, Places), Invalid> {
     let in_file = |e: &dyn fmt::Display| Invalid(format!("theme {}: {e}", path.display()));
     let data = crate::file::read(path, MAX_THEME).map_err(|e| in_file(&e))?;
     let text = String::from_utf8(data).map_err(|e| in_file(&e))?;
-    let file: FileTheme = toml::from_str(&text).map_err(|e| in_file(&e))?;
-    let mut theme = match file.base {
-        None => theme::built_in("default").unwrap_or_default(),
-        Some(base) => theme::built_in(base.get_ref()).ok_or_else(|| {
-            let what = format!("base: no built-in theme {:?}", base.get_ref());
-            in_file(&invalid_at(&text, base.span().start, what))
-        })?,
-    };
-    let at = extend(&mut theme, &text, file.accent, file.palette).map_err(|e| in_file(&e))?;
+    let base = |name: Option<&str>| theme::built_in(name.unwrap_or("default"));
+    let (theme, at) = theme::from_file(&text, base).map_err(|e| in_file(&theme_fault(&text, e)))?;
     Ok((theme, text, at))
 }
 
@@ -2857,7 +2818,8 @@ fn palette(
                     }
                     let path = themes.map(|dir| dir.join(format!("{wanted}.toml")));
                     let Some(path) = path.filter(|p| p.exists()) else {
-                        let built_in = theme::BUILT_IN.join(", ");
+                        let names: Vec<&str> = theme::BUILT_IN.iter().map(|t| t.0).collect();
+                        let built_in = names.join(", ");
                         let why = format!(": built in are {built_in}; or themes/{wanted}.toml");
                         return Err(unknown(why));
                     };
@@ -2868,7 +2830,7 @@ fn palette(
             }
         }
     };
-    let at = extend(&mut theme, text, accent, own)?;
+    let at = theme::extend(&mut theme, accent, own).map_err(|e| theme_fault(text, e))?;
     Palette::new(&theme).map_err(|e| {
         let key = |prefix: &str| match prefix {
             "accent" => "accent".to_owned(),
@@ -3190,6 +3152,52 @@ mod tests {
         assert!(Config::load(Some(&file)).is_err());
         std::fs::write(&file, "theme = \"catppuccin-latte\"").unwrap();
         assert_eq!(Config::theme_file(&file), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A directory with `themes/mine.toml`, which `theme = "mine"` reads.
+    fn with_theme(label: &str) -> (PathBuf, impl Fn(&str) -> Result<Config, Invalid>) {
+        let name = format!("specbar-{label}-{}", std::process::id());
+        let themes = std::env::temp_dir().join(name).join("themes");
+        std::fs::create_dir_all(&themes).unwrap();
+        let dir = themes.parent().unwrap().to_owned();
+        let load = move |theme: &str| {
+            std::fs::write(themes.join("mine.toml"), theme).unwrap();
+            Config::parse_in("theme = \"mine\"", Some(&themes))
+        };
+        (dir, load)
+    }
+
+    #[test]
+    fn a_copy_of_a_built_in_theme_file_is_the_same_theme() {
+        let (dir, load) = with_theme("copy");
+        for (name, text) in theme::BUILT_IN {
+            let built_in = Config::parse(&format!("theme = \"{name}\"")).unwrap();
+            assert!(load(text).unwrap() == built_in, "{name}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_theme_file_says_whether_it_is_light_or_takes_that_from_its_base() {
+        let (dir, load) = with_theme("light");
+        let darkens = |theme: &str| {
+            let hover = load(theme).unwrap().panel.hover_icon_asb;
+            assert!(hover == Asb::new(100, 0, -10) || hover == Asb::new(100, 0, 10));
+            hover == Asb::new(100, 0, -10)
+        };
+        assert!(!darkens(""));
+        assert!(darkens("light = true"));
+        assert!(darkens("base = \"catppuccin-latte\""));
+        assert!(!darkens("base = \"catppuccin-latte\"\nlight = false"));
+        assert!(darkens("base = \"catppuccin-mocha\"\nlight = true"));
+
+        let got = load("# mine\nlight = \"yes\"").unwrap_err().to_string();
+        for expected in ["themes/mine.toml", "line 2", "light", "expected a boolean"] {
+            assert!(got.contains(expected), "{expected:?}: {got}");
+        }
+        // Not a key of the configuration.
+        assert!(error("light = true").contains("unknown field `light`"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

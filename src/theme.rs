@@ -1,19 +1,18 @@
 //! Colours by name: the built-in themes, theme files and how a name becomes a colour. A theme is
-//! a map from names to colours or to other names; nothing else, so that a theme file cannot run
-//! anything. See `specs/019-themes/`; the roles are listed in `docs/configuration.md`.
+//! a map from names to colours or to other names, and whether it is light; nothing else, so that
+//! a theme file cannot run anything. The built-in themes are the files of `themes/`, in the same
+//! format. See `specs/019-themes/` and `specs/034-themes-as-files/`; the roles are listed in
+//! `docs/configuration.md`.
 
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
+use toml::Spanned;
+
 use crate::style::Color;
 
-/// The themes that are built in. The first is the default.
-pub const BUILT_IN: [&str; 5] = [
-    "default",
-    "catppuccin-latte",
-    "catppuccin-frappe",
-    "catppuccin-macchiato",
-    "catppuccin-mocha",
-];
+// `BUILT_IN`: the name and the text of each file of `themes/`, the default first.
+include!(concat!(env!("OUT_DIR"), "/themes.rs"));
 
 /// More names than this no theme needs.
 pub const MAX_COLOURS: usize = 256;
@@ -153,126 +152,96 @@ impl Default for Palette {
     }
 }
 
-/// The look of the reference tint2 setup.
-const DEFAULT: [(&str, &str); 20] = [
-    ("text", "#e7e7e7 80"),
-    ("subtext", "text 55"),
-    ("muted", "text 40"),
-    ("dimmed", "text 35"),
-    ("surface", "#181818 85"),
-    ("border", "#303030 85"),
-    ("pressed", "#303030 85"),
-    ("pressed-border", "#606060 85"),
-    ("selected", "#404040 85"),
-    ("selected-border", "#808080 85"),
-    ("highlight", "#cfcfcf"),
-    ("highlight-border", "#e7e7e7"),
-    ("accent", "#cfcfcf"),
-    ("active", "accent 50"),
-    ("active-border", "highlight-border 50"),
-    ("grid", "#808080 35"),
-    ("good", "#008000"),
-    ("warning", "#ffa500"),
-    ("critical", "#ff0000"),
-    ("weekend", "#e78284"),
-];
+/// A theme file, a user's or one of `themes/`.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct File {
+    /// A built-in theme to start from.
+    base: Option<Spanned<String>>,
+    light: Option<bool>,
+    accent: Option<Spanned<ColorRef>>,
+    palette: BTreeMap<String, Spanned<ColorRef>>,
+}
 
-/// The roles of the dark Catppuccin flavours, in their own colour names. Surfaces are nearly
-/// opaque: the research of the themes has the contrast.
-const DARK: [(&str, &str); 19] = [
-    ("subtext", "subtext0"),
-    ("muted", "subtext0"),
-    ("dimmed", "overlay1"),
-    ("surface", "base 95"),
-    ("border", "surface1 95"),
-    ("pressed", "surface0 95"),
-    ("pressed-border", "surface2 95"),
-    ("selected", "surface0 95"),
-    ("selected-border", "accent 85"),
-    ("highlight", "overlay2"),
-    ("highlight-border", "overlay2"),
-    ("active", "accent 20"),
-    ("active-border", "accent"),
-    ("grid", "overlay0 50"),
-    ("good", "green"),
-    ("warning", "yellow"),
-    ("critical", "red"),
-    ("weekend", "red"),
-    ("accent", "mauve"),
-];
+/// Where each entry of a file is: its position, and its key up to its name.
+pub type Places = BTreeMap<String, (usize, &'static str)>;
 
-/// What the light flavour does differently.
-const LATTE: [(&str, &str); 7] = [
-    ("subtext", "subtext1"),
-    ("pressed", "surface1 95"),
-    ("selected", "crust 95"),
-    ("highlight", "overlay0"),
-    ("highlight-border", "overlay0"),
-    // Latte's own are too faint on a light bar: mixed with black.
-    ("good", "#338022"),
-    ("warning", "#9c6314"),
-];
+/// What is wrong with a file.
+#[derive(Debug)]
+pub enum Fault {
+    /// Not a theme file. The message has the line.
+    Form(Box<toml::de::Error>),
+    /// What is wrong at this position of the text.
+    At(usize, String),
+}
 
-/// Catppuccin's palette, version 1.8.0, <https://github.com/catppuccin/palette>, under the MIT
-/// licence in `LICENSE.catppuccin`. Latte, Frappé, Macchiato, Mocha.
-const CATPPUCCIN: [(&str, [u32; 4]); 26] = [
-    ("rosewater", [0xdc8a78, 0xf2d5cf, 0xf4dbd6, 0xf5e0dc]),
-    ("flamingo", [0xdd7878, 0xeebebe, 0xf0c6c6, 0xf2cdcd]),
-    ("pink", [0xea76cb, 0xf4b8e4, 0xf5bde6, 0xf5c2e7]),
-    ("mauve", [0x8839ef, 0xca9ee6, 0xc6a0f6, 0xcba6f7]),
-    ("red", [0xd20f39, 0xe78284, 0xed8796, 0xf38ba8]),
-    ("maroon", [0xe64553, 0xea999c, 0xee99a0, 0xeba0ac]),
-    ("peach", [0xfe640b, 0xef9f76, 0xf5a97f, 0xfab387]),
-    ("yellow", [0xdf8e1d, 0xe5c890, 0xeed49f, 0xf9e2af]),
-    ("green", [0x40a02b, 0xa6d189, 0xa6da95, 0xa6e3a1]),
-    ("teal", [0x179299, 0x81c8be, 0x8bd5ca, 0x94e2d5]),
-    ("sky", [0x04a5e5, 0x99d1db, 0x91d7e3, 0x89dceb]),
-    ("sapphire", [0x209fb5, 0x85c1dc, 0x7dc4e4, 0x74c7ec]),
-    ("blue", [0x1e66f5, 0x8caaee, 0x8aadf4, 0x89b4fa]),
-    ("lavender", [0x7287fd, 0xbabbf1, 0xb7bdf8, 0xb4befe]),
-    ("text", [0x4c4f69, 0xc6d0f5, 0xcad3f5, 0xcdd6f4]),
-    ("subtext1", [0x5c5f77, 0xb5bfe2, 0xb8c0e0, 0xbac2de]),
-    ("subtext0", [0x6c6f85, 0xa5adce, 0xa5adcb, 0xa6adc8]),
-    ("overlay2", [0x7c7f93, 0x949cbb, 0x939ab7, 0x9399b2]),
-    ("overlay1", [0x8c8fa1, 0x838ba7, 0x8087a2, 0x7f849c]),
-    ("overlay0", [0x9ca0b0, 0x737994, 0x6e738d, 0x6c7086]),
-    ("surface2", [0xacb0be, 0x626880, 0x5b6078, 0x585b70]),
-    ("surface1", [0xbcc0cc, 0x51576d, 0x494d64, 0x45475a]),
-    ("surface0", [0xccd0da, 0x414559, 0x363a4f, 0x313244]),
-    ("base", [0xeff1f5, 0x303446, 0x24273a, 0x1e1e2e]),
-    ("mantle", [0xe6e9ef, 0x292c3c, 0x1e2030, 0x181825]),
-    ("crust", [0xdce0e8, 0x232634, 0x181926, 0x11111b]),
-];
+/// Puts the entries of a `[palette]` and an `accent` into `theme`, and returns where each is.
+pub fn extend(
+    theme: &mut Theme,
+    accent: Option<Spanned<ColorRef>>,
+    palette: BTreeMap<String, Spanned<ColorRef>>,
+) -> Result<Places, Fault> {
+    let mut at = BTreeMap::new();
+    // The palette after the accent, so that it wins.
+    let accent = accent.map(|a| ("accent".to_owned(), a, "accent"));
+    let entries = palette.into_iter().map(|(n, v)| (n, v, "palette."));
+    for (name, value, key) in accent.into_iter().chain(entries) {
+        let start = value.span().start;
+        if !valid_name(&name) {
+            let what = format!("palette.{name}: a name is a-z, digits, \"-\" and \"_\"");
+            return Err(Fault::At(start, what));
+        }
+        theme.colours.insert(name.clone(), value.into_inner());
+        at.insert(name, (start, key));
+    }
+    if theme.colours.len() > MAX_COLOURS {
+        let what = format!("palette: more than {MAX_COLOURS} names");
+        return Err(Fault::At(0, what));
+    }
+    Ok(at)
+}
+
+/// The theme that the text of a file describes. `base` gives the theme to start from: the one
+/// that the file names, or else the one for a file that names none.
+pub fn from_file(
+    text: &str,
+    base: impl FnOnce(Option<&str>) -> Option<Theme>,
+) -> Result<(Theme, Places), Fault> {
+    let file: File = toml::from_str(text).map_err(|e| Fault::Form(Box::new(e)))?;
+    let named = file.base.as_ref();
+    let mut theme = match base(named.map(|b| b.get_ref().as_str())) {
+        Some(theme) => theme,
+        None => {
+            let (at, name) = named.map_or((0, ""), |b| (b.span().start, b.get_ref()));
+            let what = format!("base: no built-in theme {name:?}");
+            return Err(Fault::At(at, what));
+        }
+    };
+    theme.light = file.light.unwrap_or(theme.light);
+    let at = extend(&mut theme, file.accent, file.palette)?;
+    Ok((theme, at))
+}
+
+/// Whether a theme of this name is built in.
+pub fn is_built_in(name: &str) -> bool {
+    BUILT_IN.iter().any(|(built_in, _)| *built_in == name)
+}
 
 /// The built-in theme of this name.
 pub fn built_in(name: &str) -> Option<Theme> {
-    let index = BUILT_IN.iter().position(|b| *b == name)?;
-    let mut theme = Theme::default();
-    let mut add = |entries: &[(&str, &str)]| {
-        for (name, value) in entries {
-            // Every entry is one; a test resolves them all.
-            if let Ok(value) = ColorRef::parse(value) {
-                theme.colours.insert((*name).to_owned(), value);
-            }
-        }
-    };
-    if index == 0 {
-        add(&DEFAULT);
-        return Some(theme);
-    }
-    let flavour = index - 1;
-    add(&DARK);
-    if flavour == 0 {
-        add(&LATTE);
-        theme.light = true;
-    }
-    for (name, values) in CATPPUCCIN {
-        let color = Color::rgb(values[flavour], 100);
-        theme
-            .colours
-            .insert(name.to_owned(), ColorRef::Literal(color));
-    }
-    Some(theme)
+    layered(BUILT_IN, name, BUILT_IN.len())
+}
+
+/// The theme `name` of `files`, over its bases, of which there are fewer than `depth`: more go
+/// in a circle. A file without one starts from `default`, which starts from nothing.
+fn layered(files: &[(&str, &str)], name: &str, depth: usize) -> Option<Theme> {
+    let text = files.iter().find(|(n, _)| *n == name)?.1;
+    let depth = depth.checked_sub(1)?;
+    let read = from_file(text, |base| match base {
+        None if name == "default" => Some(Theme::default()),
+        base => layered(files, base.unwrap_or("default"), depth),
+    });
+    Some(read.ok()?.0)
 }
 
 #[cfg(test)]
@@ -359,17 +328,61 @@ mod tests {
         assert_eq!(table, GOLDEN);
     }
 
+    /// The themes that are built in, all of them.
+    fn names() -> impl Iterator<Item = &'static str> {
+        BUILT_IN.iter().map(|t| t.0)
+    }
+
     #[test]
     fn every_built_in_theme_resolves_and_has_every_role() {
-        let roles: Vec<&str> = DEFAULT.iter().map(|r| r.0).collect();
-        for name in BUILT_IN {
-            let theme = built_in(name).unwrap();
+        let default = built_in("default").unwrap();
+        for name in names() {
+            // Fails also for a file that is wrong and for bases that are unknown or in a circle.
+            let theme = built_in(name).unwrap_or_else(|| panic!("themes/{name}.toml"));
             let palette = Palette::new(&theme).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-            for role in &roles {
-                assert!(palette.colours.contains_key(*role), "{name}: {role}");
+            for role in default.colours.keys() {
+                assert!(palette.colours.contains_key(role), "{name}: {role}");
             }
         }
         assert!(built_in("frappe").is_none());
+    }
+
+    #[test]
+    fn the_default_is_listed_first_and_the_others_by_name() {
+        let names: Vec<&str> = names().collect();
+        assert_eq!(names[0], "default");
+        assert!(names[1..].is_sorted(), "{names:?}");
+        for name in names {
+            // Whoever copies a file can call the copy the same.
+            assert!(
+                name.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn bases_are_followed_but_not_in_a_circle() {
+        let files = [
+            ("default", "[palette]\na = \"#000001\"\nb = \"#000002\""),
+            ("one", "light = true\n[palette]\nb = \"#000003\""),
+            ("two", "base = \"one\""),
+            ("three", "base = \"two\"\nlight = false"),
+            ("self", "base = \"self\""),
+            ("there", "base = \"back\""),
+            ("back", "base = \"there\""),
+            ("lost", "base = \"nowhere\""),
+        ];
+        let get = |name| layered(&files, name, files.len());
+        let two = get("two").unwrap();
+        assert!(two.light);
+        assert_eq!(two.colours, get("one").unwrap().colours);
+        assert_eq!(two.colours.len(), 2);
+        assert!(!get("three").unwrap().light);
+        for wrong in ["self", "there", "back", "lost"] {
+            assert!(get(wrong).is_none(), "{wrong}");
+        }
     }
 
     /// `over` drawn on `under`, which is opaque.
@@ -396,14 +409,41 @@ mod tests {
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
+    /// Catppuccin's names that a user may give as `accent`.
+    const ACCENTS: [&str; 14] = [
+        "rosewater",
+        "flamingo",
+        "pink",
+        "mauve",
+        "red",
+        "maroon",
+        "peach",
+        "yellow",
+        "green",
+        "teal",
+        "sky",
+        "sapphire",
+        "blue",
+        "lavender",
+    ];
+
     #[test]
-    fn text_is_readable_in_every_flavour_with_every_accent() {
-        let accents: Vec<&str> = CATPPUCCIN.iter().take(14).map(|c| c.0).collect();
-        for name in &BUILT_IN[1..] {
-            for accent in &accents {
-                let mut theme = built_in(name).unwrap();
-                let reference = ColorRef::parse(accent).unwrap();
-                theme.colours.insert("accent".into(), reference);
+    fn text_is_readable_in_every_theme_with_every_accent() {
+        // The default theme is tint2's look, which was not chosen for contrast.
+        for name in names().filter(|name| *name != "default") {
+            let own = built_in(name).unwrap();
+            // Its own accent, and each of Catppuccin's that it has.
+            let accents = ACCENTS.iter().filter(|a| own.colours.contains_key(**a));
+            let accents: Vec<&str> = ["accent"].iter().chain(accents).copied().collect();
+            if name.starts_with("catppuccin-") {
+                assert_eq!(accents.len(), 1 + ACCENTS.len(), "{name}");
+            }
+            for accent in accents {
+                let mut theme = own.clone();
+                if accent != "accent" {
+                    let reference = ColorRef::parse(accent).unwrap();
+                    theme.colours.insert("accent".into(), reference);
+                }
                 let palette = Palette::new(&theme).unwrap();
                 let role = |r: &str| palette.role(r);
                 let need = |what: &str, color: Color, under: [f64; 3], least: f64| {

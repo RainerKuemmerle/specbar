@@ -15,22 +15,31 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 use zruntime::{Shared, Sleep};
 
-use super::{App, MAX_LENGTH, volume};
+use super::{App, MAX_LENGTH, battery, volume};
+use crate::battery::Snapshot;
 use crate::config::{OsdPosition, OsdShow};
-use crate::osd::{self, Asked, Reading, Shown, Watched};
+use crate::osd::{self, Asked, Mains, Reading, Settle, Shown, Watched};
 use crate::paint::UNSCALED;
 use crate::symbols::Symbol;
 use crate::volume::Kind;
 use crate::wayland::bar::SCALES;
 use crate::wayland::canvas::Canvas;
 
+/// How long the rest of what UPower says about a change of the mains is waited for.
+const SETTLE: Duration = Duration::from_millis(250);
+
 #[derive(Default)]
 pub(super) struct OsdState {
     volume: Watched<u32>,
     microphone: Watched<u32>,
     brightness: Watched<()>,
+    mains: Mains,
+    /// Runs only while a change of the mains is waited out.
+    settle: Option<Pin<Box<Sleep<Shared>>>>,
     /// What is to be on the screen.
     shown: Option<Shown>,
+    /// That is the power, which follows what UPower says.
+    power: bool,
     window: Option<Window>,
     /// Runs only while something is shown.
     timer: Option<Pin<Box<Sleep<Shared>>>>,
@@ -45,6 +54,18 @@ impl OsdState {
 
     pub(super) fn forget_brightness(&mut self) {
         self.brightness.forget();
+    }
+
+    /// UPower is asked anew, or not at all.
+    pub(super) fn forget_power(&mut self) {
+        self.mains = Mains::default();
+        self.settle = None;
+    }
+
+    /// What was waited out is as it was to be all along: a file read again shows nothing.
+    pub(super) fn drop_news(&mut self) {
+        self.mains.settled();
+        self.settle = None;
     }
 }
 
@@ -109,11 +130,11 @@ impl App {
         // Only its mute.
         let input = self.osd.microphone.see(now, ours, false);
         if let (Some(reading), Some(symbol)) = (output, symbol) {
-            self.show_osd(OsdShow::Volume, Shown { symbol, reading });
+            self.show_osd(OsdShow::Volume, level_shown(symbol, reading));
         }
         if let Some(reading) = input {
             let symbol = Symbol::Microphone(reading.muted);
-            self.show_osd(OsdShow::Microphone, Shown { symbol, reading });
+            self.show_osd(OsdShow::Microphone, level_shown(symbol, reading));
         }
     }
 
@@ -129,8 +150,47 @@ impl App {
         let asked = Asked { level, mute: false };
         if let Some(reading) = self.osd.brightness.see(Some(((), reading)), asked, true) {
             let symbol = Symbol::Sun;
-            self.show_osd(OsdShow::Brightness, Shown { symbol, reading });
+            self.show_osd(OsdShow::Brightness, level_shown(symbol, reading));
         }
+    }
+
+    /// Takes what UPower says now. A change of the mains is shown once the rest of it has had
+    /// time to arrive, and a display that is up follows what comes later still.
+    pub(super) fn osd_power(&mut self, snapshot: Option<&Snapshot>) {
+        let on_battery = snapshot
+            .filter(|s| !s.batteries.is_empty())
+            .map(|s| s.on_battery);
+        match self.osd.mains.see(on_battery) {
+            Settle::Start if self.config.osd_shows(OsdShow::Power) => {
+                self.osd.settle = Some(Box::pin(self.runtime.sleep(SETTLE)));
+            }
+            Settle::Start => {
+                self.osd.mains.settled();
+            }
+            Settle::Stop => self.osd.settle = None,
+            Settle::Keep => {}
+        }
+        // Its time is not started over.
+        if self.osd.power
+            && !self.osd.mains.settling()
+            && let Some(shown) =
+                snapshot.and_then(|s| battery::power_shown(&self.config.battery, s))
+        {
+            self.osd.shown = Some(shown);
+        }
+    }
+
+    /// Shows the layout that someone else has switched to.
+    pub(super) fn osd_layout(&mut self) {
+        if !self.ipc.take_switched() || !self.config.osd_shows(OsdShow::KeyboardLayout) {
+            return;
+        }
+        let table = &self.config.keyboard_layout;
+        let Some((short, full)) = self.keyboard.names(table) else {
+            return;
+        };
+        let shown = osd::layout(&short, &full);
+        self.show_osd(OsdShow::KeyboardLayout, shown);
     }
 
     fn show_osd(&mut self, what: OsdShow, shown: Shown) {
@@ -139,22 +199,39 @@ impl App {
         }
         let timeout = Duration::from_millis(self.config.osd.timeout.into());
         self.osd.shown = Some(shown);
+        self.osd.power = what == OsdShow::Power;
         self.osd.timer = Some(Box::pin(self.runtime.sleep(timeout)));
     }
 
     /// Ready when the display's time is up and it is gone.
     pub(super) fn poll_osd(&mut self, cx: &mut Context<'_>) -> Poll<()> {
-        let Some(timer) = &mut self.osd.timer else {
-            return Poll::Pending;
-        };
-        std::task::ready!(timer.as_mut().poll(cx));
-        self.close_osd();
-        Poll::Ready(())
+        let mut ready = Poll::Pending;
+        if let Some(settle) = &mut self.osd.settle
+            && settle.as_mut().poll(cx).is_ready()
+        {
+            self.osd.settle = None;
+            let snapshot = self.battery.battery.snapshot();
+            if self.osd.mains.settled()
+                && let Some(shown) =
+                    snapshot.and_then(|s| battery::power_shown(&self.config.battery, &s))
+            {
+                self.show_osd(OsdShow::Power, shown);
+            }
+            ready = Poll::Ready(());
+        }
+        if let Some(timer) = &mut self.osd.timer
+            && timer.as_mut().poll(cx).is_ready()
+        {
+            self.close_osd();
+            ready = Poll::Ready(());
+        }
+        ready
     }
 
     pub(super) fn close_osd(&mut self) {
         self.osd.timer = None;
         self.osd.shown = None;
+        self.osd.power = false;
         if self.osd.window.take().is_some() {
             self.text.trim();
         }
@@ -162,9 +239,10 @@ impl App {
 
     /// Makes the surface while something is to be shown, and draws it.
     pub(super) fn update_osd(&mut self, queue: &QueueHandle<Self>) {
-        let Some(shown) = self.osd.shown else {
+        let Some(shown) = &self.osd.shown else {
             return;
         };
+        let shown = shown.clone();
         if self.osd.window.is_none() {
             self.osd.window = self.osd_window(queue);
             if self.osd.window.is_none() {
@@ -178,7 +256,7 @@ impl App {
             return;
         };
         let scale = window.scale();
-        let scene = osd::scene(&self.config.osd, shown, size, &mut self.text, scale);
+        let scene = osd::scene(&self.config.osd, &shown, size, &mut self.text, scale);
         window.canvas.draw(
             scene,
             size,
@@ -331,6 +409,14 @@ impl App {
         };
         window.preferred_fraction = Some(fraction).filter(|s| *s > 0);
         true
+    }
+}
+
+fn level_shown(symbol: Symbol, reading: Reading) -> Shown {
+    Shown::Level {
+        symbol,
+        reading,
+        tint: None,
     }
 }
 

@@ -945,6 +945,7 @@ Commands are run by `sh -c`, once per event however many monitors there are; `""
   runs it at once. After a suspend it runs if the level fell to `low` meanwhile.
 - The mains commands run on a change only: not when the bar starts, nor when UPower comes back.
 - The commands need `"battery"` in `panel.items` and a laptop battery.
+  [`[osd]`](#mains-power) can show mains power instead of the two commands for it.
 
 ## `[volume]`
 
@@ -1102,27 +1103,32 @@ a sun.
 
 ## `[osd]`
 
-An on-screen display: a short popup with a symbol, a level bar and the percentage that appears
-when the volume, a mute or the screen's brightness changes, **by your keys or by another
-program**, and goes away by itself. With it you need no `swayosd` or `wob` beside specbar. **It is
-off by default**, as you may have such a program: two would show the same change twice.
+An on-screen display: a short popup that appears when the volume, a mute or the screen's
+brightness changes, mains power comes or goes, or the keyboard layout is switched, **by your keys
+or by another program**, and goes away by itself. With it you need no `swayosd` or `wob` beside
+specbar. **It is off by default**, as you may have such a program: two would show the same change
+twice.
 
 ![The on-screen display at the bottom of the screen](images/osd.png)
+![The same when mains power has been connected: a battery with a bolt](images/osd-power.png)
+![The same after a switch of the keyboard layout: DE German](images/osd-layout.png)
 
 ```toml
 [osd]
-show = ["volume", "microphone", "brightness"]
+show = ["volume", "microphone", "brightness", "power", "keyboard-layout"]
 ```
 
 specbar does not take your keys. Bind them in the compositor to a program that changes the level,
-such as `wpctl`, `pactl` or `brightnessctl`; specbar sees the change and shows it. The items
-`"volume"` and `"brightness"` need not be on the bar.
+such as `wpctl`, `pactl` or `brightnessctl`; specbar sees the change and shows it. None of the
+items need be on the bar.
 
 | `show` | Appears when |
 |---|---|
 | `"volume"` | The default output's volume or mute changes |
 | `"microphone"` | The default input is muted or unmuted; not for its level |
 | `"brightness"` | The backlight's level changes (that of [`[brightness]`](#brightness)`.device`) |
+| `"power"` | Mains power is connected or disconnected; see [below](#mains-power) |
+| `"keyboard-layout"` | The keyboard layout is switched; see [below](#keyboard-layout) |
 
 It does **not** appear for what you do on the bar itself (the wheel or a click on an item, the
 volume panel), where the level is in view; at the start; when the file is read again; when the
@@ -1139,7 +1145,7 @@ so a change made while the screen is locked is not seen. Its sizes do not follow
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `show` | list of `"volume"`, `"microphone"`, `"brightness"` | `[]` | `["volume"]` | What it appears for; `[]` turns it off |
+| `show` | list of `"volume"`, `"microphone"`, `"brightness"`, `"power"`, `"keyboard-layout"` | `[]` | `["volume"]` | What it appears for; `[]` turns it off |
 | `position` | `"top"`, `"bottom"`, `"left"`, `"right"` or `"center"` | `"bottom"` | `"top"` | Centred at that edge, or in the middle of the screen |
 | `margin` | 0 to 4000 | `60` | `24` | Distance from that edge, or from a bar on it |
 | `monitor` | string | `""` | `"HDMI-A-1"` | Name of the output. `""`, and a name that is not there, leave it to the compositor: labwc takes the output with the pointer |
@@ -1151,6 +1157,47 @@ so a change made while the screen is locked is not seen. Its sizes do not follow
 | `muted_color` | [colour](#values) | `"muted"` | `"critical"` | Of symbol, number and level while muted |
 | `bar_color` | [colour](#values) | `"accent"` | `"good"` | Of the filled part of the level bar |
 | `track_color` | [colour](#values) | `"grid"` | `"#404040"` | Of the rest of it |
+
+### Mains power
+
+With `"power"` the display shows the battery that specbar draws, always upright
+(`[battery] orientation` is that of the bar), with a bolt while it charges, a plug on mains
+otherwise and no sign on battery, then the level bar and the percentage. The battery has the
+colours of [`[battery]`](#battery) (`color`, `warning_color`, `critical_color`, `sign_color`);
+several batteries are one, as on the bar. specbar waits a quarter of a second for UPower to tell
+the rest. A charge that starts later is drawn if the display is still up, which does not make it
+stay longer.
+
+It does not appear at the start, when the file is read again, when UPower comes back, when a
+battery is added or removed, for a change of level or state alone, or on a machine without a
+laptop battery. After a suspend it appears only if mains power is there and was not, or the other
+way round.
+
+**The `[battery]` commands tell of the same.** With `"battery"` on the bar, they run as before; to
+be told only once, turn the two for mains power off:
+
+```toml
+[battery]
+ac_connected_command = ""
+ac_disconnected_command = ""
+```
+
+Without `"battery"` in `panel.items` **no command of `[battery]` runs**, also no warning of a low
+battery: the display shows the mains only. `low_command` stays a notification, which does not go
+away before it is seen.
+
+### Keyboard layout
+
+With `"keyboard-layout"` the display shows the short and the full name of the layout that has
+been switched to, such as `DE  German`; [`names` of `[keyboard_layout]`](#keyboard_layout)
+applies, and a long name is cut. It needs that labwc's IPC, as the [item](#keyboard_layout) does;
+without it nothing happens.
+
+It does not appear at the start, when the file is read again, when the connection to labwc is
+made again, when labwc is configured with other layouts, when a keyboard is plugged in or
+unplugged, or for a layout chosen on the bar (click or wheel). If labwc keeps a layout for each
+window (`<keyboard><layoutScope>`), it also appears when the focus moves to a window with another
+one.
 
 ## `[keep_awake]`
 
@@ -1198,7 +1245,8 @@ items = ["launcher", "taskbar", "tray", "keyboard-layout", "clock"]
 ```
 
 Left click selects the next layout; the wheel selects the next (down) or the previous one (up).
-The tooltip has the full name. The layouts themselves are set in labwc, for example
+The tooltip has the full name. The [on-screen display](#keyboard-layout) can show a switch by
+keys, also without this item. The layouts themselves are set in labwc, for example
 `XKB_DEFAULT_LAYOUT=eu,de` and `XKB_DEFAULT_OPTIONS=grp:shift_caps_toggle` in
 `~/.config/labwc/environment`.
 

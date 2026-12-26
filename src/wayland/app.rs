@@ -86,7 +86,7 @@ use super::toplevels::Toplevels;
 use super::workspaces::ExtWorkspaces;
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Item};
+use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Item, OsdShow};
 use crate::desktop::Entry;
 use crate::i18n::Words;
 use crate::icons::Icons;
@@ -329,7 +329,7 @@ fn marks(config: &Config) -> bool {
 /// What the IPC is for, and what its loss means; `None` if it is not wanted. It says which window
 /// is on which workspace, for the taskbar or the marks, and the keyboard's layout.
 fn ipc_use(config: &Config) -> Option<(Wants, &'static str)> {
-    let layouts = config.shows(Item::KeyboardLayout);
+    let layouts = config.shows(Item::KeyboardLayout) || config.osd_shows(OsdShow::KeyboardLayout);
     let loss = if config.shows(Item::Taskbar) {
         Some("showing one list of windows")
     } else {
@@ -353,7 +353,9 @@ fn ipc_client(runtime: &Runtime<Shared>, config: &Config) -> Client {
         layouts: false,
     };
     let (wants, loss) = used.unwrap_or((none, ""));
-    Client::wanting(runtime, socket, Timing::default(), loss, wants)
+    let mut client = Client::wanting(runtime, socket, Timing::default(), loss, wants);
+    client.report_switches(config.osd_shows(OsdShow::KeyboardLayout));
+    client
 }
 
 /// The clock's step in vertical and in horizontal bars.
@@ -1033,6 +1035,7 @@ impl App {
 
     fn ipc_update(&mut self, update: Update) {
         self.layouts_changed();
+        self.osd_layout();
         match update {
             Update::Nothing | Update::Layouts => return,
             Update::Tree(tree, stamp) => {

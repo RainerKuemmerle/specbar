@@ -6,7 +6,7 @@
 #
 # LABWC_BIN must be a labwc with the IPC that the workspace boxes need (the fork, see README.md),
 # with keyboard layouts in it for the picture of those.
-# Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), and the fonts
+# Also needed: cargo, wlr-randr, wlrctl, grim, swaybg, ImageMagick (magick), python3, and the fonts
 # Ubuntu Mono and Liberation Sans installed system-wide, "UbuntuMono Nerd Font Mono" for the
 # battery, the volume and the buttons (also if installed for this user only), jq, and dbus-daemon:
 # the battery is a made-up one on a system bus of the script's own, and the volume that of a
@@ -69,6 +69,18 @@ menu_shot() {
     sleep 0.3
 }
 
+# Selects the next keyboard layout as another program would, over the IPC.
+next_layout() {
+    python3 -I -c '
+import os, socket, struct
+to = socket.socket(socket.AF_UNIX)
+to.connect(os.environ["LABWC_IPC_SOCK"])
+command = b"input type:keyboard xkb_switch_layout next"
+to.sendall(b"labwc-ipc" + struct.pack("=II", len(command), 0) + command)
+to.recv(4096)
+'
+}
+
 # The keyboard layout, in a labwc of its own that runs as a window of the rig's: a headless
 # compositor has no keyboard, and a nested one gets that of the outer seat.
 nested_shot() {
@@ -84,6 +96,10 @@ items = ["keyboard-layout", "clock"]
 
 [keyboard_layout]
 font = "Ubuntu Mono 11"
+
+[osd]
+show = ["keyboard-layout"]
+timeout = 20000
 
 [tooltip]
 font = "Liberation Sans 10"
@@ -118,6 +134,12 @@ nested() {
     trap "kill $bar $background 2>/dev/null || true" EXIT
     sleep 1.5
     hover_shot keyboard-layout 21 12 150x56+0+0
+    # There and back, for the first layout's names.
+    next_layout
+    sleep 0.3
+    next_layout
+    sleep 0.6
+    shot osd-layout 320x84+181+236
 }
 
 # The weather of a made-up day, by a made-up curl: nothing is asked of the service.
@@ -334,7 +356,7 @@ BUS
     start_bar
     started="$started $background"
     mkfifo "$SHOTS/commands"
-    TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page TOPLEVELS_SECONDS=240 \
+    TOPLEVELS_SIZE=430x270 TOPLEVELS_LOOK=page TOPLEVELS_SECONDS=300 \
         "$repo/target/debug/examples/toplevels" <"$SHOTS/commands" >"$SHOTS/windows.log" &
     windows=$!
     started="$started $windows"
@@ -479,6 +501,14 @@ SCRIPTS
     printf 'sink speakers vol=60\n' >&5
     sleep 0.8
     shot osd 320x84+261+676
+    # And for mains power, of the made-up battery.
+    sed -i 's/^show = \["volume"\]$/show = ["power"]/' "$config"
+    sleep 1.5
+    printf 'set BAT0 state=1\nac on\n' >&4
+    sleep 1
+    shot osd-power 320x84+261+676
+    printf 'set BAT0 state=2\nac off\n' >&4
+    sleep 0.5
     cp "$SHOTS/plain.toml" "$config"
     sleep 1.5
 
@@ -738,7 +768,7 @@ if [ "${1:-}" = --inside ]; then
 fi
 
 : "${LABWC_BIN:?set it to a labwc with the IPC, see the header of this script}"
-for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick dbus-daemon jq; do
+for tool in "$LABWC_BIN" wlr-randr wlrctl grim swaybg magick dbus-daemon jq python3; do
     command -v "$tool" >/dev/null || {
         echo "screenshots: $tool not found" >&2
         exit 1
@@ -763,7 +793,7 @@ prepare "$home"
 env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
     HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
     XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$home/.local/share:/usr/share" \
-    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=240 \
+    SHOTS="$home/shots" LABWC_BIN="$LABWC_BIN" LABWC_CONFIG="$home/labwc" TIMEOUT=300 \
     RIG_CONFIG_HOME="$home/.config" \
     "$repo/scripts/headless-labwc.sh" "$repo/scripts/screenshots.sh" --inside
 
@@ -771,7 +801,7 @@ mkdir -p "$repo/docs/images"
 for name in desktop workspaces launcher tooltip battery volume volume-panel buttons tray menu calendar \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn battery-horizontal translated osd; do
+    battery-drawn battery-horizontal translated osd osd-power osd-layout; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

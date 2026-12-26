@@ -131,11 +131,29 @@ impl Layouts {
     }
 }
 
+/// A keyboard and its layouts, as the compositor tells of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Keyboard {
+    pub identifier: String,
+    pub layouts: Layouts,
+}
+
+/// What an `input` event tells.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    pub keyboard: Keyboard,
+    /// The active layout changed, not the set of layouts.
+    pub switch: bool,
+}
+
 /// A device of `GET_INPUTS` and of an `input` event.
 #[derive(Deserialize)]
 struct Input {
     #[serde(rename = "type", default)]
     kind: String,
+    /// `vendor:product:name`, to tell keyboards apart.
+    #[serde(default)]
+    identifier: String,
     #[serde(default)]
     xkb_layout_names: Vec<Option<String>>,
     #[serde(default)]
@@ -144,7 +162,7 @@ struct Input {
 
 impl Input {
     /// What it says of the layouts, if it is a keyboard that has any.
-    fn layouts(self) -> Option<Layouts> {
+    fn layouts(self) -> Option<Keyboard> {
         if self.kind != "keyboard" || self.xkb_layout_names.is_empty() {
             return None;
         }
@@ -153,18 +171,23 @@ impl Input {
             .xkb_layout_names
             .into_iter()
             .take(MAX_LAYOUTS)
-            .map(|name| {
-                let mut name = name.unwrap_or_default();
-                let mut end = name.len().min(MAX_LAYOUT_NAME);
-                while !name.is_char_boundary(end) {
-                    end -= 1;
-                }
-                name.truncate(end);
-                name
-            })
+            .map(|name| bounded(name.unwrap_or_default()))
             .collect();
-        Some(Layouts { names, active })
+        Some(Keyboard {
+            identifier: bounded(self.identifier),
+            layouts: Layouts { names, active },
+        })
     }
+}
+
+/// `name` in no more than [`MAX_LAYOUT_NAME`] bytes.
+fn bounded(mut name: String) -> String {
+    let mut end = name.len().min(MAX_LAYOUT_NAME);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    name.truncate(end);
+    name
 }
 
 /// Device names need not be UTF-8, and the compositor passes them on as they are.
@@ -172,23 +195,27 @@ fn lossy<T: for<'a> Deserialize<'a>>(payload: &[u8]) -> Result<T, Error> {
     json(String::from_utf8_lossy(payload).as_bytes())
 }
 
-/// The reply to `GET_INPUTS`: the layouts of the first keyboard that has some.
-pub fn inputs(payload: &[u8]) -> Result<Option<Layouts>, Error> {
+/// The reply to `GET_INPUTS`: the first keyboard that has layouts.
+pub fn inputs(payload: &[u8]) -> Result<Option<Keyboard>, Error> {
     let inputs: Vec<Input> = lossy(payload)?;
     Ok(inputs.into_iter().find_map(Input::layouts))
 }
 
 /// The layouts that an `input` event tells of; `None` for one of another kind, or nonsense.
-pub fn input_event(payload: &[u8]) -> Option<Layouts> {
+pub fn input_event(payload: &[u8]) -> Option<Told> {
     #[derive(Deserialize)]
     struct Event {
         change: String,
         input: Input,
     }
     let event: Event = lossy(payload).ok()?;
-    matches!(event.change.as_str(), "xkb_layout" | "xkb_keymap")
-        .then(|| event.input.layouts())
-        .flatten()
+    let switch = match event.change.as_str() {
+        "xkb_layout" => true,
+        "xkb_keymap" => false,
+        _ => return None,
+    };
+    let keyboard = event.input.layouts()?;
+    Some(Told { keyboard, switch })
 }
 
 /// Whether the reply to `RUN_COMMAND` says that the command was carried out.
@@ -437,7 +464,7 @@ pub(crate) mod tests {
             keyboard(r#"["German",null]"#, "1"),
             keyboard(r#"["French"]"#, "0"),
         );
-        let layouts = inputs(reply.as_bytes()).unwrap().unwrap();
+        let layouts = inputs(reply.as_bytes()).unwrap().unwrap().layouts;
         assert_eq!(layouts.names, ["German", ""]);
         assert_eq!(layouts.active, 1);
         assert_eq!(layouts.switchable(), Some(""));
@@ -451,7 +478,7 @@ pub(crate) mod tests {
     fn long_and_many_names_are_cut_and_bytes_need_not_be_utf8() {
         let names = format!(r#"["{}"{}]"#, "ü".repeat(200), r#","a""#.repeat(100));
         let reply = format!("[{}]", keyboard(&names, "99"));
-        let layouts = inputs(reply.as_bytes()).unwrap().unwrap();
+        let layouts = inputs(reply.as_bytes()).unwrap().unwrap().layouts;
         assert_eq!(layouts.names.len(), MAX_LAYOUTS);
         assert!(layouts.names[0].len() <= MAX_LAYOUT_NAME);
         assert_eq!(layouts.switchable(), None);
@@ -468,7 +495,8 @@ pub(crate) mod tests {
         };
         let two = keyboard(r#"["German","French"]"#, "0");
         for change in ["xkb_layout", "xkb_keymap"] {
-            assert!(event(change, &two).is_some(), "{change}");
+            let told = event(change, &two).unwrap();
+            assert_eq!(told.switch, change == "xkb_layout", "{change}");
         }
         for change in ["added", "removed", "libinput_config"] {
             assert_eq!(event(change, &two), None, "{change}");

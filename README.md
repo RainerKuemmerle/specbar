@@ -65,7 +65,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   while a program records.
 - **Brightness** of a laptop's screen, if you add it: wheel to change, never to black.
 - **On-screen display**, if you turn it on: a short popup with the level when the volume, a mute or
-  the brightness changes, by your keys or another program, so that you need no `swayosd` or `wob`
+  the brightness changes, and also for mains power and the keyboard layout, by your keys or another
+  program, so that you need no `swayosd` or `wob`
   ([`[osd]`](docs/configuration.md#osd)).
 
   <img src="docs/images/osd.png" width="320" alt="the on-screen display at the bottom of the screen: a speaker, a level bar and 60 %">
@@ -137,7 +138,8 @@ screenshots, on one machine:
 
 **Tried only with made-up counterparts**, never the real thing:
 
-- **On-screen display:** no second monitor or lock screen
+- **On-screen display:** no second monitor or lock screen; mains power and keyboard layout with
+  no real charger or keyboard
 - **Brightness item:** its wheel not with the real logind
 - **Media:** no real player, browser, `playerctld` or touchpad
 - **Microphone in use:** no real program that records

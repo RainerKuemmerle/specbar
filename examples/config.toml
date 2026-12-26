@@ -127,7 +127,7 @@ device = ""  # a name in /sys/class/backlight; "" to choose
 command = "" # left click
 
 [osd] # a short popup for changes by keys or other programs; off while show is empty
-show = [] # "volume", "microphone" (its mute) and "brightness"
+show = [] # "volume", "microphone" (its mute), "brightness", "power" (mains) and "keyboard-layout"
 position = "bottom" # "top", "bottom", "left", "right" or "center"
 margin = 60         # from that edge
 monitor = ""        # an output's name; "" for the compositor's choice

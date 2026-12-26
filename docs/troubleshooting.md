@@ -120,7 +120,8 @@ If you prefer one list, start the bar with `LABWC_IPC_SOCK= specbar`.
 
 The `keyboard-layout` item is hidden with one layout, without a physical keyboard, and unless
 labwc's IPC has keyboard layouts ([configuration](configuration.md#keyboard_layout)). Check
-`echo $LABWC_IPC_SOCK` as above.
+`echo $LABWC_IPC_SOCK` as above. The same messages come from the [on-screen
+display](configuration.md#osd) with `"keyboard-layout"` in `show`, without the item.
 
 | Message | Meaning |
 |---|---|
@@ -183,7 +184,9 @@ settings. `busctl --user list | grep mpris` shows who is there.
 ## The battery
 
 Nothing is shown on a machine without a laptop battery. `upower -d` lists what UPower knows: a
-battery counts if it is of type battery, has `power supply: yes` and is present.
+battery counts if it is of type battery, has `power supply: yes` and is present. The [on-screen
+display](configuration.md#mains-power) with `"power"` asks UPower too, without the item, and the
+messages below are the same.
 
 | Message | Meaning |
 |---|---|

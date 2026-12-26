@@ -227,9 +227,11 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   touch the real one or the real logind
 - `src/osd.rs`: the on-screen display without Wayland: which changes it shows (not the first
   report, another device or what the bar itself asked for) and its scene.
-  `src/wayland/app/osd.rs` watches the sound and the backlight and owns the layer surface and the
-  timer, which exist only while it is shown. What it watches is started for it alone
-  (`volume::want`, `power::wanted`)
+  `src/wayland/app/osd.rs` watches the sound and the backlight, is told of mains power by the
+  battery and of a layout switch by the IPC client (`take_switched`), and owns the layer surface
+  and the timer, which exist only while it is shown. What it watches is started for it alone
+  (`volume::want`, `power::wanted`, `battery::wanted`, `ipc_use`); the battery's commands run only
+  with its item
 - `src/xkb.rs`: short names of keyboard layouts from the descriptive names labwc tells, by the
   XKB rules files. `src/wayland/app/layouts.rs` holds the layouts the IPC reports and handles
   click and wheel

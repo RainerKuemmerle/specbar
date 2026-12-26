@@ -41,6 +41,8 @@ struct World {
 pub struct UPower {
     connection: Connection,
     world: RefCell<World>,
+    /// How often the devices have been asked for.
+    pub reads: std::cell::Cell<usize>,
 }
 
 fn path(name: &str) -> String {
@@ -78,6 +80,7 @@ impl UPower {
         Ok(Self {
             connection,
             world: RefCell::default(),
+            reads: std::cell::Cell::default(),
         })
     }
 
@@ -113,6 +116,7 @@ impl UPower {
                     .await
             }
             "EnumerateDevices" => {
+                self.reads.set(self.reads.get() + 1);
                 let paths: Vec<String> = self
                     .world
                     .borrow()

@@ -4,11 +4,17 @@
 use zruntime::{Runtime, Shared};
 
 use super::App;
-use crate::battery::{self, Alert, Alerts, Battery, Reading, Status, Timing};
-use crate::config::{self, Config, Item};
+use crate::battery::{self, Alert, Alerts, Battery, Reading, Snapshot, Status, Timing};
+use crate::config::{self, Config, Item, OsdShow};
 use crate::i18n::Words;
+use crate::osd;
 use crate::style::Color;
 use crate::symbols::Symbol;
+
+/// Whether UPower is to be asked: for the item or for the on-screen display.
+pub(super) fn wanted(config: &Config) -> bool {
+    config.shows(Item::Battery) || config.osd_shows(OsdShow::Power)
+}
 
 pub(super) struct BatteryState {
     /// Nothing more to start: it runs, or is not wanted.
@@ -17,16 +23,19 @@ pub(super) struct BatteryState {
     alerts: Alerts,
     reading: Option<Reading>,
     tooltip: Option<String>,
+    /// The item has come or gone: the commands are to look again.
+    retell: bool,
 }
 
 impl BatteryState {
     pub(super) fn new(config: &Config) -> Self {
         Self {
             battery: Battery::off(),
-            started: !config.shows(Item::Battery),
+            started: !wanted(config),
             alerts: Alerts::default(),
             reading: None,
             tooltip: None,
+            retell: false,
         }
     }
 
@@ -37,6 +46,13 @@ impl BatteryState {
         alerts.update(None, 0);
         *self = Self::new(config);
         self.alerts = alerts;
+    }
+
+    /// For another configuration with or without the item, over the same connection. The
+    /// commands go with the item: they look anew, as at the start.
+    pub(super) fn retell(&mut self) {
+        self.alerts.update(None, 0);
+        self.retell = true;
     }
 
     /// Only once there is a bar to show it on, as the tray.
@@ -108,14 +124,21 @@ impl App {
         if self.ready && !self.outputs.is_empty() {
             self.battery.start(&self.runtime);
         }
-        if !self.battery.battery.take_changed() {
+        let changed = self.battery.battery.take_changed();
+        if !std::mem::take(&mut self.battery.retell) && !changed {
             return;
         }
         let snapshot = self.battery.battery.snapshot();
         let config = &self.config.battery;
         // At most 100.
         let low = config.low as u8;
-        for alert in self.battery.alerts.update(snapshot.as_ref(), low) {
+        // The commands are the item's: asking UPower for the display alone runs none.
+        let alerts = if self.config.shows(Item::Battery) {
+            self.battery.alerts.update(snapshot.as_ref(), low)
+        } else {
+            Vec::new()
+        };
+        for alert in alerts {
             let command = match alert {
                 Alert::Low => &config.low_command,
                 Alert::AcConnected => &config.ac_connected_command,
@@ -132,7 +155,28 @@ impl App {
             // Redrawn only if the glyph or its colour differ.
             self.dirty = true;
         }
+        self.osd_power(snapshot.as_ref());
     }
+}
+
+/// The on-screen display of `snapshot`: the drawn battery, upright, with a bolt or a plug while
+/// on mains. `None` without a battery.
+pub(super) fn power_shown(config: &config::Battery, snapshot: &Snapshot) -> Option<osd::Shown> {
+    let mut reading = snapshot.reading()?;
+    // What UPower says of the mains counts: a battery's state may lag behind it.
+    reading.status = match reading.status {
+        _ if snapshot.on_battery => Status::Discharging,
+        Status::Charging => Status::Charging,
+        _ => Status::Plugged,
+    };
+    Some(osd::Shown::Level {
+        symbol: symbol(config, reading),
+        reading: osd::Reading {
+            percent: u32::from(reading.percent),
+            muted: false,
+        },
+        tint: Some(glyph(config, reading).1),
+    })
 }
 
 #[cfg(test)]
@@ -172,6 +216,42 @@ mod tests {
         assert_eq!(at(3, Status::Charging), (0xf0084, green));
         assert_eq!(at(3, Status::Plugged), (0xf1e6, green));
         assert_eq!(at(3, Status::Full), (0xf008e, green));
+    }
+
+    #[test]
+    fn the_display_has_a_sign_on_mains_whatever_the_state_says() {
+        let config = Config::default().battery;
+        let of = |on_battery, state, percentage| {
+            let device = battery::Device {
+                state,
+                percentage,
+                ..Default::default()
+            };
+            let snapshot = Snapshot {
+                on_battery,
+                batteries: vec![device],
+            };
+            match power_shown(&config, &snapshot) {
+                Some(osd::Shown::Level { symbol, tint, .. }) => (symbol, tint.unwrap()),
+                other => panic!("{other:?}"),
+            }
+        };
+        let sign = config.sign_color;
+        let green = config.color;
+        let charging = Symbol::Charging { percent: 50, sign };
+        let plugged = Symbol::Plugged { percent: 50, sign };
+        // UPower's states: 1 charging, 2 discharging, 4 full.
+        assert_eq!(of(false, 1, 50.0), (charging, green));
+        // Not yet told that it charges.
+        assert_eq!(of(false, 2, 50.0), (plugged, green));
+        let full = Symbol::Plugged { percent: 100, sign };
+        assert_eq!(of(false, 4, 100.0), (full, green));
+        // Unplugged, and not yet told that it discharges.
+        assert_eq!(of(true, 1, 50.0), (Symbol::Battery(50), green));
+        let low = (Symbol::Battery(8), config.warning_color);
+        assert_eq!(of(true, 2, 8.0), low);
+        let none = Snapshot::default();
+        assert_eq!(power_shown(&config, &none), None);
     }
 
     #[test]

@@ -22,11 +22,16 @@ pub(super) struct LayoutState {
 impl LayoutState {
     /// The short name of the active layout, if there is another to switch to.
     pub(super) fn text(&mut self, table: &config::KeyboardLayout) -> Option<String> {
+        Some(self.names(table)?.0)
+    }
+
+    /// The same with the full name.
+    pub(super) fn names(&mut self, table: &config::KeyboardLayout) -> Option<(String, String)> {
         let full = self.layouts.as_ref()?.switchable()?;
         let registry = self
             .registry
             .get_or_insert_with(|| Registry::load(&xkb::directories()));
-        Some(registry.short(full, &table.names))
+        Some((registry.short(full, &table.names), full.to_owned()))
     }
 }
 

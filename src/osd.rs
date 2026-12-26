@@ -3,9 +3,11 @@
 
 use crate::config;
 use crate::scene::{Align, Op, Rect, Scene};
+use crate::script::view::cut;
 use crate::style::{Color, Paint, State};
 use crate::symbols::Symbol;
 use crate::text::{LineMetrics, Text};
+use crate::tooltip;
 
 /// A level and its mute, as the bar shows them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,11 +74,73 @@ impl<D: PartialEq> Watched<D> {
     }
 }
 
-/// What one display shows.
+/// Whether mains power has come or gone, from what UPower says one property after the other.
+#[derive(Debug, Default)]
+pub struct Mains {
+    /// Running on battery, as last said; `None` without UPower or a battery.
+    last: Option<bool>,
+    /// The same before a change that has not been looked at again.
+    before: Option<bool>,
+}
+
+/// What to do with the wait for the rest of what UPower has to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shown {
-    pub symbol: Symbol,
-    pub reading: Reading,
+pub enum Settle {
+    Start,
+    Stop,
+    Keep,
+}
+
+impl Mains {
+    /// Takes what UPower says now: whether it runs on battery, `None` without UPower or without
+    /// a battery. Only a change from a known state is one.
+    pub fn see(&mut self, on_battery: Option<bool>) -> Settle {
+        let before = std::mem::replace(&mut self.last, on_battery);
+        match (before, on_battery) {
+            (_, None) => {
+                self.before = None;
+                Settle::Stop
+            }
+            (Some(before), Some(now)) if before != now => {
+                if self.before.is_none() {
+                    self.before = Some(before);
+                    Settle::Start
+                } else if self.before == Some(now) {
+                    // And back again: nothing has happened.
+                    self.before = None;
+                    Settle::Stop
+                } else {
+                    Settle::Keep
+                }
+            }
+            _ => Settle::Keep,
+        }
+    }
+
+    /// Once the wait is over: whether there is a change to show.
+    pub fn settled(&mut self) -> bool {
+        let before = self.before.take();
+        before.is_some() && before != self.last
+    }
+
+    /// Whether a change is still waited out.
+    pub fn settling(&self) -> bool {
+        self.before.is_some()
+    }
+}
+
+/// What one display shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// A symbol, a level bar and the percentage. The symbol has a colour of its own where
+    /// `tint` names one.
+    Level {
+        symbol: Symbol,
+        reading: Reading,
+        tint: Option<Color>,
+    },
+    /// The keyboard layout's short and full name, both cleaned.
+    Layout { short: String, full: String },
 }
 
 /// `part` of `of` in a length of `length`, to whole pixels.
@@ -97,32 +161,54 @@ fn flat(rect: Rect, color: Color) -> Op {
     }
 }
 
-/// The display in a surface of `size` logical pixels: the symbol, the level bar and the number.
+/// Of the names of a layout, in characters.
+const MAX_SHORT: usize = 16;
+const MAX_FULL: usize = 128;
+
+/// What a layout's names are shown as: they come from outside.
+pub fn layout(short: &str, full: &str) -> Shown {
+    let clean = |text: &str, max| {
+        let (text, _) = tooltip::prepare(text).unwrap_or_default();
+        tooltip::one_line(&text, max)
+    };
+    Shown::Layout {
+        short: clean(short, MAX_SHORT),
+        full: clean(full, MAX_FULL),
+    }
+}
+
+/// The display in a surface of `size` logical pixels: the symbol, the level bar and the number,
+/// or the names of a layout.
 pub fn scene(
     look: &config::Osd,
-    shown: Shown,
+    shown: &Shown,
     size: (i32, i32),
     text: &mut Text,
     scale: u32,
 ) -> Scene {
-    let number = format!("{}%", shown.reading.percent);
+    let (symbol, reading, tint) = match shown {
+        Shown::Level {
+            symbol,
+            reading,
+            tint,
+        } => (*symbol, *reading, *tint),
+        Shown::Layout { short, full } => return names(look, (short, full), size, text, scale),
+    };
+    let number = format!("{}%", reading.percent);
     // Room for three digits, so that a change moves nothing.
     let room = text
         .advance(&number, &look.font, scale)
         .max(text.advance("100%", &look.font, scale));
     let metrics = text.line_metrics(&look.font);
-    lay_out(look, shown, size, &number, room, metrics)
+    lay_out(look, (symbol, reading, tint), size, &number, room, metrics)
 }
 
-/// [`scene`] with the text measured.
-fn lay_out(
-    look: &config::Osd,
-    shown: Shown,
-    (width, height): (i32, i32),
-    number: &str,
-    room: i32,
-    metrics: LineMetrics,
-) -> Scene {
+/// The space around what the display shows.
+fn padding(height: i32) -> i32 {
+    (height / 4).max(4)
+}
+
+fn background(look: &config::Osd, (width, height): (i32, i32)) -> Scene {
     let mut scene = Scene::new();
     if let Some(background) = look.background {
         scene.push(Op::Box {
@@ -136,9 +222,68 @@ fn lay_out(
             border_width: background.border_width,
         });
     }
-    let Reading { percent, muted } = shown.reading;
+    scene
+}
+
+/// The short name and the full one, together in the middle; the full one is cut where there is
+/// no room. They are two texts, so that one written from right to left stays in its place.
+fn names(
+    look: &config::Osd,
+    (short, full): (&str, &str),
+    size: (i32, i32),
+    text: &mut Text,
+    scale: u32,
+) -> Scene {
+    let (width, height) = size;
+    let mut scene = background(look, size);
+    let metrics = text.line_metrics(&look.font);
+    let padding = padding(height);
+    let room = (width - 2 * padding).max(0);
+    let short = cut(text, short, &look.font, scale, room);
+    let first = text.advance(&short, &look.font, scale).min(room);
+    let gap = text.advance("  ", &look.font, scale).max(padding / 2);
+    let left = room - first - gap;
+    let full = if left > 0 && !full.is_empty() {
+        cut(text, full, &look.font, scale, left)
+    } else {
+        String::new()
+    };
+    let second = text.advance(&full, &look.font, scale).min(left.max(0));
+    let whole = first + if second > 0 { gap + second } else { 0 };
+    let x = padding + (room - whole).max(0) / 2;
+    for (name, x, width) in [(short, x, first), (full, x + first + gap, second)] {
+        if width > 0 {
+            scene.push(Op::Text {
+                rect: Rect {
+                    x,
+                    y: (height - metrics.height) / 2,
+                    width,
+                    height: metrics.height,
+                },
+                text: name,
+                font: look.font.clone(),
+                color: look.color,
+                align: Align::Left,
+                baseline: metrics.ascent,
+            });
+        }
+    }
+    scene
+}
+
+/// [`scene`] with the text measured.
+fn lay_out(
+    look: &config::Osd,
+    (symbol, reading, tint): (Symbol, Reading, Option<Color>),
+    (width, height): (i32, i32),
+    number: &str,
+    room: i32,
+    metrics: LineMetrics,
+) -> Scene {
+    let mut scene = background(look, (width, height));
+    let Reading { percent, muted } = reading;
     let color = if muted { look.muted_color } else { look.color };
-    let padding = (height / 4).max(4);
+    let padding = padding(height);
     let side = (height * 3 / 5).max(8);
     scene.push(Op::Symbol {
         rect: Rect {
@@ -147,8 +292,8 @@ fn lay_out(
             width: side,
             height: side,
         },
-        symbol: shown.symbol,
-        color,
+        symbol,
+        color: tint.unwrap_or(color),
     });
     let end = width - padding - room;
     scene.push(Op::Text {
@@ -284,10 +429,7 @@ mod tests {
 
     fn ops(percent: u32, muted: bool) -> (Scene, config::Osd) {
         let look = Config::default().osd;
-        let shown = Shown {
-            symbol: Symbol::Sun,
-            reading: Reading { percent, muted },
-        };
+        let shown = (Symbol::Sun, Reading { percent, muted }, None);
         let metrics = LineMetrics {
             ascent: 11,
             height: 15,
@@ -353,14 +495,90 @@ mod tests {
     #[test]
     fn a_tiny_display_has_no_bar_of_negative_width() {
         let look = Config::default().osd;
-        let shown = Shown {
-            symbol: Symbol::Sun,
-            reading: Reading {
-                percent: 50,
-                muted: false,
-            },
+        let reading = Reading {
+            percent: 50,
+            muted: false,
         };
+        let shown = (Symbol::Sun, reading, None);
         let scene = lay_out(&look, shown, (20, 20), "50%", 36, LineMetrics::default());
         assert!(bars(&scene).is_empty());
+    }
+
+    #[test]
+    fn a_change_of_mains_is_one_from_a_known_state() {
+        let mut mains = Mains::default();
+        // The first word, and the same again.
+        assert_eq!(mains.see(Some(true)), Settle::Keep);
+        assert_eq!(mains.see(Some(true)), Settle::Keep);
+        assert_eq!(mains.see(Some(false)), Settle::Start);
+        assert!(mains.settling());
+        assert_eq!(mains.see(Some(false)), Settle::Keep);
+        assert!(mains.settled());
+        assert!(!mains.settled());
+        // And back within the wait: nothing.
+        assert_eq!(mains.see(Some(true)), Settle::Start);
+        assert_eq!(mains.see(Some(false)), Settle::Stop);
+        assert!(!mains.settled());
+        // UPower or the battery gone: what comes next is only remembered.
+        assert_eq!(mains.see(Some(true)), Settle::Start);
+        assert_eq!(mains.see(None), Settle::Stop);
+        assert_eq!(mains.see(Some(false)), Settle::Keep);
+        assert!(!mains.settled());
+    }
+
+    #[test]
+    fn a_layouts_names_are_cleaned_and_bounded() {
+        let long = "x".repeat(1000);
+        let shown = layout("D\u{202e}E\n\u{7}", &format!("Ger\u{0}man\t{long}"));
+        let Shown::Layout { short, full } = shown else {
+            panic!("no layout");
+        };
+        assert_eq!(short, "DE");
+        assert!(full.starts_with("German xxx"), "{full}");
+        assert_eq!(full.chars().count(), MAX_FULL);
+        assert!(full.ends_with('…'));
+        assert_eq!(
+            layout("\u{202e}", ""),
+            Shown::Layout {
+                short: String::new(),
+                full: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn long_and_odd_names_stay_within_the_display() {
+        let look = Config::default().osd;
+        let mut text = Text::default();
+        let hebrew = "\u{5e2}\u{5d1}\u{5e8}\u{5d9}\u{5ea} ".repeat(30);
+        let long = "German (no dead keys) ".repeat(20);
+        for (short, full) in [
+            ("DE", long.as_str()),
+            ("IL", hebrew.as_str()),
+            ("\u{10fffd}", "\u{10fffd}\u{e000}"),
+            (long.as_str(), "German"),
+        ] {
+            for size in [(280, 44), (20, 20)] {
+                let scene = scene(&look, &layout(short, full), size, &mut text, 180);
+                for op in scene.iter() {
+                    if let Op::Text { rect, .. } = op {
+                        assert!(rect.x >= 0 && rect.x + rect.width <= size.0, "{op:?}");
+                    }
+                }
+            }
+        }
+        let scene = scene(&look, &layout("DE", &long), (280, 44), &mut text, 120);
+        let names: Vec<&String> = scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        // Without fonts nothing has a width.
+        if names.len() == 2 {
+            assert_eq!(names[0], "DE");
+            assert!(names[1].ends_with('…') && names[1].len() < long.len());
+        }
     }
 }

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
 use zruntime::{AsyncIo, Runtime, Shared, Sleep};
 
-use super::protocol::{self, Decoder, Layouts, Tree};
+use super::protocol::{self, Decoder, Keyboard, Layouts, Told, Tree};
 use crate::placement::Stamp;
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +94,8 @@ struct Link {
     input: Input,
     /// A command is unanswered.
     switching: bool,
+    /// Requests after answered switches, whose replies say that the events of those are in.
+    barriers: u32,
     /// The stamp of the request in flight.
     asked: Option<Stamp>,
     deadline: Option<Pin<Box<Sleep<Shared>>>>,
@@ -110,6 +112,7 @@ impl Link {
         !self.subscribed
             || self.asked.is_some()
             || self.switching
+            || self.barriers > 0
             || !matches!(self.input, Input::Off | Input::Up)
     }
 }
@@ -130,7 +133,7 @@ pub struct Client {
     /// A tree is to be read.
     want: bool,
     /// What the keyboard said last, on this connection.
-    layouts: Option<Layouts>,
+    keyboard: Keys,
     /// A switch to ask for, once the one before has been answered.
     step: Option<Step>,
     delay: Duration,
@@ -138,6 +141,45 @@ pub struct Client {
     starting: bool,
     /// This process, whose handles are looked for.
     pid: u32,
+}
+
+/// What is known of the keyboard.
+#[derive(Debug, Default)]
+struct Keys {
+    layouts: Option<Layouts>,
+    /// Which keyboard the compositor named last.
+    identifier: String,
+    /// Someone else has switched the layout, and nobody has asked yet.
+    switched: bool,
+    /// Tell the bar's own switches from others' with care.
+    report: bool,
+}
+
+impl Keys {
+    fn set(&mut self, keyboard: Option<Keyboard>) {
+        (self.layouts, self.identifier) = match keyboard {
+            Some(keyboard) => (Some(keyboard.layouts), keyboard.identifier),
+            None => (None, String::new()),
+        };
+    }
+
+    /// Takes what an event says. It is a switch by someone else if the set of layouts is the
+    /// same, another one is active and the bar has not asked for that.
+    fn told(&mut self, told: Told, ours: bool) {
+        let new = &told.keyboard.layouts;
+        // A keyboard that is plugged in has labwc start over at the first layout.
+        let arrived = told.keyboard.identifier != self.identifier && new.active == 0;
+        let other = self
+            .layouts
+            .as_ref()
+            .is_some_and(|old| old.names == new.names && old.active != new.active);
+        if !told.switch {
+            self.switched = false;
+        } else if other && !ours && !arrived {
+            self.switched = true;
+        }
+        self.set(Some(told.keyboard));
+    }
 }
 
 pub(crate) fn connect(path: &Path) -> io::Result<UnixStream> {
@@ -189,7 +231,7 @@ impl Client {
             state: State::Off,
             wants,
             want: false,
-            layouts: None,
+            keyboard: Keys::default(),
             step: None,
             delay: timing.first,
             pid: std::process::id(),
@@ -219,7 +261,18 @@ impl Client {
 
     /// The keyboard's layouts; `None` until the compositor has told, and without its support.
     pub fn layouts(&self) -> Option<&Layouts> {
-        self.layouts.as_ref()
+        self.keyboard.layouts.as_ref()
+    }
+
+    /// Whether someone else has switched the layout since the last call.
+    pub fn take_switched(&mut self) -> bool {
+        std::mem::take(&mut self.keyboard.switched)
+    }
+
+    /// Whether switches are to be told of. A switch of the bar's own then takes one more
+    /// request, after which its events are known to be in.
+    pub fn report_switches(&mut self, report: bool) {
+        self.keyboard.report = report;
     }
 
     /// Switches the layout once the switch before has been answered; a step that still waits
@@ -259,6 +312,7 @@ impl Client {
                     subscribed: !self.wants.windows,
                     input,
                     switching: false,
+                    barriers: 0,
                     asked: None,
                     deadline: Some(Box::pin(self.runtime.sleep(self.timing.reply))),
                     since: Instant::now(),
@@ -285,7 +339,8 @@ impl Client {
             self.delay = self.timing.first;
         }
         self.starting = false;
-        self.layouts = None;
+        self.keyboard.set(None);
+        self.keyboard.switched = false;
         self.step = None;
         self.state = State::Waiting(Box::pin(self.runtime.sleep(self.delay)));
         self.delay = (self.delay * 2).min(self.timing.longest);
@@ -319,8 +374,8 @@ impl Client {
                     link.asked = Some(stamp);
                     link.deadline = Some(Box::pin(self.runtime.sleep(self.timing.reply)));
                 }
-                let before = self.layouts.clone();
-                let served = serve(link, cx, &mut self.want, &mut self.layouts, self.pid);
+                let before = self.keyboard.layouts.clone();
+                let served = serve(link, cx, &mut self.want, &mut self.keyboard, self.pid);
                 match served {
                     Ok(Poll::Ready(mut update)) => {
                         // Without windows to wait for, any answer ends the start.
@@ -329,7 +384,7 @@ impl Client {
                         {
                             self.starting = false;
                         }
-                        if update == Update::Nothing && before != self.layouts {
+                        if update == Update::Nothing && before != self.keyboard.layouts {
                             update = Update::Layouts;
                         }
                         Poll::Ready(update)
@@ -354,7 +409,7 @@ fn serve(
     link: &mut Link,
     cx: &mut Context<'_>,
     want: &mut bool,
-    layouts: &mut Option<Layouts>,
+    keyboard: &mut Keys,
     pid: u32,
 ) -> Result<Poll<Update>, String> {
     while !link.out.is_empty() {
@@ -412,18 +467,28 @@ fn serve(
                         }
                     }
                     protocol::GET_INPUTS if link.input == Input::Asking => {
-                        *layouts = protocol::inputs(payload).map_err(|e| e.to_string())?;
+                        keyboard.set(protocol::inputs(payload).map_err(|e| e.to_string())?);
                         link.input = Input::Up;
+                    }
+                    protocol::GET_INPUTS if link.barriers > 0 => {
+                        keyboard.set(protocol::inputs(payload).map_err(|e| e.to_string())?);
+                        link.barriers -= 1;
                     }
                     protocol::EVENT_INPUT if matches!(link.input, Input::Asking | Input::Up) => {
                         if let Some(told) = protocol::input_event(payload) {
-                            *layouts = Some(told);
+                            keyboard.told(told, link.switching || link.barriers > 0);
                         }
                     }
                     protocol::RUN_COMMAND if link.switching => {
                         link.switching = false;
                         if !protocol::command_done(payload).map_err(|e| e.to_string())? {
                             eprintln!("specbar: labwc IPC: the layout was not switched");
+                        }
+                        if keyboard.report {
+                            // labwc takes one message per turn of its loop, and tells of
+                            // a switch before the next.
+                            link.out.extend(protocol::frame(protocol::GET_INPUTS, b""));
+                            link.barriers += 1;
                         }
                     }
                     protocol::GET_TREE if link.subscribed => {
@@ -455,4 +520,55 @@ fn serve(
         return Err("no reply".to_owned());
     }
     Ok(update)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keyboard(identifier: &str, names: &[&str], active: usize) -> Keyboard {
+        let names = names.iter().map(|n| (*n).to_owned()).collect();
+        Keyboard {
+            identifier: identifier.to_owned(),
+            layouts: Layouts { names, active },
+        }
+    }
+
+    const BOTH: [&str; 2] = ["a", "b"];
+
+    fn switch(identifier: &str, active: usize) -> Told {
+        Told {
+            keyboard: keyboard(identifier, &BOTH, active),
+            switch: true,
+        }
+    }
+
+    #[test]
+    fn only_a_switch_by_someone_else_is_news() {
+        let mut keys = Keys::default();
+        let mut news = |told: Told, ours| {
+            keys.told(told, ours);
+            std::mem::take(&mut keys.switched)
+        };
+        // The first word of the keyboard.
+        assert!(!news(switch("one", 0), false));
+        assert!(news(switch("one", 1), false));
+        // The same again, as if several keyboards told one by one.
+        assert!(!news(switch("one", 1), false));
+        assert!(!news(switch("one", 0), true));
+        // Another keymap, also one with the same layouts.
+        let keymap = |names: &[&str], active| Told {
+            keyboard: keyboard("one", names, active),
+            switch: false,
+        };
+        assert!(!news(keymap(&BOTH, 1), false));
+        assert!(!news(keymap(&["a", "c"], 1), false));
+        // A set that differs, though told as a switch.
+        assert!(!news(switch("one", 0), false));
+        // A keyboard that arrives starts the group over.
+        assert!(news(switch("one", 1), false));
+        assert!(!news(switch("two", 0), false));
+        // One that arrived without a word of it: the next switch is one.
+        assert!(news(switch("three", 1), false));
+    }
 }

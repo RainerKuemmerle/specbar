@@ -8,8 +8,8 @@ use std::task::{Context, Poll};
 use wayland_client::QueueHandle;
 use zruntime::{Runtime, Shared};
 
-use super::{App, ipc_client, ipc_use, marks, power, sections, steps, volume};
-use crate::config::{Config, Item};
+use super::{App, battery, ipc_client, ipc_use, marks, power, sections, steps, volume};
+use crate::config::{Config, Item, OsdShow};
 use crate::icons::Icons;
 use crate::pointer::{Pointer, Scroll};
 use crate::watch::Files;
@@ -102,6 +102,7 @@ impl App {
         self.close_volume_panel();
         self.close_script_panel();
         self.close_osd();
+        self.osd.drop_news();
         self.forget_tooltip();
         self.pointer = Pointer::default();
         self.scroll = Scroll::default();
@@ -151,8 +152,12 @@ impl App {
         if !self.config.shows(Item::KeepAwake) {
             self.keep_awake = Default::default();
         }
-        if toggled(Item::Battery) {
+        // Over the same connection while either still asks.
+        if battery::wanted(&self.config) != battery::wanted(&old) {
             self.battery.renew(&self.config);
+            self.osd.forget_power();
+        } else if toggled(Item::Battery) {
+            self.battery.retell();
         }
         if toggled(Item::Media) || self.config.media.exclude != old.media.exclude {
             self.media = super::MediaState::new(&self.config);
@@ -161,6 +166,10 @@ impl App {
             self.ipc = ipc_client(&self.runtime, &self.config);
             self.placement.reset(&mut self.windows);
         }
+        let report = self.config.osd_shows(OsdShow::KeyboardLayout);
+        self.ipc.report_switches(report);
+        // Nothing from before is news now.
+        self.ipc.take_switched();
         self.layouts_changed();
         self.bind_toplevels(queue);
         self.bind_workspaces(queue);

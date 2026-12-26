@@ -331,11 +331,15 @@ pub struct Brightness {
 
 /// A change that the on-screen display shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum OsdShow {
     Volume,
     Microphone,
     Brightness,
+    /// Mains power coming and going.
+    Power,
+    /// A switch of the keyboard layout.
+    KeyboardLayout,
 }
 
 /// Where on the output the on-screen display is: centred along that edge, or in the middle.

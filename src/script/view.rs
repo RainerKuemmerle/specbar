@@ -192,7 +192,7 @@ impl Painter<'_, '_> {
 }
 
 /// `text` cut to fit `width` logical pixels, with an ellipsis where it was cut.
-fn cut(fonts: &mut Text, text: &str, font: &Font, scale: u32, width: i32) -> String {
+pub(crate) fn cut(fonts: &mut Text, text: &str, font: &Font, scale: u32, width: i32) -> String {
     if fonts.advance(text, font, scale) <= width {
         return text.to_owned();
     }

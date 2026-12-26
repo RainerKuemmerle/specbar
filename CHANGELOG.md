@@ -6,16 +6,31 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 The first release. What was and was not tried is in the "Status" section of the README.
 
-- A bar on any edge of every monitor, with launcher, buttons, taskbar, system tray, battery and
-  a clock with a calendar.
-- One taskbar box per workspace, and the keyboard layout, with the IPC of a labwc fork.
+**On the bar**
+
+- A bar on any edge of every monitor, sharp at fractional scales. One number, `size`, makes all of it
+  thicker or thinner, and each monitor can have its own.
+- Launcher, buttons of your own, taskbar, system tray with menus, battery, and a clock with a
+  calendar: week numbers, further time zones, a click copies a day.
+- An application menu with categories and search.
 - Further items: workspace indicator, volume with a panel, microphone in use, brightness,
-  keep-awake, media player and an application menu with search.
-- Scripts of your own with icon, tooltip, panel and translations; examples for processor, memory,
-  temperature, weather, notifications, disks and updates.
-- Themes, among them Catppuccin, and themes of your own, which can be copies of the built-in
-  ones and say that they are light; one TOML file that is applied when it is saved, also per
-  monitor.
-- `specbar --info` prints what a report of a problem needs; `--version` and `--help`.
-- English, German, French, Spanish, Italian, Portuguese, Dutch and Polish. All but English are
-  machine-made.
+  keep-awake and media player.
+- With the IPC of a labwc fork: one taskbar box per workspace, and the keyboard layout.
+
+**Your own**
+
+- One TOML file, applied when it is saved. A file with a mistake changes nothing.
+- Themes, among them the four Catppuccin flavours, and themes of your own, which can start as copies
+  of the built-in ones and say that they are light.
+- Scripts with icon, tooltip, panel and translations, also with JSON written for waybar; examples for
+  processor, memory, temperature, weather, notifications, disks and updates.
+- The bar's words in English, German, French, Spanish, Italian, Portuguese, Dutch and Polish. All but
+  English are machine-made.
+- A guide for those who come [from tint2](https://github.com/RainerKuemmerle/specbar/blob/main/docs/from-tint2.md).
+
+**Running it**
+
+- Packages for Ubuntu 26.04 and 26.10.
+- The bar starts again after a crash. Idle, it wakes about once a minute, for the clock.
+- `specbar --info` prints what a report of a problem needs and checks a configuration file;
+  `--version` and `--help`.

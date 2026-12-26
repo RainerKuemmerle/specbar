@@ -119,6 +119,7 @@ try it beside your bar first ([switching](docs/switching.md)).
 - Tray with a few real applications
 - Volume with real devices: changing it, muting, headphones, bluetooth
 - Battery: charging, unplugged, low
+- On-screen display with the real volume and brightness keys
 - Suspend and resume, plugging a monitor in and out, `labwc --reconfigure`
 
 **Tested without a screen**, in a headless labwc with software rendering, a virtual pointer and
@@ -136,9 +137,8 @@ screenshots, on one machine:
 
 **Tried only with made-up counterparts**, never the real thing:
 
-- **On-screen display:** no real volume or brightness keys, laptop backlight, second monitor or
-  lock screen
-- **Brightness:** no real backlight or logind
+- **On-screen display:** no second monitor or lock screen
+- **Brightness item:** its wheel not with the real logind
 - **Media:** no real player, browser, `playerctld` or touchpad
 - **Microphone in use:** no real program that records
 - **Keyboard layout:** no real keyboard

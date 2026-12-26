@@ -208,25 +208,44 @@ fn draw_icon(pixmap: &mut Pixmap, target: Rect, icon: impl FnOnce(u32) -> Option
     }
 }
 
+/// Composites a rectangle of one colour over what is there, as `draw_pixmap` of a pixmap of
+/// that colour would, without making one: a calendar of a year has some hundred boxes.
 fn fill(pixmap: &mut Pixmap, rect: Rect, color: Color) {
-    let (Ok(width), Ok(height)) = (u32::try_from(rect.width), u32::try_from(rect.height)) else {
+    if color.a == 0 {
+        return;
+    }
+    let (image_width, image_height) = (pixmap.width() as i32, pixmap.height() as i32);
+    let left = rect.x.clamp(0, image_width);
+    let right = rect.x.saturating_add(rect.width).clamp(left, image_width);
+    let top = rect.y.clamp(0, image_height);
+    let bottom = rect.y.saturating_add(rect.height).clamp(top, image_height);
+    // Premultiplied and rounded by tiny-skia itself.
+    let Some(mut one) = Pixmap::new(1, 1) else {
         return;
     };
-    // `None` for an empty rectangle.
-    let Some(mut patch) = Pixmap::new(width, height) else {
-        return;
-    };
-    patch.fill(tiny_skia::Color::from_rgba8(
+    one.fill(tiny_skia::Color::from_rgba8(
         color.r, color.g, color.b, color.a,
     ));
-    pixmap.draw_pixmap(
-        rect.x,
-        rect.y,
-        patch.as_ref(),
-        &PixmapPaint::default(),
-        Transform::identity(),
-        None,
-    );
+    let mut source = [0; 4];
+    source.copy_from_slice(one.data());
+    let keep = u16::from(255 - color.a);
+    let data = pixmap.data_mut();
+    for y in top..bottom {
+        let start = (y * image_width + left) as usize * 4;
+        let end = (y * image_width + right) as usize * 4;
+        let pixels = data[start..end].as_chunks_mut::<4>().0;
+        if keep == 0 {
+            pixels.fill(source);
+            continue;
+        }
+        for pixel in pixels {
+            // Rounded division by 255, as tiny-skia blends a pixmap.
+            *pixel = std::array::from_fn(|i| {
+                let kept = (u16::from(pixel[i]) * keep + 127) / 255;
+                (u16::from(source[i]) + kept).min(255) as u8
+            });
+        }
+    }
 }
 
 /// What a glyph is made of.
@@ -279,6 +298,59 @@ fn blend(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_fill_is_what_drawing_a_pixmap_of_the_colour_gives() {
+        // Every value below, at many opacities above, partly outside the image.
+        let mut under = tiny_skia::Pixmap::new(256, 3).unwrap();
+        for (n, pixel) in under.data_mut().chunks_mut(4).enumerate() {
+            let v = n as u8;
+            pixel.copy_from_slice(&[v, v / 2, v / 3, v]);
+        }
+        let rect = Rect {
+            x: -3,
+            y: 1,
+            width: 300,
+            height: 7,
+        };
+        for a in (0..=255).step_by(1) {
+            for c in [0u8, 1, 77, 128, 200, 254, 255] {
+                let color = Color {
+                    r: c,
+                    g: 255 - c,
+                    b: c / 2,
+                    a,
+                };
+                let mut drawn = under.clone();
+                let mut patch = tiny_skia::Pixmap::new(300, 7).unwrap();
+                patch.fill(tiny_skia::Color::from_rgba8(
+                    color.r, color.g, color.b, color.a,
+                ));
+                drawn.draw_pixmap(
+                    rect.x,
+                    rect.y,
+                    patch.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    None,
+                );
+                let mut filled = under.clone();
+                fill(&mut filled, rect, color);
+                let differs = filled
+                    .data()
+                    .iter()
+                    .zip(drawn.data())
+                    .position(|(a, b)| a != b);
+                assert!(
+                    differs.is_none(),
+                    "{color:?} {differs:?} {:?} {:?} {:?}",
+                    differs.map(|i| filled.data()[i]),
+                    differs.map(|i| drawn.data()[i]),
+                    differs.map(|i| under.data()[i])
+                );
+            }
+        }
+    }
+
     use super::*;
     use crate::style::Paint;
 

@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use cosmic_text::{
-    Attrs, Buffer, Family, FontSystem, Hinting, Metrics, Shaping, SwashCache, SwashContent, Wrap,
-    fontdb,
+    Attrs, Buffer, CacheKey, Family, FontSystem, Hinting, Metrics, Shaping, SwashCache,
+    SwashContent, Wrap, fontdb,
 };
 
 use crate::config::Font;
@@ -26,6 +27,15 @@ pub struct Text {
     covered: HashMap<(String, String), bool>,
     /// Which icon font has a string of private use characters.
     icon_families: HashMap<String, Option<String>>,
+    /// Short lines already shaped, by text, family and the bits of the size. A calendar of a
+    /// year draws some hundred of them, mostly the same few, again at every move of the pointer.
+    shaped: HashMap<(String, String, u32), Rc<Shaped>>,
+}
+
+/// A line as shaped: where each of its glyphs goes, and how wide it is.
+struct Shaped {
+    glyphs: Vec<(CacheKey, i32, i32)>,
+    advance: i32,
 }
 
 struct Fonts {
@@ -67,6 +77,9 @@ pub enum GlyphImage<'a> {
 
 /// Glyph images kept for reuse. Window titles can name any number of them.
 const MAX_CACHED_GLYPHS: usize = 1024;
+/// Shaped lines kept, and the longest text in bytes that is kept: titles can be anything.
+const MAX_SHAPED: usize = 1024;
+const MAX_SHAPED_LENGTH: usize = 64;
 
 /// Whether `line` consists of characters whose meaning each font chooses.
 fn is_private(line: &str) -> bool {
@@ -379,6 +392,45 @@ impl Text {
         if self.fontless() {
             return 0;
         }
+        let shaped = self.shaped(text, font, size);
+        let Fonts { system, cache } = self.fonts();
+        for &(key, x, y) in &shaped.glyphs {
+            let Some(image) = cache.get_image(system, key) else {
+                continue;
+            };
+            let pixels = match image.content {
+                SwashContent::Mask => GlyphImage::Mask(&image.data),
+                SwashContent::Color => GlyphImage::Color(&image.data),
+                SwashContent::SubpixelMask => continue,
+            };
+            draw(Glyph {
+                x: x + image.placement.left,
+                y: y - image.placement.top,
+                width: image.placement.width as usize,
+                height: image.placement.height as usize,
+                image: pixels,
+            });
+        }
+        shaped.advance
+    }
+
+    fn shaped(&mut self, text: &str, font: &Font, size: f32) -> Rc<Shaped> {
+        let key = (text.len() <= MAX_SHAPED_LENGTH)
+            .then(|| (text.to_owned(), font.family.clone(), size.to_bits()));
+        if let Some(known) = key.as_ref().and_then(|key| self.shaped.get(key)) {
+            return known.clone();
+        }
+        let shaped = Rc::new(self.shape(text, font, size));
+        if let Some(key) = key {
+            if self.shaped.len() >= MAX_SHAPED {
+                self.shaped.clear();
+            }
+            self.shaped.insert(key, shaped.clone());
+        }
+        shaped
+    }
+
+    fn shape(&mut self, text: &str, font: &Font, size: f32) -> Shaped {
         let mut family = self.family(font);
         // A glyph that the font asked for lacks comes from an icon font, not from any that
         // happens to use the same private code.
@@ -390,7 +442,7 @@ impl Text {
         if let Some(name) = &substitute {
             family = Family::Name(name);
         }
-        let Fonts { system, cache } = self.fonts();
+        let system = &mut self.fonts().system;
         let mut buffer = Buffer::new(system, Metrics::new(size, size * 2.0));
         buffer.set_size(None, None);
         let attrs = Attrs::new().family(family);
@@ -398,7 +450,10 @@ impl Text {
         buffer.shape_until_scroll(system, false);
 
         let Some(run) = buffer.layout_runs().next() else {
-            return 0;
+            return Shaped {
+                glyphs: Vec::new(),
+                advance: 0,
+            };
         };
         // Advances are whole pixels, as with Pango's metrics hinting, so that every glyph sits
         // on the pixel grid and nothing is blurred.
@@ -406,35 +461,51 @@ impl Text {
         // Right-to-left runs come in reading order; the pen goes from left to right.
         let mut glyphs: Vec<_> = run.glyphs.iter().collect();
         glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
-        for glyph in glyphs {
-            let physical = glyph.physical((0.0, 0.0), 1.0);
-            let mut key = physical.cache_key;
-            key.x_bin = cosmic_text::SubpixelBin::Zero;
-            let x = pen + (glyph.x_offset * glyph.font_size).round() as i32;
-            pen += glyph.w.round() as i32;
-            let Some(image) = cache.get_image(system, key) else {
-                continue;
-            };
-            let pixels = match image.content {
-                SwashContent::Mask => GlyphImage::Mask(&image.data),
-                SwashContent::Color => GlyphImage::Color(&image.data),
-                SwashContent::SubpixelMask => continue,
-            };
-            draw(Glyph {
-                x: x + image.placement.left,
-                y: physical.y - image.placement.top,
-                width: image.placement.width as usize,
-                height: image.placement.height as usize,
-                image: pixels,
-            });
+        let glyphs = glyphs
+            .into_iter()
+            .map(|glyph| {
+                let physical = glyph.physical((0.0, 0.0), 1.0);
+                let mut key = physical.cache_key;
+                key.x_bin = cosmic_text::SubpixelBin::Zero;
+                let x = pen + (glyph.x_offset * glyph.font_size).round() as i32;
+                pen += glyph.w.round() as i32;
+                (key, x, physical.y)
+            })
+            .collect();
+        Shaped {
+            glyphs,
+            advance: pen,
         }
-        pen
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_lines_are_shaped_once_and_only_so_many_are_kept() {
+        let font = Font {
+            family: "monospace".to_owned(),
+            size: 10.0,
+        };
+        let mut text = Text::default();
+        let drawn = |text: &mut Text, line: &str| {
+            let mut at = Vec::new();
+            let advance = text.glyphs(line, &font, 13.0, |g| at.push((g.x, g.y, g.width)));
+            (advance, at)
+        };
+        let first = drawn(&mut text, "28");
+        assert_eq!(drawn(&mut text, "28"), first);
+        assert_eq!(text.shaped.len(), usize::from(!text.fontless()));
+        // A title as long as it pleases is not kept, and there is an end to the short ones.
+        drawn(&mut text, &"x".repeat(MAX_SHAPED_LENGTH + 1));
+        for n in 0..MAX_SHAPED + 10 {
+            drawn(&mut text, &n.to_string());
+            assert!(text.shaped.len() <= MAX_SHAPED);
+        }
+        assert_eq!(drawn(&mut text, "28"), first);
+    }
 
     #[test]
     fn without_any_font_nothing_is_drawn_and_nothing_fails() {

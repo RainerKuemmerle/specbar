@@ -18,6 +18,8 @@ empty until you name applications, and the fonts are generic.
 [examples/tint2.toml](../examples/tint2.toml) is a complete example in the style of a tint2 bar:
 launcher entries, a start and a screenshot button, volume, a calendar. Its comments say
 which programs and fonts it expects.
+[examples/icons.toml](../examples/icons.toml) shows [glyphs of one's own](#battery) wherever
+specbar takes them.
 
 ## Sizes that follow the bar
 
@@ -902,6 +904,10 @@ icons = ["\uF244", "\uF243", "\uF242", "\uF241", "\uF240"] # empty, quarter, hal
 charging_icon = "\uF0E7" # a bolt
 plugged_icon = "\uF1E6"  # a plug
 ```
+
+[examples/icons.toml](../examples/icons.toml) is a complete configuration with glyphs of one's
+own wherever specbar takes them: battery, volume, microphone, brightness, keep-awake, media
+player, buttons and a script.
 
 These are glyphs of Font Awesome, which every Nerd Font has. Such a font only has to be installed;
 `font` chooses another one or a size. The

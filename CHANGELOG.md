@@ -6,6 +6,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 - The battery that specbar draws can lie on its side: `orientation = "horizontal"` in `[battery]`,
   with the cap on the right, filled from left to right.
+- A further example configuration, `examples/icons.toml`, with glyphs of your own wherever the bar
+  takes them.
 
 ## 0.1.0 (2026-12-26)
 

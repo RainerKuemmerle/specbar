@@ -121,3 +121,28 @@ fn the_example_follows_another_size() {
         assert_eq!(Config::parse(&thick).unwrap(), expected, "{size}");
     }
 }
+
+#[test]
+fn the_icons_example_loads_and_replaces_every_glyph() {
+    let text = include_str!("../examples/icons.toml");
+    let config = Config::parse(text).unwrap();
+    assert!(!text.contains("/home/"));
+    let default = Config::default();
+    let (battery, was) = (&config.battery, &default.battery);
+    assert!(battery.icons != was.icons && !battery.icons.is_empty());
+    assert!(battery.charging_icon != was.charging_icon);
+    assert!(battery.plugged_icon != was.plugged_icon);
+    let (volume, was) = (&config.volume, &default.volume);
+    assert!(volume.icons != was.icons);
+    assert!(volume.muted_icon != was.muted_icon);
+    assert!(volume.bluetooth_icon != was.bluetooth_icon);
+    let (microphone, was) = (&config.microphone_in_use, &default.microphone_in_use);
+    assert!(microphone.icon != was.icon && microphone.muted_icon != was.muted_icon);
+    assert!(config.brightness.icons != default.brightness.icons);
+    let (awake, was) = (&config.keep_awake, &default.keep_awake);
+    assert!(awake.icon != was.icon && awake.active_icon != was.active_icon);
+    let (media, was) = (&config.media, &default.media);
+    assert!(media.playing_icon != was.playing_icon && media.paused_icon != was.paused_icon);
+    assert_eq!(config.buttons.len(), 3);
+    assert!(text.contains("[script.kernel]") && text.contains("\nglyph = \"\\uF17C\""));
+}

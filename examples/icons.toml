@@ -1,0 +1,68 @@
+# Glyphs of one's own, wherever specbar takes them.
+#
+#     specbar -c examples/icons.toml
+#
+# The glyphs are characters of a font: install a Nerd Font (https://www.nerdfonts.com/), any of
+# them. Without one, specbar draws what it can itself, and the buttons stay blank. Codes are listed
+# at https://www.nerdfonts.com/cheat-sheet; write four digits as "\uF244" and five as
+# "\U000F06A5", with zeros up to eight digits. The comments give the names that the list uses.
+#
+# `icons = []` in [battery], in place of its three icon keys, gives the battery that specbar draws,
+# filled to the exact level; `orientation = "horizontal"` lays it on its side.
+#
+# docs/configuration.md describes every key.
+
+[panel]
+items = [
+    "button:terminal,files,lock", "taskbar", "tray", "script:kernel", "media", "microphone-in-use",
+    "brightness", "volume", "battery", "keep-awake", "clock",
+]
+
+[battery]
+# Empty to full, for equal steps of the level: nf-fa-battery_empty, battery_quarter,
+# battery_half, battery_three_quarters, battery_full
+icons = ["\uF244", "\uF243", "\uF242", "\uF241", "\uF240"]
+charging_icon = "\uF0E7" # nf-fa-bolt
+plugged_icon = "\U000F06A5" # nf-md-power_plug
+
+[volume]
+icons = ["\uF026", "\uF027", "\uF028"] # nf-fa-volume_off, volume_down, volume_up
+muted_icon = "\U000F075F" # nf-md-volume_mute
+bluetooth_icon = "\uF025" # nf-fa-headphones
+
+[microphone_in_use]
+icon = "\uF130" # nf-fa-microphone
+muted_icon = "\uF131" # nf-fa-microphone_slash
+
+[brightness]
+icons = ["\uF186", "\uF042", "\uF185"] # nf-fa-moon_o, adjust, sun_o
+
+[keep_awake]
+icon = "\uF236" # nf-fa-bed
+active_icon = "\uF0F4" # nf-fa-coffee
+
+[media]
+playing_icon = "\uF04B" # nf-fa-play
+paused_icon = "\uF04C" # nf-fa-pause
+
+# Buttons run by `sh -c`: change the commands to the programs that you have.
+[button.terminal]
+glyph = "\uF120" # nf-fa-terminal
+command = "foot"
+tooltip = "Terminal"
+
+[button.files]
+glyph = "\uF07B" # nf-fa-folder
+command = 'xdg-open "$HOME"'
+tooltip = "Home folder"
+
+[button.lock]
+glyph = "\uF023" # nf-fa-lock
+command = "loginctl lock-session"
+tooltip = "Lock the screen"
+
+# A script's item can have a glyph too.
+[script.kernel]
+exec = "uname -r | cut -d. -f1,2"
+interval = 3600
+glyph = "\uF17C" # nf-fa-linux

@@ -33,6 +33,8 @@ The first release. What was and was not tried is in the "Status" section of the 
 **Running it**
 
 - Packages for Ubuntu 26.04 and 26.10.
+- Made for labwc; also tried, without a screen, in sway, niri and Wayfire
+  ([what works in each](https://github.com/RainerKuemmerle/specbar/blob/main/docs/compositors.md)).
 - The bar starts again after a crash. Idle, it wakes about once a minute, for the clock.
 - `specbar --info` prints what a report of a problem needs and checks a configuration file;
   `--version` and `--help`.

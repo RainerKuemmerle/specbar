@@ -25,7 +25,7 @@
 # Every process of the run is ended when this returns, however it does.
 set -u
 
-usage() { sed -n '2,31p' "$0"; exit 2; }
+usage() { sed -n '2,25p' "$0"; exit 2; }
 
 if [ "${1-}" != --inside ]; then
     [ $# -ge 2 ] || usage
@@ -99,7 +99,7 @@ EOF
     wayfire)
         [ -n "${RIG_CONFIG-}" ] || cat >"$config" <<'EOF'
 [core]
-plugins = foreign-toplevel wm-actions place move resize command vswitch ext-workspace-v1
+plugins = foreign-toplevel wm-actions place move resize command vswitch
 vwidth = 2
 vheight = 2
 xwayland = false

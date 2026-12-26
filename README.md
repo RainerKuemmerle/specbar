@@ -131,6 +131,8 @@ screenshots, on one machine:
 - The restart after a crash, provoked by signals
 - Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
   growth ([numbers](docs/performance.md))
+- sway 1.12, niri 26.04 and Wayfire 0.10.1 run it
+  ([what works in each](docs/compositors.md))
 
 **Tried only with made-up counterparts**, never the real thing:
 
@@ -149,7 +151,7 @@ screenshots, on one machine:
 
 **Not tried at all:**
 
-- Any compositor other than labwc
+- Hyprland, river and other compositors
 - Weeks of running, touch, a machine with two batteries
 - Themes on a real screen: they were checked by screenshots and calculated contrast
 - Sizes below 24 or above 72, and fonts other than DejaVu and Ubuntu Mono
@@ -171,6 +173,7 @@ and starts the program there.
 
 - A Wayland compositor with `zwlr_layer_shell_v1`. The taskbar also needs
   `zwlr_foreign_toplevel_manager_v1`; without it, it stays empty.
+  What works in [which compositor](docs/compositors.md).
 - To build: Rust 1.89 or newer (as `Cargo.toml` declares; only recent stable releases have been
   used), a C toolchain for linking, and the development files of libxkbcommon (Debian and
   Ubuntu: `libxkbcommon-dev`).

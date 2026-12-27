@@ -145,7 +145,7 @@ pub fn paint(
                 }
                 corners.draw(&mut pixmap, outer, (radius, border), colors);
                 let whole = n == 0 && outer == surface;
-                corners.keep_in(&mut pixmap, outer, (radius, border), whole);
+                corners.keep_in(outer, (radius, border), whole);
             }
             Op::Icon {
                 rect,
@@ -309,7 +309,7 @@ fn overlap(a: Rect, b: Rect) -> Rect {
 
 /// [`fill`] with a premultiplied colour.
 fn fill_with(pixmap: &mut Pixmap, rect: Rect, source: [u8; 4]) {
-    if source[3] == 0 {
+    if source[3] == 0 || rect.width <= 0 || rect.height <= 0 {
         return;
     }
     let (image_width, image_height) = (pixmap.width() as i32, pixmap.height() as i32);
@@ -782,6 +782,17 @@ mod round {
                 }
             }
         }
+    }
+
+    #[test]
+    fn content_after_content_in_the_middle_is_still_kept_in() {
+        let background = boxed(rect(0, 0, 30, 30), 10, 0, FILL, LINE);
+        let middle = boxed(rect(12, 12, 4, 4), 0, 0, WHITE, WHITE);
+        let corner = boxed(rect(0, 0, 8, 8), 0, 0, WHITE, WHITE);
+        let image = drawn(&[background, middle, corner], (30, 30), 120);
+        assert_eq!(pixel(&image, 0, 0), [0; 4]);
+        assert_eq!(pixel(&image, 7, 7), [255; 4]);
+        assert_eq!(pixel(&image, 13, 13), [255; 4]);
     }
 
     #[test]

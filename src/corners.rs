@@ -42,6 +42,16 @@ impl Corner {
         }
     }
 
+    /// Whether `content` reaches into one of the four corners of `rect`.
+    fn touched(&self, rect: Rect, content: Rect) -> bool {
+        let radius = self.radius;
+        let across =
+            content.x < rect.x + radius || content.x + content.width > rect.x + rect.width - radius;
+        let down = content.y < rect.y + radius
+            || content.y + content.height > rect.y + rect.height - radius;
+        across && down
+    }
+
     /// The pixels of the four corners of `rect` that are in an image of `width` and `height`:
     /// where their four bytes start, and their coverage.
     fn pixels(
@@ -77,8 +87,9 @@ impl Corner {
 struct Open {
     rect: Rect,
     corner: Rc<Corner>,
-    /// The pixels of its corners as the box itself left them.
-    under: Vec<[u8; 4]>,
+    /// The pixels of its corners as the box itself left them, once something is drawn over one:
+    /// what lies in the middle of a box cannot stick out, and most does.
+    under: Option<Vec<[u8; 4]>>,
     /// The background of the whole surface: everything is its content.
     surface: bool,
 }
@@ -139,22 +150,12 @@ impl Corners {
 
     /// Takes what is drawn from now on within `rect` to be its content, to be kept inside the
     /// curve. The box itself is drawn already.
-    pub fn keep_in(
-        &mut self,
-        pixmap: &mut Pixmap,
-        rect: Rect,
-        (radius, border): (i32, i32),
-        surface: bool,
-    ) {
+    pub fn keep_in(&mut self, rect: Rect, (radius, border): (i32, i32), surface: bool) {
         let corner = self.corner(radius, border);
-        let under = corner
-            .pixels(rect, size(pixmap))
-            .map(|(start, _)| *at(pixmap, start))
-            .collect();
         self.open.push(Open {
             rect,
             corner,
-            under,
+            under: None,
             surface,
         });
     }
@@ -162,13 +163,20 @@ impl Corners {
     /// Closes the boxes that what comes next, in `rect`, does not lie in. What is on exactly the
     /// rectangle of a box is on it, not in it: an icon on its own cell keeps its corners.
     pub fn next(&mut self, pixmap: &mut Pixmap, rect: Rect) {
-        while let Some(top) = self.open.last() {
+        while let Some(top) = self.open.last_mut() {
             let holds = rect != top.rect
                 && rect.x >= top.rect.x
                 && rect.y >= top.rect.y
                 && rect.x + rect.width <= top.rect.x + top.rect.width
                 && rect.y + rect.height <= top.rect.y + top.rect.height;
             if holds || top.surface {
+                // What lies in a box inside this one lies in this one's corners only if that
+                // box does, so only the box on top has to be looked at.
+                if top.under.is_none() && top.corner.touched(top.rect, rect) {
+                    let pixels = top.corner.pixels(top.rect, size(pixmap));
+                    let under = pixels.map(|(start, _)| *at(pixmap, start));
+                    top.under = Some(under.collect());
+                }
                 return;
             }
             self.close(pixmap);
@@ -188,8 +196,11 @@ impl Corners {
         let Some(open) = self.open.pop() else {
             return;
         };
+        let Some(under) = open.under else {
+            return;
+        };
         let pixels = open.corner.pixels(open.rect, size(pixmap));
-        for ((start, (_, inner)), under) in pixels.zip(open.under) {
+        for ((start, (_, inner)), under) in pixels.zip(under) {
             let pixel = at(pixmap, start);
             *pixel = std::array::from_fn(|i| mix(pixel[i], inner, under[i], 255 - inner));
         }

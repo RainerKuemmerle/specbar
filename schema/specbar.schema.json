@@ -1,0 +1,2385 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "config.toml of specbar. What it cannot say, such as whether a button that is named exists, `specbar --check` does.",
+  "properties": {
+    "accent": {
+      "description": "The theme's accent: a name such as \"blue\" or a colour. Mauve in the Catppuccin themes",
+      "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+      "type": "string"
+    },
+    "app_menu": {
+      "additionalProperties": false,
+      "properties": {
+        "lock_command": {
+          "description": "The entry Lock\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "logout_command": {
+          "description": "The entry Log out\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "restart_command": {
+          "description": "The entry Restart\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "shutdown_command": {
+          "description": "The entry Shut down\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "suspend_command": {
+          "description": "The entry Suspend\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "width": {
+          "description": "Width of the menu's first level, in pixels\n\nDefault: 280",
+          "maximum": 800,
+          "minimum": 160,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "background": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "border": {
+            "description": "Border\n\nDefault: \"#000000 0\"",
+            "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+            "type": "string"
+          },
+          "border_width": {
+            "description": "Width of the border in every state\n\nDefault: 1",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fill": {
+            "description": "Fill\n\nDefault: \"#000000 0\"",
+            "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+            "type": "string"
+          },
+          "hover": {
+            "additionalProperties": false,
+            "properties": {
+              "border": {
+                "description": "Border under the pointer",
+                "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+                "type": "string"
+              },
+              "fill": {
+                "description": "Fill under the pointer",
+                "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "pressed": {
+            "additionalProperties": false,
+            "properties": {
+              "border": {
+                "description": "Border while pressed",
+                "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+                "type": "string"
+              },
+              "fill": {
+                "description": "Fill while pressed",
+                "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "type": "object"
+    },
+    "battery": {
+      "additionalProperties": false,
+      "properties": {
+        "ac_connected_command": {
+          "description": "Run when mains power comes\n\nDefault: 'notify-send -u normal \"AC connected\"'",
+          "type": "string"
+        },
+        "ac_disconnected_command": {
+          "description": "Run when mains power goes\n\nDefault: 'notify-send -u normal \"AC disconnected\"'",
+          "type": "string"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the icon\n\nDefault: \"box\""
+        },
+        "charging_icon": {
+          "description": "While charging\n\nDefault: \"\\U000F0084\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "color": {
+          "description": "Of the icon\n\nDefault: \"good\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "command": {
+          "description": "Run on a left click\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "critical": {
+          "description": "See critical_color\n\nDefault: 5",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "critical_color": {
+          "description": "Discharging at or below critical\n\nDefault: \"critical\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the icon. 15 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "icons": {
+          "description": "From empty to full, for equal steps of the level; [] for the drawn battery\n\nDefault: [\"\\U000F008E\", \"\\U000F007B\", \"\\U000F007C\", \"\\U000F007D\", \"\\U000F007E\", \"\\U000F007F\", \"\\U000F0080\", \"\\U000F0081\", \"\\U000F0082\", \"\\U000F0079\"]",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 101,
+          "minItems": 0,
+          "type": "array"
+        },
+        "low": {
+          "description": "Level of low_command\n\nDefault: 10",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "low_command": {
+          "description": "Run when a discharging battery is at low or below\n\nDefault: 'notify-send -u critical \"Battery low\"'",
+          "type": "string"
+        },
+        "orientation": {
+          "description": "Which way the drawn battery stands: cap on top, or on the right\n\nDefault: \"vertical\"",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ]
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "plugged_icon": {
+          "description": "On mains, neither charging nor full\n\nDefault: \"\\uF1E6\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "sign_color": {
+          "description": "Of the bolt and the plug on the drawn battery\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        },
+        "warning": {
+          "description": "See warning_color\n\nDefault: 10",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warning_color": {
+          "description": "Discharging at or below warning\n\nDefault: \"warning\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "brightness": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the icon\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "Of the icon and number\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "command": {
+          "description": "Left click, run by sh -c\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "device": {
+          "description": "Which one, of several. \"\": a firmware's before a platform's before a raw one\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the icon. 20 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "icons": {
+          "description": "From dim to bright, for equal steps\n\nDefault: [\"\\U000F00DE\", \"\\U000F00DF\", \"\\U000F00E0\"]",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 101,
+          "minItems": 0,
+          "type": "array"
+        },
+        "min": {
+          "description": "Where scrolling down stops\n\nDefault: 5",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "percentage": {
+          "description": "The number under the icon\n\nDefault: true",
+          "type": "boolean"
+        },
+        "percentage_font": {
+          "description": "Font of the number. 8 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "step": {
+          "description": "Change per notch of the wheel\n\nDefault: 5",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "button": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "icon"
+                ]
+              },
+              {
+                "required": [
+                  "glyph"
+                ]
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "menu"
+                ]
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "color": {
+            "description": "Of the glyph\n\nDefault: \"text\"",
+            "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+            "type": "string"
+          },
+          "command": {
+            "description": "Run on a left click. Give this or menu",
+            "type": "string"
+          },
+          "font": {
+            "description": "Font of the glyph. 20 points without a size\n\nDefault: \"monospace\"",
+            "type": "string"
+          },
+          "glyph": {
+            "description": "The picture as text. Give this or icon",
+            "maxLength": 8,
+            "type": "string"
+          },
+          "icon": {
+            "description": "The picture: an icon of panel.icon_theme or a PNG or SVG file. Give this or glyph",
+            "type": "string"
+          },
+          "menu": {
+            "description": "A left click opens the application menu instead of running a command",
+            "enum": [
+              "apps"
+            ]
+          },
+          "middle_command": {
+            "description": "Run on a middle click\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "right_command": {
+            "description": "Run on a right click\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "scroll_down_command": {
+            "description": "Run for each notch of the wheel down\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "scroll_up_command": {
+            "description": "Run for each notch of the wheel up\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "tooltip": {
+            "description": "The text of its tooltip\n\nDefault: \"\"",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "type": "object"
+    },
+    "calendar": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the calendar\n\nDefault: \"tooltip\""
+        },
+        "clocks": {
+          "description": "Further clocks below the month\n\nDefault: []",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "format": {
+                "description": "Shown at the right\n\nDefault: \"%H:%M\"",
+                "type": "string"
+              },
+              "label": {
+                "description": "Shown at the left\n\nDefault: \"\"",
+                "type": "string"
+              },
+              "timezone": {
+                "description": "\"\" for the calendar's\n\nDefault: \"\"",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 0,
+          "type": "array"
+        },
+        "color": {
+          "description": "Text\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "date_format": {
+          "description": "What a click on a day copies\n\nDefault: \"%Y-%m-%d\"",
+          "type": "string"
+        },
+        "dimmed_color": {
+          "description": "Days of the neighbouring months\n\nDefault: \"dimmed\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "first_weekday": {
+          "description": "First column: \"auto\" for the locale's, or an English day name in lower case\n\nDefault: \"auto\"",
+          "enum": [
+            "auto",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+          ]
+        },
+        "font": {
+          "description": "Days, week numbers and further clocks\n\nDefault: \"monospace 10\"",
+          "type": "string"
+        },
+        "grid": {
+          "description": "Lines between the cells\n\nDefault: true",
+          "type": "boolean"
+        },
+        "grid_color": {
+          "description": "Of the lines\n\nDefault: \"grid\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "header_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the title and arrows\n\nDefault: \"active\""
+        },
+        "header_font": {
+          "description": "Month and year\n\nDefault: \"monospace 10\"",
+          "type": "string"
+        },
+        "hover_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind what the pointer is on, and of the day just copied\n\nDefault: \"item\""
+        },
+        "label_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind weekday names and week numbers\n\nDefault: \"active\""
+        },
+        "locale": {
+          "description": "Of the calendar; \"\" for clock.locale, or else as language says\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [6, 6]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "timezone": {
+          "description": "Which day is today; \"\" for clock.timezone\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "today_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The mark of today\n\nDefault: \"task-active\""
+        },
+        "week_color": {
+          "description": "Week numbers, and the labels of further clocks\n\nDefault: \"subtext\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "week_numbers": {
+          "description": "\"iso\", \"us\", \"first-full-week\" or \"off\", see week numbers\n\nDefault: \"iso\"",
+          "enum": [
+            "off",
+            "iso",
+            "us",
+            "first-full-week"
+          ]
+        },
+        "weekday_font": {
+          "description": "The row of weekday names\n\nDefault: \"monospace 10\"",
+          "type": "string"
+        },
+        "weekdays": {
+          "description": "Weekday names: \"short\" (Mo), \"single\" (M), \"long\" (Montag) or \"none\"\n\nDefault: \"short\"",
+          "enum": [
+            "short",
+            "single",
+            "long",
+            "none"
+          ]
+        },
+        "weekend": {
+          "description": "Which days are the weekend; English names in lower case\n\nDefault: [\"saturday\", \"sunday\"]",
+          "items": {
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday"
+            ]
+          },
+          "type": "array"
+        },
+        "weekend_color": {
+          "description": "Weekend days and their names\n\nDefault: \"weekend\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "clock": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the clock\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "Colour of the text, and of +N\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "command": {
+          "description": "What a left click does: \"calendar\" opens the built-in calendar with one month, \"calendar:3\" with three, \"calendar:12\" with a year, \"\" does nothing, anything else is run by sh -c\n\nDefault: \"calendar\"",
+          "type": "string"
+        },
+        "horizontal_lines": {
+          "description": "What the clock of a horizontal bar shows: one line by default; give two to stack them. Written like lines\n\nDefault: [{ format = \"%d %b  %H:%M\", font = \"monospace\" }]",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "font": {
+                "description": "Its font",
+                "type": "string"
+              },
+              "format": {
+                "description": "The text of the line",
+                "type": "string"
+              },
+              "timezone": {
+                "description": "Of this line; \"\" for clock.timezone\n\nDefault: \"\"",
+                "type": "string"
+              }
+            },
+            "required": [
+              "format",
+              "font"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        },
+        "lines": {
+          "description": "What the clock of a vertical bar shows. +N uses the first line's font, on every edge\n\nDefault: [{ format = \"%d %b\", font = \"monospace\" }, { format = \"%H:%M\", font = \"monospace\" }]",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "font": {
+                "description": "Its font",
+                "type": "string"
+              },
+              "format": {
+                "description": "The text of the line",
+                "type": "string"
+              },
+              "timezone": {
+                "description": "Of this line; \"\" for clock.timezone\n\nDefault: \"\"",
+                "type": "string"
+              }
+            },
+            "required": [
+              "format",
+              "font"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        },
+        "locale": {
+          "description": "Language of month and day names (%a %A %b %B) on the clock, in its tooltip and in the calendar. \"\" for that of the bar's language: English names on the clock of an English bar\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "middle_command": {
+          "description": "The same for a middle click\n\nDefault: \"calendar:3\"",
+          "type": "string"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "right_command": {
+          "description": "The same for a right click\n\nDefault: \"calendar:12\"",
+          "type": "string"
+        },
+        "spacing": {
+          "description": "Space between lines\n\nDefault: 0",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timezone": {
+          "description": "Of the clock, its tooltip and the calendar. See time zones\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "tooltip": {
+          "description": "Its tooltip; \"\" for none\n\nDefault: \"%Y-%m-%d %H:%M:%S\"",
+          "type": "string"
+        },
+        "tooltip_timezone": {
+          "description": "Of the tooltip; \"\" for timezone\n\nDefault: \"\"",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "keep_awake": {
+      "additionalProperties": false,
+      "properties": {
+        "active_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "While on\n\nDefault: \"active\""
+        },
+        "active_color": {
+          "description": "While on\n\nDefault: \"warning\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "active_icon": {
+          "description": "While on\n\nDefault: \"\\U000F0176\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the button while off\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "Of the icon while off\n\nDefault: \"muted\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the icon. 20 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "icon": {
+          "description": "While off\n\nDefault: \"\\U000F06CA\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "keyboard_layout": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the name\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "Of the name\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the name. 9 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "names": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Short names of your own, by XKB name or full name; the full name counts first\n\nDefault: {}",
+          "type": "object"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 3]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "language": {
+      "description": "Of the bar's words: a language such as \"fr\" or \"pt_BR\", \"C\" for English, or \"\" for the session's",
+      "type": "string"
+    },
+    "launcher": {
+      "additionalProperties": false,
+      "properties": {
+        "apps": {
+          "description": "Desktop entry files, in this order, and \"button:NAME\" for a button among them. A leading ~/ is your home directory. With none there is no launcher box\n\nDefault: []",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the launcher\n\nDefault: \"box\""
+        },
+        "icon_asb": {
+          "description": "Added to every launcher icon\n\nDefault: [100, 0, 0]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "icon_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind each icon, with its hover and pressed colours\n\nDefault: \"item\""
+        },
+        "icon_size": {
+          "description": "Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns\n\nDefault: 24",
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "Space inside the background's border\n\nDefault: [5, 5]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "spacing": {
+          "description": "Space between icons\n\nDefault: 1",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "terminal": {
+          "description": "Put before the command of an entry with Terminal=true\n\nDefault: [\"x-terminal-emulator\", \"-e\"]",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "media": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the item\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "While it plays\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "exclude": {
+          "description": "Players that are not shown\n\nDefault: []",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "font": {
+          "description": "Of title and artist. 9 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "glyph_font": {
+          "description": "Of the symbol. 15 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "max_length": {
+          "description": "Characters of title and artist; the rest is cut\n\nDefault: 30",
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 3]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "paused_color": {
+          "description": "While it is paused or stopped\n\nDefault: \"subtext\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "paused_icon": {
+          "description": "While it is paused or stopped\n\nDefault: \"\\U000F03E4\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "playing_icon": {
+          "description": "While it plays; drawn by specbar if no font has it\n\nDefault: \"\\U000F040A\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "menu": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind each menu\n\nDefault: \"tooltip\""
+        },
+        "color": {
+          "description": "Text and marks\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "disabled_color": {
+          "description": "Disabled entries, and separators\n\nDefault: \"dimmed\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the entries\n\nDefault: \"sans-serif 10\"",
+          "type": "string"
+        },
+        "item_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the entry under the pointer, in its hover colours\n\nDefault: \"item\""
+        },
+        "padding": {
+          "description": "Space inside the background's border\n\nDefault: [3, 3]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "submenu_delay": {
+          "description": "How long the pointer rests before a submenu opens\n\nDefault: 200",
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "microphone_in_use": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the icon\n\nDefault: \"box\""
+        },
+        "color": {
+          "description": "Of the icon\n\nDefault: \"warning\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the icon. 20 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "icon": {
+          "description": "While recording\n\nDefault: \"\\U000F036C\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "muted_color": {
+          "description": "While muted\n\nDefault: \"muted\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "muted_icon": {
+          "description": "While the recorded microphones are muted\n\nDefault: \"\\U000F036D\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "monitor": {
+      "items": {
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "name"
+            ]
+          },
+          {
+            "required": [
+              "description"
+            ]
+          }
+        ],
+        "properties": {
+          "bar": {
+            "description": "false: no bar on this monitor, and the rest of the section does not matter\n\nDefault: true",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "A part of the monitor's description, with the same case. Not required if name is given",
+            "type": "string"
+          },
+          "items": {
+            "description": "As panel.items",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "launcher",
+                    "taskbar",
+                    "tray",
+                    "battery",
+                    "volume",
+                    "microphone-in-use",
+                    "brightness",
+                    "keep-awake",
+                    "keyboard-layout",
+                    "media",
+                    "workspaces",
+                    "clock"
+                  ]
+                },
+                {
+                  "pattern": "^button:",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^script:",
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The connector, exactly. Not required if description is given",
+            "type": "string"
+          },
+          "position": {
+            "description": "As panel.position",
+            "enum": [
+              "left",
+              "right",
+              "top",
+              "bottom"
+            ]
+          },
+          "size": {
+            "description": "As panel.size",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "osd": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind it\n\nDefault: \"tooltip\""
+        },
+        "bar_color": {
+          "description": "Of the filled part of the level bar\n\nDefault: \"accent\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "color": {
+          "description": "Of the symbol and the number\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the percentage; 11 points without a size\n\nDefault: \"monospace 11\"",
+          "type": "string"
+        },
+        "margin": {
+          "description": "Distance from that edge, or from a bar on it\n\nDefault: 60",
+          "maximum": 4000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "monitor": {
+          "description": "Name of the output. \"\", and a name that is not there, leave it to the compositor: labwc takes the output with the pointer\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "muted_color": {
+          "description": "Of symbol, number and level while muted\n\nDefault: \"muted\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "position": {
+          "description": "Centred at that edge, or in the middle of the screen\n\nDefault: \"bottom\"",
+          "enum": [
+            "top",
+            "bottom",
+            "left",
+            "right",
+            "center",
+            "centre"
+          ]
+        },
+        "show": {
+          "description": "What it appears for; [] turns it off\n\nDefault: []",
+          "items": {
+            "enum": [
+              "volume",
+              "microphone",
+              "brightness",
+              "power",
+              "keyboard-layout"
+            ]
+          },
+          "type": "array"
+        },
+        "size": {
+          "description": "Its size; symbol, bar and spacing follow the height\n\nDefault: [280, 44]",
+          "items": {
+            "maximum": 2000,
+            "minimum": 20,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "timeout": {
+          "description": "How long after the last change it goes away\n\nDefault: 1500",
+          "maximum": 60000,
+          "minimum": 100,
+          "type": "integer"
+        },
+        "track_color": {
+          "description": "Of the rest of it\n\nDefault: \"grid\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "palette": {
+      "additionalProperties": {
+        "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "panel": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the whole bar; \"none\" leaves it transparent\n\nDefault: \"none\""
+        },
+        "hover_icon_asb": {
+          "description": "Added to an icon under the pointer\n\nDefault: [100, 0, 10]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "icon_theme": {
+          "description": "Icon theme for the whole bar. Its parent themes and hicolor are searched too\n\nDefault: \"Adwaita\"",
+          "type": "string"
+        },
+        "items": {
+          "description": "What the bar shows, from top to bottom or left to right: \"launcher\", \"taskbar\", \"tray\", \"battery\", \"volume\", \"microphone-in-use\", \"workspaces\", \"clock\", \"brightness\", \"keep-awake\", \"keyboard-layout\", \"media\", \"button:NAME\" for a box of buttons and \"script:NAME\" for a script. The taskbar fills the space the others leave\n\nDefault: [\"launcher\", \"taskbar\", \"tray\", \"battery\", \"clock\"]",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "launcher",
+                  "taskbar",
+                  "tray",
+                  "battery",
+                  "volume",
+                  "microphone-in-use",
+                  "brightness",
+                  "keep-awake",
+                  "keyboard-layout",
+                  "media",
+                  "workspaces",
+                  "clock"
+                ]
+              },
+              {
+                "pattern": "^button:",
+                "type": "string"
+              },
+              {
+                "pattern": "^script:",
+                "type": "string"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "padding": {
+          "description": "Space inside the bar's edges. Here and in every padding, x is left and right and y top and bottom on any edge\n\nDefault: [0, 0]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "position": {
+          "description": "The edge of the screen\n\nDefault: \"left\"",
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ]
+        },
+        "pressed_icon_asb": {
+          "description": "Added to an icon while a button is down on it\n\nDefault: [100, 0, 25]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "size": {
+          "description": "Thickness of the bar: its width at the left or right, its height at the top or bottom. Unset sizes on the bar follow it\n\nDefault: 42",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "spacing": {
+          "description": "Space between items, and between workspace boxes\n\nDefault: 2",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbolic_icon_color": {
+          "description": "Of symbolic icons on the bar\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "width": {
+          "description": "The old name of size, still read. Setting both is an error\n\nDefault: 42",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "script": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "box",
+                  "active",
+                  "task-active",
+                  "item",
+                  "cell",
+                  "tooltip"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Of the item\n\nDefault: \"box\""
+          },
+          "color": {
+            "description": "Of the text, the glyph and a symbolic icon\n\nDefault: \"text\"",
+            "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+            "type": "string"
+          },
+          "command": {
+            "description": "Left click, run by sh -c. Without it, a left click opens the output's panel, if it has one\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "exec": {
+            "description": "The command, run by sh -c, so ~ and $HOME work",
+            "type": "string"
+          },
+          "font": {
+            "description": "Of the text. 9 points without a size\n\nDefault: \"monospace\"",
+            "type": "string"
+          },
+          "glyph": {
+            "description": "A character used as the icon\n\nDefault: \"\"",
+            "maxLength": 8,
+            "type": "string"
+          },
+          "glyph_font": {
+            "description": "Of glyph and glyphs. 15 points without a size\n\nDefault: \"monospace\"",
+            "type": "string"
+          },
+          "glyphs": {
+            "description": "From low to high percentage, in place of glyph\n\nDefault: []",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "description": "A theme name or a path, shown before the text\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "icon_size": {
+            "description": "Of the icon\n\nDefault: 20",
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "interval": {
+            "description": "Run it this long after the last run ended. 0: start it once and keep it running; each line it prints is an update\n\nDefault: 0",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_length": {
+            "description": "Of the text in a horizontal bar\n\nDefault: 40",
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_lines": {
+            "description": "Lines of text in a vertical bar\n\nDefault: 3",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "middle_command": {
+            "description": "Middle click\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "padding": {
+            "description": "Space inside the border\n\nDefault: [1, 1]",
+            "items": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "right_command": {
+            "description": "Right click\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "scroll_down_command": {
+            "description": "One notch down\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "scroll_up_command": {
+            "description": "One notch up\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "states": {
+            "additionalProperties": {
+              "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+              "type": "string"
+            },
+            "description": "Colours for classes, besides good, warning, critical, stale (faint, for a value that is old) and dimmed (for text of less weight, also the footer of a panel)\n\nDefault: {}",
+            "type": "object"
+          },
+          "timeout": {
+            "description": "A run that takes longer is killed. Only with an interval\n\nDefault: 10",
+            "maximum": 3600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tooltip": {
+            "description": "Where the output gives none\n\nDefault: \"\"",
+            "type": "string"
+          },
+          "translations": {
+            "description": "The folder of its translations. \"\": the folder translations beside the script\n\nDefault: \"\"",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exec"
+        ],
+        "type": "object"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "type": "object"
+    },
+    "taskbar": {
+      "additionalProperties": false,
+      "properties": {
+        "active_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The focused window\n\nDefault: \"task-active\""
+        },
+        "active_icon_asb": {
+          "description": "Icon of the focused window\n\nDefault: [100, 0, 0]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The list, or the boxes of the other workspaces\n\nDefault: \"box\""
+        },
+        "current_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The box of the current workspace\n\nDefault: \"active\""
+        },
+        "icon_asb": {
+          "description": "Icon of a window that is neither active nor minimized\n\nDefault: [90, 0, 0]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "minimized_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A minimized window\n\nDefault: \"item\""
+        },
+        "minimized_icon_asb": {
+          "description": "Icon of a minimized window\n\nDefault: [35, 0, 0]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "mouse_left": {
+          "description": "Left click on a task\n\nDefault: \"toggle_iconify\"",
+          "enum": [
+            "none",
+            "close",
+            "toggle",
+            "iconify",
+            "toggle_iconify",
+            "maximize_restore"
+          ]
+        },
+        "mouse_middle": {
+          "description": "Middle click\n\nDefault: \"close\"",
+          "enum": [
+            "none",
+            "close",
+            "toggle",
+            "iconify",
+            "toggle_iconify",
+            "maximize_restore"
+          ]
+        },
+        "mouse_right": {
+          "description": "Right click\n\nDefault: \"maximize_restore\"",
+          "enum": [
+            "none",
+            "close",
+            "toggle",
+            "iconify",
+            "toggle_iconify",
+            "maximize_restore"
+          ]
+        },
+        "mouse_scroll_down": {
+          "description": "One notch of the wheel down\n\nDefault: \"iconify\"",
+          "enum": [
+            "none",
+            "close",
+            "toggle",
+            "iconify",
+            "toggle_iconify",
+            "maximize_restore"
+          ]
+        },
+        "mouse_scroll_up": {
+          "description": "One notch of the wheel up\n\nDefault: \"toggle\"",
+          "enum": [
+            "none",
+            "close",
+            "toggle",
+            "iconify",
+            "toggle_iconify",
+            "maximize_restore"
+          ]
+        },
+        "padding": {
+          "description": "Space inside a box's border\n\nDefault: [0, 0]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "spacing": {
+          "description": "Space between tasks\n\nDefault: 1",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "task_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A window that is neither active nor minimized, and the +N cell\n\nDefault: \"item\""
+        },
+        "task_min_size": {
+          "description": "Tasks shrink down to this; what still does not fit is paged behind +N\n\nDefault: 18",
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_padding": {
+          "description": "From the left border of a task to its icon; in a horizontal bar from its top border, the icon being centred along the bar. Where the bar is thicker than the icon needs, the icon is in the middle across the bar\n\nDefault: 4",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "task_size": {
+          "description": "Length of a task along the bar, and the most its icon can take\n\nDefault: 34",
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "theme": {
+      "anyOf": [
+        {
+          "enum": [
+            "default",
+            "catppuccin-frappe",
+            "catppuccin-latte",
+            "catppuccin-macchiato",
+            "catppuccin-mocha"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "\"default\" (the look of tint2), \"catppuccin-latte\" (light), \"catppuccin-frappe\", \"catppuccin-macchiato\", \"catppuccin-mocha\", or a theme of your own"
+    },
+    "tooltip": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the text\n\nDefault: \"tooltip\""
+        },
+        "color": {
+          "description": "Colour of the text\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the text\n\nDefault: \"sans-serif 10\"",
+          "type": "string"
+        },
+        "hide_delay": {
+          "description": "Before it goes once the pointer has left\n\nDefault: 0",
+          "maximum": 60000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [3, 3]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "show_delay": {
+          "description": "Before the first tooltip appears\n\nDefault: 0",
+          "maximum": 60000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "tray": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the tray\n\nDefault: \"box\""
+        },
+        "icon_asb": {
+          "description": "Added to every tray icon\n\nDefault: [100, 0, 0]",
+          "items": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "icon_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind each icon, with its hover and pressed colours\n\nDefault: \"none\""
+        },
+        "icon_size": {
+          "description": "Size of the icons; no wider than the bar leaves room for. A wide bar gets several columns\n\nDefault: 24",
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "Space inside the background's border\n\nDefault: [5, 5]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "spacing": {
+          "description": "Space between icons\n\nDefault: 1",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "volume": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the icon\n\nDefault: \"box\""
+        },
+        "bluetooth_icon": {
+          "description": "A bluetooth output that is not muted; \"\" for the level's icon\n\nDefault: \"\\U000F0970\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "color": {
+          "description": "Of the icon and number\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "command": {
+          "description": "Run on a left click, by sh -c, instead of opening the panel\n\nDefault: \"\"",
+          "type": "string"
+        },
+        "font": {
+          "description": "Font of the icon. 20 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "icons": {
+          "description": "From quiet to loud, for equal steps up to 100 %\n\nDefault: [\"\\U000F057F\", \"\\U000F0580\", \"\\U000F057E\"]",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 101,
+          "minItems": 0,
+          "type": "array"
+        },
+        "max": {
+          "description": "Where scrolling up stops\n\nDefault: 100",
+          "maximum": 150,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mixer_command": {
+          "description": "Run by \"Open mixer\" in the panel; \"\" leaves the entry out\n\nDefault: \"pavucontrol\"",
+          "type": "string"
+        },
+        "muted_color": {
+          "description": "While muted\n\nDefault: \"muted\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "muted_icon": {
+          "description": "While muted\n\nDefault: \"\\U000F0581\"",
+          "maxLength": 8,
+          "type": "string"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [1, 1]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "percentage": {
+          "description": "Show the number: under the icon, or beside it in a horizontal bar\n\nDefault: false",
+          "type": "boolean"
+        },
+        "percentage_font": {
+          "description": "Font of the number. 8 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "slider_color": {
+          "description": "Of the filled part of the panel's sliders\n\nDefault: \"accent\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "step": {
+          "description": "Change per notch of the wheel\n\nDefault: 5",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tooltip": {
+          "description": "Whether there is a tooltip\n\nDefault: true",
+          "type": "boolean"
+        },
+        "track_color": {
+          "description": "Of the rest of them\n\nDefault: \"grid\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "workspaces": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Behind the module\n\nDefault: \"box\""
+        },
+        "cell_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Of the other cells, also under the pointer\n\nDefault: \"cell\""
+        },
+        "cell_size": {
+          "description": "Size of a cell on the screen, if there is room\n\nDefault: [24, 20]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "color": {
+          "description": "Of the label\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "columns": {
+          "description": "Number of columns; 0 for none\n\nDefault: 0",
+          "maximum": 64,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "current_background": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "box",
+                "active",
+                "task-active",
+                "item",
+                "cell",
+                "tooltip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Of the current workspace's cell\n\nDefault: \"active\""
+        },
+        "font": {
+          "description": "Font of the label. 9 points without a size\n\nDefault: \"monospace\"",
+          "type": "string"
+        },
+        "label": {
+          "description": "What a cell says\n\nDefault: \"number\"",
+          "enum": [
+            "number",
+            "name",
+            "none"
+          ]
+        },
+        "mark_color": {
+          "description": "Of the mark\n\nDefault: \"text\"",
+          "pattern": "^ *(#[0-9a-fA-F]{6}|[a-z0-9_-]+)( +[0-9]{1,3})? *$",
+          "type": "string"
+        },
+        "mark_occupied": {
+          "description": "A small mark on workspaces that have windows. Needs the labwc fork; without its IPC there is no mark. Windows shown on all workspaces do not count\n\nDefault: false",
+          "type": "boolean"
+        },
+        "padding": {
+          "description": "Space inside the border\n\nDefault: [3, 3]",
+          "items": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "rows": {
+          "description": "Number of rows; 0 for none. Set this or columns, not both\n\nDefault: 0",
+          "maximum": 64,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "spacing": {
+          "description": "Space between cells\n\nDefault: 1",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tooltip": {
+          "description": "The workspace's name, or \"Workspace N\" without one\n\nDefault: true",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "specbar configuration",
+  "type": "object"
+}

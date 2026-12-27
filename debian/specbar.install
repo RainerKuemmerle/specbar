@@ -1,3 +1,4 @@
 docs/*.md usr/share/doc/specbar/docs
 LICENSE.catppuccin usr/share/doc/specbar
 themes/*.toml usr/share/doc/specbar/examples/themes
+schema/specbar.schema.json usr/share/specbar

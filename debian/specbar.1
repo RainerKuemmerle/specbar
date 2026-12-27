@@ -1,4 +1,4 @@
-.TH SPECBAR 1 "2026-12-26" "specbar 0.1.0" "User Commands"
+.TH SPECBAR 1 "2026-12-27" "specbar 0.1.0" "User Commands"
 .SH NAME
 specbar \- status bar for Wayland
 .SH SYNOPSIS
@@ -6,12 +6,19 @@ specbar \- status bar for Wayland
 .RB [ \-c
 .IR FILE ]
 .RB [ \-\-info ]
+.br
+.B specbar
+.RB [ \-c
+.IR FILE ]
+.B \-\-check
+.RB [ \-\-warnings\-status ]
 .SH DESCRIPTION
 Shows a bar on every monitor of a Wayland compositor with the layer shell
 protocol: launcher, taskbar, tray, battery, volume and clock.
 It runs until it gets SIGTERM or SIGINT, or the compositor goes away.
 .PP
 The configuration file is read again when it changes.
+If it has a mistake then, the bar keeps its settings and shows a small sign.
 .PP
 The process that is started runs the bar as a child of the same name, and
 starts it again after a crash, at most three times in a minute.
@@ -20,10 +27,22 @@ starts it again after a crash, at most three times in a minute.
 .BR \-c ", " \-\-config " " \fIFILE\fR
 Read this configuration file, which must exist.
 .TP
+.B \-\-check
+Only check the configuration, and start no bar: all mistakes with their file,
+line and column, or else warnings of what has no effect.
+Needs no compositor and no bus, runs no command and writes nothing.
+.TP
+.B \-\-warnings\-status
+With
+.BR \-\-check ,
+the status is 3 if there are warnings and no mistakes.
+.TP
 .B \-\-info
 Print what a report of a problem needs and start no bar: the version, the
 configuration file and whether it is good, and what the compositor and the
 session offer.
+The configuration is checked as by
+.BR \-\-check .
 The status is 1 if the configuration is bad.
 .TP
 .BR \-V ", " \-\-version
@@ -37,6 +56,13 @@ Print the options.
 The language of the bar's own words, unless
 .B language
 in the configuration file names one.
+.TP
+.B NO_COLOR
+If it is not empty, mistakes are not coloured.
+They are coloured only on a terminal whose
+.B TERM
+is not
+.BR dumb .
 .SH FILES
 .TP
 .I $XDG_CONFIG_HOME/specbar/config.toml
@@ -46,6 +72,9 @@ Without one the defaults apply.
 .TP
 .I /usr/share/doc/specbar/
 The guides and example configurations.
+.TP
+.I /usr/share/specbar/specbar.schema.json
+The JSON schema of the configuration file, for editors.
 .SH REPORTING BUGS
 .UR https://github.com/RainerKuemmerle/specbar/issues
 .UE
@@ -56,3 +85,14 @@ Please add the output of
 0 after SIGTERM or SIGINT, 1 for a bad configuration or a lost compositor,
 2 for wrong arguments.
 After too many crashes it is that of the last one.
+.PP
+With
+.BR \-\-check :
+0 if the configuration has no mistake, also with warnings, 1 if it has one,
+and 3 for warnings alone if
+.B \-\-warnings\-status
+is given.
+.SH EXAMPLES
+.EX
+specbar \-\-check \-c new.toml && mv new.toml ~/.config/specbar/config.toml
+.EE

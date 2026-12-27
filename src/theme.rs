@@ -5,6 +5,7 @@
 //! `docs/configuration.md`.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use serde::Deserialize;
 use toml::Spanned;
@@ -126,6 +127,11 @@ impl Palette {
         })
     }
 
+    /// Every name, for what to say of one that there is not.
+    pub fn names(&self) -> impl Iterator<Item = &str> + Clone {
+        self.colours.keys().map(String::as_str)
+    }
+
     /// The colour that `reference` means, or why it means none.
     pub fn get(&self, reference: &ColorRef) -> Result<Color, String> {
         match reference {
@@ -155,7 +161,7 @@ impl Default for Palette {
 /// A theme file, a user's or one of `themes/`.
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct File {
+pub struct File {
     /// A built-in theme to start from.
     base: Option<Spanned<String>>,
     light: Option<bool>,
@@ -164,62 +170,94 @@ struct File {
 }
 
 /// Where each entry of a file is: its position, and its key up to its name.
-pub type Places = BTreeMap<String, (usize, &'static str)>;
+pub type Places = BTreeMap<String, (Range<usize>, &'static str)>;
 
-/// What is wrong with a file.
+/// What is wrong with an entry: where in the text, its key, and what.
 #[derive(Debug)]
-pub enum Fault {
-    /// Not a theme file. The message has the line.
-    Form(Box<toml::de::Error>),
-    /// What is wrong at this position of the text.
-    At(usize, String),
+pub struct Fault {
+    /// Where the value is; `None` for the file as a whole.
+    pub at: Option<Range<usize>>,
+    pub key: String,
+    pub what: String,
 }
 
 /// Puts the entries of a `[palette]` and an `accent` into `theme`, and returns where each is.
+/// An entry with a mistake is left out and told in `faults`.
 pub fn extend(
     theme: &mut Theme,
     accent: Option<Spanned<ColorRef>>,
     palette: BTreeMap<String, Spanned<ColorRef>>,
-) -> Result<Places, Fault> {
+    faults: &mut Vec<Fault>,
+) -> Places {
     let mut at = BTreeMap::new();
+    let mut entries = BTreeMap::new();
     // The palette after the accent, so that it wins.
     let accent = accent.map(|a| ("accent".to_owned(), a, "accent"));
-    let entries = palette.into_iter().map(|(n, v)| (n, v, "palette."));
-    for (name, value, key) in accent.into_iter().chain(entries) {
-        let start = value.span().start;
+    let palette = palette.into_iter().map(|(n, v)| (n, v, "palette."));
+    for (name, value, key) in accent.into_iter().chain(palette) {
+        let span = value.span();
         if !valid_name(&name) {
-            let what = format!("palette.{name}: a name is a-z, digits, \"-\" and \"_\"");
-            return Err(Fault::At(start, what));
+            faults.push(Fault {
+                at: Some(span),
+                key: format!("palette.{name}"),
+                what: "a name is a-z, digits, \"-\" and \"_\"".to_owned(),
+            });
+            continue;
         }
-        theme.colours.insert(name.clone(), value.into_inner());
-        at.insert(name, (start, key));
+        entries.insert(name.clone(), value.into_inner());
+        at.insert(name, (span, key));
     }
-    if theme.colours.len() > MAX_COLOURS {
-        let what = format!("palette: more than {MAX_COLOURS} names");
-        return Err(Fault::At(0, what));
+    let new = entries.keys().filter(|n| !theme.colours.contains_key(*n));
+    if theme.colours.len() + new.count() > MAX_COLOURS {
+        faults.push(Fault {
+            at: None,
+            key: "palette".to_owned(),
+            what: format!("more than {MAX_COLOURS} names"),
+        });
+        return Places::new();
     }
-    Ok(at)
+    theme.colours.extend(entries);
+    at
 }
 
-/// The theme that the text of a file describes. `base` gives the theme to start from: the one
+/// The theme that the values of a theme file describe, over the theme that `base` gives: the one
 /// that the file names, or else the one for a file that names none.
-pub fn from_file(
-    text: &str,
+pub fn from_parts(
+    file: File,
     base: impl FnOnce(Option<&str>) -> Option<Theme>,
-) -> Result<(Theme, Places), Fault> {
-    let file: File = toml::from_str(text).map_err(|e| Fault::Form(Box::new(e)))?;
+    faults: &mut Vec<Fault>,
+) -> Option<(Theme, Places)> {
     let named = file.base.as_ref();
     let mut theme = match base(named.map(|b| b.get_ref().as_str())) {
         Some(theme) => theme,
         None => {
-            let (at, name) = named.map_or((0, ""), |b| (b.span().start, b.get_ref()));
-            let what = format!("base: no built-in theme {name:?}");
-            return Err(Fault::At(at, what));
+            faults.push(Fault {
+                at: named.map(Spanned::span),
+                key: "base".to_owned(),
+                what: format!("no built-in theme {:?}", named.map_or("", |b| b.get_ref())),
+            });
+            return None;
         }
     };
     theme.light = file.light.unwrap_or(theme.light);
-    let at = extend(&mut theme, file.accent, file.palette)?;
-    Ok((theme, at))
+    let at = extend(&mut theme, file.accent, file.palette, faults);
+    Some((theme, at))
+}
+
+/// The palette of `theme`, and every name of it that cannot be resolved, each given a colour of
+/// its own so that the rest can be.
+pub fn resolve(theme: &mut Theme) -> (Palette, Vec<Unresolved>) {
+    let mut wrong = Vec::new();
+    loop {
+        match Palette::new(theme) {
+            Ok(palette) => return (palette, wrong),
+            Err(e) => {
+                let black = ColorRef::Literal(Color::rgb(0, 100));
+                theme.colours.insert(e.name.clone(), black);
+                wrong.push(e);
+            }
+        }
+    }
 }
 
 /// Whether a theme of this name is built in.
@@ -240,11 +278,14 @@ pub fn built_in(name: &str) -> Option<Theme> {
 fn layered(files: &[(&str, &str)], name: &str, depth: usize) -> Option<Theme> {
     let text = files.iter().find(|(n, _)| *n == name)?.1;
     let depth = depth.checked_sub(1)?;
-    let read = from_file(text, |base| match base {
+    let file = toml::from_str(text).ok()?;
+    let mut faults = Vec::new();
+    let base = |base: Option<&str>| match base {
         None if name == DEFAULT => Some(Theme::default()),
         base => layered(files, base.unwrap_or(DEFAULT), depth),
-    });
-    Some(read.ok()?.0)
+    };
+    let (theme, _) = from_parts(file, base, &mut faults)?;
+    faults.is_empty().then_some(theme)
 }
 
 #[cfg(test)]

@@ -1,15 +1,18 @@
 //! `theme`, `accent` and `[palette]`, and the theme files.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use serde::Deserialize;
 use toml::Spanned;
 
-use super::{Invalid, invalid_at, read};
+use super::read;
 use crate::config::Config;
-use crate::theme::{self, ColorRef, Fault, Palette, Places, Theme};
+use crate::config::form::{self, dotted};
+use crate::config::report::{Finding, Help, Source};
+use crate::config::suggest::nearest;
+use crate::theme::{self, ColorRef, Fault, Palette, Theme};
 
 /// A theme file has no use for more.
 const MAX_THEME: u64 = 64 << 10;
@@ -28,80 +31,177 @@ fn theme_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The message for what is wrong with `text`, which has the `[palette]` or is a theme file.
-fn theme_fault(text: &str, fault: Fault) -> Invalid {
-    match fault {
-        Fault::Form(e) => Invalid(e.to_string()),
-        Fault::At(at, what) => invalid_at(text, at, what),
+/// The colours that a configuration is read with, and what is wrong with where they come from.
+pub(super) struct Colours {
+    pub(super) palette: Palette,
+    pub(super) mistakes: Vec<Finding>,
+    /// The theme could not be read as written, so that a name may be missing for that reason.
+    pub(super) broken: bool,
+}
+
+fn finding(source: &Rc<Source>, fault: Fault) -> Finding {
+    Finding {
+        source: Some(Rc::clone(source)),
+        span: fault.at,
+        key: fault.key,
+        what: fault.what,
+        help: None,
     }
 }
 
-/// The theme of the file `path`, and where its entries are.
-fn theme_from(path: &Path) -> Result<(Theme, String, Places), Invalid> {
-    let in_file = |e: &dyn fmt::Display| Invalid(format!("theme {}: {e}", path.display()));
-    let data = crate::file::read(path, MAX_THEME).map_err(|e| in_file(&e))?;
-    let text = String::from_utf8(data).map_err(|e| in_file(&e))?;
+/// The theme of the file `path`, its text and where its entries are.
+fn theme_from(
+    path: &Path,
+    mistakes: &mut Vec<Finding>,
+) -> Option<(Theme, Rc<Source>, theme::Places)> {
+    let text = crate::file::read(path, MAX_THEME)
+        .and_then(|data| String::from_utf8(data).map_err(std::io::Error::other));
+    let source = Rc::new(Source {
+        path: Some(path.to_owned()),
+        text: match &text {
+            Ok(text) => text.clone(),
+            Err(_) => String::new(),
+        },
+    });
+    let text = match text {
+        Ok(text) => text,
+        Err(e) => {
+            let what = e.to_string();
+            let fault = Fault {
+                at: None,
+                key: String::new(),
+                what,
+            };
+            mistakes.push(finding(&source, fault));
+            return None;
+        }
+    };
+    let read = form::read::<theme::File>(&text);
+    for fault in read.faults {
+        let key = dotted(&fault.path);
+        mistakes.push(super::form_finding(&source, key, &fault));
+    }
     let base = |name: Option<&str>| theme::built_in(name.unwrap_or(theme::DEFAULT));
-    let (theme, at) = theme::from_file(&text, base).map_err(|e| in_file(&theme_fault(&text, e)))?;
-    Ok((theme, text, at))
+    let mut faults = Vec::new();
+    let found = theme::from_parts(read.value?, base, &mut faults);
+    mistakes.extend(faults.into_iter().map(|fault| finding(&source, fault)));
+    let (theme, at) = found?;
+    Some((theme, source, at))
 }
 
-/// The colours that `theme`, `accent` and `[palette]` of a configuration ask for.
+/// The colours that `theme`, `accent` and `[palette]` of a configuration ask for. `has` says
+/// whether the file has a `[palette]` entry of a name, also one that is wrong.
 pub(super) fn palette(
-    text: &str,
+    main: &Rc<Source>,
     themes: Option<&Path>,
     name: Option<Spanned<String>>,
     accent: Option<Spanned<ColorRef>>,
     own: BTreeMap<String, Spanned<ColorRef>>,
-) -> Result<Palette, Invalid> {
-    // The file of the theme, its text and where its entries are.
+    has: impl Fn(&str) -> bool,
+) -> Colours {
+    let mut mistakes = Vec::new();
+    // The file of the theme and where its entries are.
     let mut file = None;
+    let fallback = || theme::built_in(theme::DEFAULT).unwrap_or_default();
     let mut theme = match &name {
-        None => theme::built_in(theme::DEFAULT).unwrap_or_default(),
+        None => fallback(),
         Some(name) => {
             let wanted = name.get_ref();
             match theme::built_in(wanted) {
                 Some(theme) => theme,
                 None => {
-                    let unknown = |why: String| {
-                        let what = format!("theme: unknown theme {wanted:?}{why}");
-                        invalid_at(text, name.span().start, what)
-                    };
-                    if !theme_name(wanted) {
-                        return Err(unknown(String::new()));
+                    let path = themes
+                        .map(|dir| dir.join(format!("{wanted}.toml")))
+                        .filter(|p| theme_name(wanted) && p.exists());
+                    match path {
+                        Some(path) => match theme_from(&path, &mut mistakes) {
+                            Some((theme, source, at)) => {
+                                file = Some((source, at));
+                                theme
+                            }
+                            None => fallback(),
+                        },
+                        None => {
+                            mistakes.push(unknown_theme(main, name, themes));
+                            fallback()
+                        }
                     }
-                    let path = themes.map(|dir| dir.join(format!("{wanted}.toml")));
-                    let Some(path) = path.filter(|p| p.exists()) else {
-                        let names: Vec<&str> = theme::BUILT_IN.iter().map(|t| t.0).collect();
-                        let built_in = names.join(", ");
-                        let why = format!(": built in are {built_in}; or themes/{wanted}.toml");
-                        return Err(unknown(why));
-                    };
-                    let (theme, own_text, at) = theme_from(&path)?;
-                    file = Some((path, own_text, at));
-                    theme
                 }
             }
         }
     };
-    let at = theme::extend(&mut theme, accent, own).map_err(|e| theme_fault(text, e))?;
-    Palette::new(&theme).map_err(|e| {
+    let mut broken = !mistakes.is_empty();
+    let mut faults = Vec::new();
+    let at = theme::extend(&mut theme, accent, own, &mut faults);
+    mistakes.extend(faults.into_iter().map(|fault| finding(main, fault)));
+    let (palette, wrong) = theme::resolve(&mut theme);
+    for e in wrong {
+        let unknown = e.what.starts_with("unknown colour");
+        // The name may be one that the broken theme or a wrong entry would have given.
+        let missing = e.what.split('"').nth(1).unwrap_or_default();
+        if unknown && (broken || has(missing)) {
+            continue;
+        }
         let key = |prefix: &str| match prefix {
             "accent" => "accent".to_owned(),
             _ => format!("palette.{}", e.name),
         };
-        if let Some((start, prefix)) = at.get(&e.name) {
-            return invalid_at(text, *start, format!("{}: {}", key(prefix), e.what));
-        }
-        match &file {
-            Some((path, own_text, at)) => {
-                let (start, prefix) = at.get(&e.name).copied().unwrap_or((0, "palette."));
-                let found = invalid_at(own_text, start, format!("{}: {}", key(prefix), e.what));
-                Invalid(format!("theme {}: {found}", path.display()))
+        let help = unknown
+            .then(|| nearest(missing, palette.names()).map(|meant| Help::Meant(meant.to_owned())))
+            .flatten();
+        let (source, span, prefix) = match (at.get(&e.name), &file) {
+            (Some((span, prefix)), _) => (main, Some(span.clone()), *prefix),
+            (None, Some((source, at))) => {
+                let found = at.get(&e.name);
+                let prefix = found.map_or("palette.", |f| f.1);
+                (source, found.map(|f| f.0.clone()), prefix)
             }
-            None => Invalid(format!("palette.{}: {}", e.name, e.what)),
+            (None, None) => (main, None, "palette."),
+        };
+        mistakes.push(Finding {
+            source: Some(Rc::clone(source)),
+            span,
+            key: key(prefix),
+            what: e.what.clone(),
+            help,
+        });
+    }
+    broken |= mistakes.iter().any(|m| m.source.as_ref() != Some(main));
+    Colours {
+        palette,
+        mistakes,
+        broken,
+    }
+}
+
+fn unknown_theme(main: &Rc<Source>, name: &Spanned<String>, themes: Option<&Path>) -> Finding {
+    let wanted = name.get_ref();
+    let built_in = theme::BUILT_IN.iter().map(|t| t.0.to_owned());
+    let files = themes.and_then(|dir| std::fs::read_dir(dir).ok());
+    let files = files.into_iter().flatten().take(256).filter_map(|entry| {
+        let path = entry.ok()?.path();
+        let toml = path.extension().is_some_and(|e| e == "toml");
+        let stem = path.file_stem()?.to_str()?;
+        (toml && theme_name(stem)).then(|| stem.to_owned())
+    });
+    let known: Vec<String> = built_in.chain(files).collect();
+    let help = match nearest(wanted, known.iter().map(String::as_str)) {
+        Some(meant) => Some(Help::Meant(meant.to_owned())),
+        None => {
+            let mut expected = known.clone();
+            if theme_name(wanted) {
+                expected.push(format!("a file themes/{wanted}.toml"));
+            }
+            Some(Help::Expected(expected))
         }
-    })
+    };
+    Finding {
+        source: Some(Rc::clone(main)),
+        span: Some(name.span()),
+        key: "theme".to_owned(),
+        what: format!("unknown theme {wanted:?}"),
+        help,
+    }
 }
 
 impl Config {
@@ -191,40 +291,36 @@ mod tests {
 
     #[test]
     fn unknown_names_of_colours_and_themes_are_errors_that_name_the_key() {
-        for (text, expected) in [
+        for (text, line, expected) in [
             (
                 "[clock]\ncolor = \"nope\"",
-                "line 2: clock.color: unknown colour \"nope\"",
+                2,
+                "clock.color: unknown colour \"nope\"",
             ),
             (
                 "[palette]\na = \"nope\"",
-                "line 2: palette.a: unknown colour \"nope\"",
+                2,
+                "palette.a: unknown colour \"nope\"",
             ),
-            (
-                "accent = \"nope\"",
-                "line 1: accent: unknown colour \"nope\"",
-            ),
-            (
-                "accent = \"mauve\"",
-                "line 1: accent: unknown colour \"mauve\"",
-            ),
-            ("[palette]\nA = \"#000000\"", "line 2: palette.A: a name is"),
-            ("[palette]\na = \"a\"", "line 2: palette.a: the names refer"),
+            ("accent = \"nope\"", 1, "accent: unknown colour \"nope\""),
+            ("accent = \"mauve\"", 1, "accent: unknown colour \"mauve\""),
+            ("[palette]\nA = \"#000000\"", 2, "palette.A: a name is"),
+            ("[palette]\na = \"a\"", 2, "palette.a: the names refer"),
             (
                 "[background.x]\nfill = \"nope\"",
-                "line 2: background.x.fill: unknown",
+                2,
+                "background.x.fill: unknown",
             ),
             (
                 "[background.x.pressed]\nborder = \"nope\"",
-                "line 2: background.x.pressed.border: unknown",
+                2,
+                "background.x.pressed.border: unknown",
             ),
-            (
-                "theme = \"frappe\"",
-                "line 1: theme: unknown theme \"frappe\": built in are",
-            ),
-            ("theme = \"../x\"", "line 1: theme: unknown theme \"../x\""),
+            ("theme = \"frappe\"", 1, "theme: unknown theme \"frappe\""),
+            ("theme = \"../x\"", 1, "theme: unknown theme \"../x\""),
         ] {
             let got = error(text);
+            assert!(got.starts_with(&format!("line {line}:")), "{text:?}: {got}");
             assert!(got.contains(expected), "{text:?}: {got}");
         }
     }
@@ -249,17 +345,17 @@ mod tests {
 
         // It has colours and nothing else: no commands, above all.
         for (text, expected) in [
-            ("[clock]\ncommand = \"x\"", "unknown field `clock`"),
-            ("command = \"x\"", "unknown field `command`"),
+            ("[clock]\ncommand = \"x\"", "unknown key \"clock\""),
+            ("command = \"x\"", "unknown key \"command\""),
             (
                 "base = \"mine\"",
-                "line 1: base: no built-in theme \"mine\"",
+                "1:8: error: base: no built-in theme \"mine\"",
             ),
             (
                 "[palette]\n\ntext = \"no\"",
-                "line 3: palette.text: unknown colour",
+                "3:8: error: palette.text: unknown colour",
             ),
-            ("[palette]\ntext = 1", "invalid type"),
+            ("[palette]\ntext = 1", "palette.text: expected a string"),
         ] {
             write(text);
             let got = load().unwrap_err().to_string();
@@ -323,11 +419,11 @@ mod tests {
         assert!(darkens("base = \"catppuccin-mocha\"\nlight = true"));
 
         let got = load("# mine\nlight = \"yes\"").unwrap_err().to_string();
-        for expected in ["themes/mine.toml", "line 2", "light", "expected a boolean"] {
+        for expected in ["themes/mine.toml:2:9:", "light", "expected true or false"] {
             assert!(got.contains(expected), "{expected:?}: {got}");
         }
         // Not a key of the configuration.
-        assert!(error("light = true").contains("unknown field `light`"));
+        assert!(error("light = true").contains("unknown key \"light\""));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

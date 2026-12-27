@@ -4,77 +4,67 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use super::{Invalid, Named, Reader};
+use super::{Named, Reader};
 use crate::config::tables::{FileBackground, FilePaint};
 use crate::style::{Background, Color, Paint};
 
 impl FileBackground {
     /// `colour` resolves what the key of the given name says, if it says anything.
-    fn resolve(
-        self,
-        colour: impl Fn(&str, Named) -> Result<Color, Invalid>,
-    ) -> Result<Background, Invalid> {
+    fn resolve(self, colour: impl Fn(&str, Named) -> Color) -> Background {
         let or = |key: &str, value: Named, other: Color| match value {
-            None => Ok(other),
+            None => other,
             value => colour(key, value),
         };
         let normal = Paint {
-            fill: or("fill", self.fill, Color::TRANSPARENT)?,
-            border: or("border", self.border, Color::TRANSPARENT)?,
+            fill: or("fill", self.fill, Color::TRANSPARENT),
+            border: or("border", self.border, Color::TRANSPARENT),
         };
-        let over = |state: &str, file: FilePaint, base: Paint| {
-            Ok::<_, Invalid>(Paint {
-                fill: or(&format!("{state}.fill"), file.fill, base.fill)?,
-                border: or(&format!("{state}.border"), file.border, base.border)?,
-            })
+        let over = |state: &str, file: FilePaint, base: Paint| Paint {
+            fill: or(&format!("{state}.fill"), file.fill, base.fill),
+            border: or(&format!("{state}.border"), file.border, base.border),
         };
-        let hover = over("hover", self.hover, normal)?;
-        Ok(Background {
+        let hover = over("hover", self.hover, normal);
+        Background {
             border_width: self.border_width.map_or(Background::BORDER_WIDTH, |w| w.0),
             normal,
             hover,
-            pressed: over("pressed", self.pressed, hover)?,
-        })
+            pressed: over("pressed", self.pressed, hover),
+        }
     }
 }
 
 impl Reader<'_> {
     /// Reads `[background.NAME]` over the built-in ones.
-    pub(super) fn backgrounds(
-        &mut self,
-        tables: BTreeMap<String, FileBackground>,
-    ) -> Result<(), Invalid> {
+    pub(super) fn backgrounds(&mut self, tables: BTreeMap<String, FileBackground>) {
         // The defaults refer to these names, which the file may redefine.
         for (name, background) in tables {
             let background = background.resolve(|key, value| {
                 let mut found = Color::TRANSPARENT;
-                self.colour(&format!("background.{name}.{key}"), value, &mut found)?;
-                Ok(found)
-            })?;
+                self.colour(&format!("background.{name}.{key}"), value, &mut found);
+                found
+            });
             self.backgrounds.insert(name, background);
         }
-        Ok(())
     }
 
-    /// The background that the key `key` names; `None` for `"none"`.
+    /// What the key `key` names: `Some(None)` for `"none"`, `None` for a name that there is not.
     pub(super) fn background(
         &self,
         key: &str,
         name: Spanned<String>,
-    ) -> Result<Option<Background>, Invalid> {
+    ) -> Option<Option<Background>> {
         if name.get_ref() == "none" {
-            return Ok(None);
+            return Some(None);
         }
-        self.backgrounds
-            .get(name.get_ref())
-            .copied()
-            .map(Some)
-            .ok_or_else(|| {
-                self.invalid(
-                    name.span().start,
-                    format!("{key}: no background {:?}", name.get_ref()),
-                )
-            })
+        let found = self.backgrounds.get(name.get_ref()).copied().map(Some);
+        // One whose table is wrong has had its message.
+        if found.is_none() && !self.defined("background", name.get_ref()) {
+            let known = self.backgrounds.keys().map(String::as_str);
+            let help = self.help(name.get_ref(), known.chain(["none"]));
+            let what = format!("no background {:?}", name.get_ref());
+            self.mistake_with(name.span(), key, what, Some(help));
+        }
+        found
     }
 }
 

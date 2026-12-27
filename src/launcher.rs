@@ -24,7 +24,7 @@ pub fn load(files: &[String], locale: &str) -> Vec<Entry> {
 }
 
 /// A leading `~` is the home directory.
-fn expand(file: &str, home: Option<&OsStr>) -> PathBuf {
+pub(crate) fn expand(file: &str, home: Option<&OsStr>) -> PathBuf {
     match (file.strip_prefix("~/"), home) {
         (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => file.into(),

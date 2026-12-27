@@ -4,7 +4,9 @@ use std::path::Path;
 
 use toml::Spanned;
 
-use super::{Invalid, Reader};
+use super::Reader;
+use crate::config::report::Help;
+use crate::config::suggest::nearest;
 use crate::config::tables::{FileMonitor, FilePanel};
 use crate::config::{BUTTON, Config, ITEMS, Item, Monitor, Panel, SCRIPT};
 use crate::sizes::Sizes;
@@ -20,19 +22,14 @@ pub(super) struct Listed {
 
 impl Reader<'_> {
     /// `listed` gets the boxes of buttons and the scripts of the items.
-    pub(super) fn panel(
-        &self,
-        panel: FilePanel,
-        config: &mut Config,
-        listed: &mut Listed,
-    ) -> Result<(), Invalid> {
+    pub(super) fn panel(&self, panel: FilePanel, config: &mut Config, listed: &mut Listed) {
         if let Some(position) = panel.position {
             config.panel.position = position;
         }
         if let Some(width) = panel.width {
             if panel.size.is_some() {
-                let what = "panel.width is the old name of panel.size: set only one".to_owned();
-                return Err(self.invalid(width.span().start, what));
+                let what = "it is the old name of panel.size: set only one".into();
+                self.mistake(width.span(), "panel.width", what);
             }
             config.panel.size = width.into_inner().0;
         }
@@ -40,7 +37,7 @@ impl Reader<'_> {
             config.panel.size = size.0;
         }
         if let Some(names) = panel.items {
-            config.panel.items = self.items("panel.items", names, config, listed)?;
+            config.panel.items = self.items("panel.items", names, config, listed);
         }
         if let Some(padding) = panel.padding {
             config.panel.padding = padding.map(|p| p.0);
@@ -48,8 +45,10 @@ impl Reader<'_> {
         if let Some(spacing) = panel.spacing {
             config.panel.spacing = spacing.0;
         }
-        if let Some(name) = panel.background {
-            config.panel.background = self.background("panel.background", name)?;
+        if let Some(name) = panel.background
+            && let Some(found) = self.background("panel.background", name)
+        {
+            config.panel.background = found;
         }
 
         if let Some(theme) = panel.icon_theme {
@@ -59,14 +58,13 @@ impl Reader<'_> {
             "panel.symbolic_icon_color",
             panel.symbolic_icon_color,
             &mut config.panel.symbolic_icon_color,
-        )?;
+        );
         if let Some(asb) = panel.hover_icon_asb {
             config.panel.hover_icon_asb = asb;
         }
         if let Some(asb) = panel.pressed_icon_asb {
             config.panel.pressed_icon_asb = asb;
         }
-        Ok(())
     }
 
     /// The `[[monitor]]` sections. `general` are the sizes of `[panel]`; `section` is set while the
@@ -79,30 +77,32 @@ impl Reader<'_> {
         section: bool,
         config: &mut Config,
         listed: &mut Listed,
-    ) -> Result<(), Invalid> {
-        for monitor in tables {
-            let at = monitor.span().start;
+    ) {
+        for (place, monitor) in tables.into_iter().enumerate() {
+            let at = monitor.span();
             let monitor = monitor.into_inner();
             let given = |text: Option<String>| text.filter(|t| !t.is_empty());
             let name = given(monitor.name);
             let description = given(monitor.description);
-            if name.is_none() && description.is_none() {
-                let what = "monitor: expected a name or a description".to_owned();
-                return Err(self.invalid(at, what));
+            // One of them may have been taken out as wrong.
+            if name.is_none() && description.is_none() && !self.faulty_monitor(place) {
+                let what = "expected a name or a description".into();
+                self.mistake(at, "monitor", what);
             }
             let mut panel = config.panel.clone();
             panel.position = monitor.position.unwrap_or(panel.position);
             panel.size = monitor.size.map_or(panel.size, |s| s.0);
             if let Some(names) = monitor.items {
-                panel.items = self.items("monitor.items", names, config, listed)?;
+                panel.items = self.items("monitor.items", names, config, listed);
             }
             let own = Sizes {
                 size: panel.size,
                 horizontal: panel.position.horizontal(),
             };
             let shows = monitor.bar.unwrap_or(true);
-            let sized = if shows && !section && own != general {
-                let sized = Config::build(self.text, themes, Some(own))?;
+            // A file with mistakes is read no further, and what is found is found above.
+            let sized = if shows && !section && own != general && self.clean() {
+                let sized = self.sized(themes, own);
                 // The panel's padding and spacing follow too.
                 panel = Panel {
                     position: panel.position,
@@ -121,7 +121,6 @@ impl Reader<'_> {
                 sized,
             });
         }
-        Ok(())
     }
 
     /// What an `items` key lists; its boxes of buttons and its scripts are added to `listed`.
@@ -131,41 +130,41 @@ impl Reader<'_> {
         names: Vec<Spanned<String>>,
         config: &Config,
         listed: &mut Listed,
-    ) -> Result<Vec<Item>, Invalid> {
+    ) -> Vec<Item> {
         let mut items = Vec::new();
         for item in names {
-            let (at, name) = (item.span().start, item.into_inner());
-            let found = if let Some(list) = name.strip_prefix(BUTTON) {
-                listed
-                    .boxes
-                    .push(self.button_names(key, at, list, &config.buttons)?);
-                Item::Buttons(listed.boxes.len() - 1)
+            let (at, name) = (item.span(), item.into_inner());
+            if let Some(list) = name.strip_prefix(BUTTON) {
+                let boxed = self.button_names(key, at, list, &config.buttons);
+                listed.boxes.push(boxed);
+                items.push(Item::Buttons(listed.boxes.len() - 1));
             } else if let Some(script) = name.strip_prefix(SCRIPT) {
-                if !config.scripts.contains_key(script) {
-                    let what = format!("{key}: no [script.{script}]");
-                    return Err(self.invalid(at, what));
+                if !config.scripts.contains_key(script) && !self.defined("script", script) {
+                    let known = config.scripts.keys().map(String::as_str);
+                    let help =
+                        nearest(script, known).map(|meant| Help::Meant(format!("{SCRIPT}{meant}")));
+                    self.mistake_with(at, key, format!("no [script.{script}]"), help);
                 }
                 listed.scripts.push(script.to_owned());
-                Item::Script(listed.scripts.len() - 1)
+                items.push(Item::Script(listed.scripts.len() - 1));
+            } else if let Some(&(_, item)) = ITEMS.iter().find(|i| i.0 == name) {
+                items.push(item);
             } else {
-                ITEMS
-                    .iter()
-                    .find(|i| i.0 == name)
-                    .map(|i| i.1)
-                    .ok_or_else(|| {
-                        let known: Vec<String> =
-                            ITEMS.iter().map(|i| format!("`{}`", i.0)).collect();
-                        let what = format!(
-                            "{key}: unknown item {name:?}, expected one of {}, \
-                             `button:NAME` or `script:NAME`",
-                            known.join(", ")
-                        );
-                        self.invalid(at, what)
-                    })?
-            };
-            items.push(found);
+                let buttons = config.buttons.keys().map(|b| format!("{BUTTON}{b}"));
+                let scripts = config.scripts.keys().map(|s| format!("{SCRIPT}{s}"));
+                let own: Vec<String> = buttons.chain(scripts).collect();
+                let known = ITEMS.iter().map(|i| i.0);
+                let help = nearest(&name, known.clone().chain(own.iter().map(String::as_str)))
+                    .map(|meant| Help::Meant(meant.to_owned()));
+                let help = help.unwrap_or_else(|| {
+                    let other = ["\"button:NAME\"", "\"script:NAME\""];
+                    let known = known.map(|name| format!("{name:?}"));
+                    Help::Expected(known.chain(other.map(str::to_owned)).collect())
+                });
+                self.mistake_with(at, key, format!("unknown item {name:?}"), Some(help));
+            }
         }
-        Ok(items)
+        items
     }
 }
 
@@ -180,7 +179,7 @@ mod tests {
         assert!(what.contains("expected a name or a description"), "{what}");
         let what = error("[[monitor]]\nname = \"a\"\nitems = [\"nope\"]");
         assert!(
-            what.contains("line 3: monitor.items: unknown item"),
+            what.contains("line 3:10: error: monitor.items: unknown item"),
             "{what}"
         );
     }

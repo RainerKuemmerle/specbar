@@ -1057,5 +1057,5 @@ fn a_calendar_that_there_is_not_is_an_error_of_the_configuration() {
         .unwrap();
     assert!(!out.status.success());
     let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("line 2: clock.right_command"), "{said}");
+    assert!(said.contains(":2:17: error: clock.right_command"), "{said}");
 }

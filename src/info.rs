@@ -13,7 +13,7 @@ use wayland_client::protocol::wl_callback::{self, WlCallback};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
-use crate::config::Config;
+use crate::config::{Checked, Paint};
 use crate::i18n::Words;
 use crate::script::translations::Folder;
 use crate::{battery, volume};
@@ -129,34 +129,40 @@ fn bus_path(address: &str) -> Option<PathBuf> {
     rest.split([',', ';']).next().map(PathBuf::from)
 }
 
+/// One line each, whatever a path or a message has in it.
+fn one_line(out: &mut String, name: &str, what: &str) {
+    let what: String = what
+        .trim_end()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let _ = writeln!(out, "{name}: {what}");
+}
+
 /// The report, and whether the configuration is good.
-pub fn report(explicit: Option<&Path>, config: &Result<Config, String>) -> (String, bool) {
+pub fn report(checked: &Checked) -> (String, bool) {
     let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let mut out = format!("specbar {}\n", env!("CARGO_PKG_VERSION"));
-    let mut line = |name: &str, what: &str| {
-        // One line each, whatever a path or a message has in it.
-        let what: String = what
-            .trim_end()
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        let _ = writeln!(out, "{name}: {what}");
+    let found = &checked.report;
+    let file = checked.file.clone();
+    let mut verdict = match &file {
+        // The message of a mistake names the file.
+        _ if !found.mistakes.is_empty() => format!("bad, {}", found.count()),
+        Some(file) if checked.exists => format!("{}, good", file.display()),
+        Some(file) => format!("the defaults, no {}", file.display()),
+        None => "the defaults".to_owned(),
     };
-
-    let file = Config::file(explicit);
-    match (config, &file) {
-        // The message names the file.
-        (Err(e), _) => line("configuration", &format!("bad: {e}")),
-        (Ok(_), Some(file)) if file.exists() => {
-            line("configuration", &format!("{}, good", file.display()));
-        }
-        (Ok(_), Some(file)) => line(
-            "configuration",
-            &format!("the defaults, no {}", file.display()),
-        ),
-        (Ok(_), None) => line("configuration", "the defaults"),
+    if found.mistakes.is_empty() && !found.warnings.is_empty() {
+        let _ = write!(verdict, ", {}", found.count());
     }
-    if let Ok(config) = config {
+    one_line(&mut out, "configuration", &verdict);
+    for said in found.render(Paint(false)).lines() {
+        out.push_str("  ");
+        out.push_str(said);
+        out.push('\n');
+    }
+    let mut line = |name: &str, what: &str| one_line(&mut out, name, what);
+    if let Some(config) = &checked.config {
         let words = Words::choose(&config.language, var);
         line("language", words.code());
         let home = std::env::var_os("HOME");
@@ -229,7 +235,10 @@ pub fn report(explicit: Option<&Path>, config: &Result<Config, String>) -> (Stri
             },
         }
     }
-    (without_home(&out, var("HOME").as_deref()), config.is_ok())
+    (
+        without_home(&out, var("HOME").as_deref()),
+        checked.config.is_some(),
+    )
 }
 
 /// The report is made to be shown to others: `~` for the home directory, which has a name in it.

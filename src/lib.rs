@@ -9,6 +9,7 @@ pub mod asb;
 pub mod battery;
 pub mod brightness;
 pub mod calendar;
+pub mod check;
 pub mod clipboard;
 pub mod clock;
 pub mod config;

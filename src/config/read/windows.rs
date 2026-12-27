@@ -5,16 +5,12 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use super::{Invalid, Reader};
+use super::Reader;
 use crate::config::tables::{FileIndicator, FileLauncher, FileTaskbar, FileTray};
 use crate::config::{BUTTON, Button, Indicator, Launcher, Taskbar, Tray};
 
 impl Reader<'_> {
-    pub(super) fn workspaces(
-        &self,
-        table: FileIndicator,
-        target: &mut Indicator,
-    ) -> Result<(), Invalid> {
+    pub(super) fn workspaces(&self, table: FileIndicator, target: &mut Indicator) {
         for (key, name, background) in [
             ("background", table.background, &mut target.background),
             (
@@ -28,8 +24,10 @@ impl Reader<'_> {
                 &mut target.current_background,
             ),
         ] {
-            if let Some(name) = name {
-                *background = self.background(&format!("workspaces.{key}"), name)?;
+            if let Some(name) = name
+                && let Some(found) = self.background(&format!("workspaces.{key}"), name)
+            {
+                *background = found;
             }
         }
         if let Some(padding) = table.padding {
@@ -41,34 +39,40 @@ impl Reader<'_> {
         }
         target.rows = table.rows.map_or(target.rows, |v| v.0);
         if let Some(columns) = table.columns {
-            let at = columns.span().start;
+            let at = columns.span();
             target.columns = columns.into_inner().0;
             if target.rows > 0 && target.columns > 0 {
-                let what = "workspaces.columns: set rows or columns, not both".to_owned();
-                return Err(self.invalid(at, what));
+                self.mistake(
+                    at,
+                    "workspaces.columns",
+                    "set rows or columns, not both".into(),
+                );
             }
         }
         target.label = table.label.unwrap_or(target.label);
         if let Some(font) = table.font {
             font.set(&mut target.font);
         }
-        self.colour("workspaces.color", table.color, &mut target.color)?;
+        self.colour("workspaces.color", table.color, &mut target.color);
         target.tooltip = table.tooltip.unwrap_or(target.tooltip);
         target.mark_occupied = table.mark_occupied.unwrap_or(target.mark_occupied);
         self.colour(
             "workspaces.mark_color",
             table.mark_color,
             &mut target.mark_color,
-        )?;
-        Ok(())
+        );
     }
 
-    pub(super) fn tray(&self, tray: FileTray, target: &mut Tray) -> Result<(), Invalid> {
-        if let Some(name) = tray.background {
-            target.background = self.background("tray.background", name)?;
+    pub(super) fn tray(&self, tray: FileTray, target: &mut Tray) {
+        if let Some(name) = tray.background
+            && let Some(found) = self.background("tray.background", name)
+        {
+            target.background = found;
         }
-        if let Some(name) = tray.icon_background {
-            target.icon_background = self.background("tray.icon_background", name)?;
+        if let Some(name) = tray.icon_background
+            && let Some(found) = self.background("tray.icon_background", name)
+        {
+            target.icon_background = found;
         }
         if let Some(padding) = tray.padding {
             target.padding = padding.map(|p| p.0);
@@ -82,14 +86,9 @@ impl Reader<'_> {
         if let Some(asb) = tray.icon_asb {
             target.icon_asb = asb;
         }
-        Ok(())
     }
 
-    pub(super) fn taskbar(
-        &self,
-        taskbar: FileTaskbar,
-        target: &mut Taskbar,
-    ) -> Result<(), Invalid> {
+    pub(super) fn taskbar(&self, taskbar: FileTaskbar, target: &mut Taskbar) {
         for (key, name, background) in [
             ("background", taskbar.background, &mut target.background),
             (
@@ -113,8 +112,10 @@ impl Reader<'_> {
                 &mut target.current_background,
             ),
         ] {
-            if let Some(name) = name {
-                *background = self.background(&format!("taskbar.{key}"), name)?;
+            if let Some(name) = name
+                && let Some(found) = self.background(&format!("taskbar.{key}"), name)
+            {
+                *background = found;
             }
         }
         if let Some(padding) = taskbar.padding {
@@ -147,7 +148,6 @@ impl Reader<'_> {
         ] {
             *action = value.unwrap_or(*action);
         }
-        Ok(())
     }
 
     pub(super) fn launcher(
@@ -155,11 +155,11 @@ impl Reader<'_> {
         launcher: FileLauncher,
         buttons: &BTreeMap<String, Button>,
         target: &mut Launcher,
-    ) -> Result<(), Invalid> {
+    ) {
         if let Some(apps) = launcher.apps {
             for app in &apps {
                 if let Some(list) = app.get_ref().strip_prefix(BUTTON) {
-                    self.button_names("launcher.apps", app.span().start, list, buttons)?;
+                    self.button_names("launcher.apps", app.span(), list, buttons);
                 }
             }
             target.apps = apps.into_iter().map(Spanned::into_inner).collect();
@@ -167,11 +167,15 @@ impl Reader<'_> {
         if let Some(size) = launcher.icon_size {
             target.icon_size = size.0;
         }
-        if let Some(name) = launcher.background {
-            target.background = self.background("launcher.background", name)?;
+        if let Some(name) = launcher.background
+            && let Some(found) = self.background("launcher.background", name)
+        {
+            target.background = found;
         }
-        if let Some(name) = launcher.icon_background {
-            target.icon_background = self.background("launcher.icon_background", name)?;
+        if let Some(name) = launcher.icon_background
+            && let Some(found) = self.background("launcher.icon_background", name)
+        {
+            target.icon_background = found;
         }
         if let Some(padding) = launcher.padding {
             target.padding = padding.map(|p| p.0);
@@ -184,12 +188,12 @@ impl Reader<'_> {
         }
         if let Some(terminal) = launcher.terminal {
             if terminal.get_ref().first().is_none_or(String::is_empty) {
-                let what = "launcher.terminal: expected a program".to_owned();
-                return Err(self.invalid(terminal.span().start, what));
+                let what = "expected a program".into();
+                self.mistake(terminal.span(), "launcher.terminal", what);
+            } else {
+                target.terminal = terminal.into_inner();
             }
-            target.terminal = terminal.into_inner();
         }
-        Ok(())
     }
 }
 

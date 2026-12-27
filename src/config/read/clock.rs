@@ -4,9 +4,11 @@ use jiff::civil::Weekday;
 use jiff::tz::TimeZone;
 use toml::Spanned;
 
-use super::{Invalid, Reader, invalid_at};
+use super::Reader;
 use crate::calendar::Months;
 use crate::config::defaults::WORLD_CLOCK_FORMAT;
+use crate::config::report::Help;
+use crate::config::suggest::nearest;
 use crate::config::tables::{FileCalendar, FileClock, FileLine};
 use crate::config::{Calendar, Clock, ClockClick, Line, WorldClock};
 use crate::locale::Names;
@@ -16,13 +18,11 @@ const MAX_CLOCKS: usize = 8;
 
 impl Reader<'_> {
     /// Returns the zone of `clock.timezone`, which the calendar inherits.
-    pub(super) fn clock(
-        &self,
-        clock: FileClock,
-        target: &mut Clock,
-    ) -> Result<Option<TimeZone>, Invalid> {
-        if let Some(name) = clock.background {
-            target.background = self.background("clock.background", name)?;
+    pub(super) fn clock(&self, clock: FileClock, target: &mut Clock) -> Option<TimeZone> {
+        if let Some(name) = clock.background
+            && let Some(found) = self.background("clock.background", name)
+        {
+            target.background = found;
         }
         if let Some(padding) = clock.padding {
             target.padding = padding.map(|p| p.0);
@@ -30,7 +30,7 @@ impl Reader<'_> {
         if let Some(spacing) = clock.spacing {
             target.spacing = spacing.0;
         }
-        self.colour("clock.color", clock.color, &mut target.color)?;
+        self.colour("clock.color", clock.color, &mut target.color);
         for (key, command, target) in [
             ("command", clock.command, &mut target.command),
             (
@@ -47,43 +47,37 @@ impl Reader<'_> {
             let Some(command) = command else {
                 continue;
             };
-            *target = clock_click(command.get_ref()).ok_or_else(|| {
-                let what = format!(
-                    "clock.{key}: expected \"calendar\", \"calendar:3\", \"calendar:12\", \
-                     \"\" or a command"
-                );
-                self.invalid(command.span().start, what)
-            })?;
+            match clock_click(command.get_ref()) {
+                Some(click) => *target = click,
+                None => {
+                    let what = "expected \"calendar\", \"calendar:3\", \"calendar:12\", \"\" \
+                                or a command";
+                    self.mistake(command.span(), &format!("clock.{key}"), what.into());
+                }
+            }
         }
-        let common = zone(self.text, "clock.timezone", clock.timezone, &None)?;
-        target.tooltip_zone = zone(
-            self.text,
-            "clock.tooltip_timezone",
-            clock.tooltip_timezone,
-            &common,
-        )?;
-        target.names = locale_names(self.text, "clock.locale", clock.locale)?;
+        let common = self.zone("clock.timezone", clock.timezone, &None);
+        target.tooltip_zone = self.zone("clock.tooltip_timezone", clock.tooltip_timezone, &common);
+        target.names = self.locale_names("clock.locale", clock.locale);
         for line in target.lines.iter_mut().chain(&mut target.horizontal_lines) {
             line.zone = common.clone();
         }
         if let Some(format) = clock.tooltip {
             target.tooltip = format.0;
         }
-        if let Some(lines) = clock.lines {
-            let built_in = &target.lines;
-            target.lines = clock_lines(self.text, "clock.lines", lines, built_in, &common)?;
+        if let Some(lines) = clock.lines
+            && let Some(lines) = self.clock_lines("clock.lines", lines, &target.lines, &common)
+        {
+            target.lines = lines;
         }
         if let Some(lines) = clock.horizontal_lines {
             let built_in = &target.horizontal_lines;
-            target.horizontal_lines = clock_lines(
-                self.text,
-                "clock.horizontal_lines",
-                lines,
-                built_in,
-                &common,
-            )?;
+            let key = "clock.horizontal_lines";
+            if let Some(lines) = self.clock_lines(key, lines, built_in, &common) {
+                target.horizontal_lines = lines;
+            }
         }
-        Ok(common)
+        common
     }
 
     /// `common` and `clock` give the clock's zone and locale, for where there is no key.
@@ -93,9 +87,9 @@ impl Reader<'_> {
         common: &Option<TimeZone>,
         clock: &Clock,
         target: &mut Calendar,
-    ) -> Result<(), Invalid> {
-        target.zone = zone(self.text, "calendar.timezone", table.timezone, common)?;
-        target.names = match locale_names(self.text, "calendar.locale", table.locale)? {
+    ) {
+        target.zone = self.zone("calendar.timezone", table.timezone, common);
+        target.names = match self.locale_names("calendar.locale", table.locale) {
             Some(names) => Some(names),
             None => clock.names.clone(),
         };
@@ -122,8 +116,10 @@ impl Reader<'_> {
                 "hover_background",
             ),
         ] {
-            if let Some(name) = value {
-                *field = self.background(&format!("calendar.{key}"), name)?;
+            if let Some(name) = value
+                && let Some(found) = self.background(&format!("calendar.{key}"), name)
+            {
+                *field = found;
             }
         }
         for (value, field) in [
@@ -146,7 +142,7 @@ impl Reader<'_> {
             ("week_color", table.week_color, &mut target.week_color),
             ("grid_color", table.grid_color, &mut target.grid_color),
         ] {
-            self.colour(&format!("calendar.{key}"), value, field)?;
+            self.colour(&format!("calendar.{key}"), value, field);
         }
         if let Some(padding) = table.padding {
             target.padding = padding.map(|p| p.0);
@@ -171,30 +167,89 @@ impl Reader<'_> {
         }
         if let Some(clocks) = table.clocks {
             if clocks.get_ref().len() > MAX_CLOCKS {
-                let what = format!("calendar.clocks: expected at most {MAX_CLOCKS} clocks");
-                return Err(self.invalid(clocks.span().start, what));
+                let what = format!("expected at most {MAX_CLOCKS} clocks");
+                self.mistake(clocks.span(), "calendar.clocks", what);
             }
             target.clocks = clocks
                 .into_inner()
                 .into_iter()
                 .map(|clock| {
                     let inherited = target.zone.clone();
-                    Ok(WorldClock {
+                    WorldClock {
                         label: clock.label,
-                        zone: zone(
-                            self.text,
-                            "calendar.clocks.timezone",
-                            clock.timezone,
-                            &inherited,
-                        )?,
+                        zone: self.zone("calendar.clocks.timezone", clock.timezone, &inherited),
                         format: clock
                             .format
                             .map_or_else(|| WORLD_CLOCK_FORMAT.to_owned(), |f| f.0),
-                    })
+                    }
                 })
-                .collect::<Result<_, Invalid>>()?;
+                .collect();
         }
-        Ok(())
+    }
+
+    /// The lines of a clock that the key `key` lists.
+    fn clock_lines(
+        &self,
+        key: &str,
+        lines: Spanned<Vec<FileLine>>,
+        built_in: &[Line],
+        common: &Option<TimeZone>,
+    ) -> Option<Vec<Line>> {
+        if !(1..=4).contains(&lines.get_ref().len()) {
+            self.mistake(lines.span(), key, "expected 1 to 4 lines".into());
+            return None;
+        }
+        let zone_key = format!("{key}.timezone");
+        let lines = lines.into_inner().into_iter().enumerate();
+        let lines = lines.map(|(n, line)| {
+            // Without a size, that of the built-in line at its place, or of the last one.
+            let size = built_in[n.min(built_in.len() - 1)].font.size;
+            Line {
+                format: line.format.0,
+                fit: line.font.size.is_none(),
+                font: line.font.or_points(size),
+                zone: self.zone(&zone_key, line.timezone, common),
+            }
+        });
+        Some(lines.collect())
+    }
+
+    /// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
+    /// which is `None`, and else a zone of the tz database.
+    fn zone(
+        &self,
+        key: &str,
+        name: Option<Spanned<String>>,
+        inherited: &Option<TimeZone>,
+    ) -> Option<TimeZone> {
+        let Some(name) = name.filter(|name| !name.get_ref().is_empty()) else {
+            return inherited.clone();
+        };
+        if name.get_ref() == "local" {
+            return None;
+        }
+        TimeZone::get(name.get_ref()).ok().or_else(|| {
+            let zones: Vec<String> = jiff::tz::db()
+                .available()
+                .map(|zone| zone.to_string())
+                .collect();
+            let help = nearest(name.get_ref(), zones.iter().map(String::as_str))
+                .map(|meant| Help::Meant(meant.to_owned()));
+            let what = format!("unknown time zone {:?}", name.get_ref());
+            self.mistake_with(name.span(), key, what, help);
+            inherited.clone()
+        })
+    }
+
+    /// The names of the locale that `name` asks for; `None` for `""` and no key.
+    fn locale_names(&self, key: &str, name: Option<Spanned<String>>) -> Option<Box<Names>> {
+        let name = name.filter(|name| !name.get_ref().is_empty())?;
+        let names = Names::find(name.get_ref());
+        if names.is_none() {
+            let what = format!("unknown locale {:?}", name.get_ref());
+            self.mistake(name.span(), key, what);
+        }
+        names.map(Box::new)
     }
 }
 
@@ -209,75 +264,6 @@ fn clock_click(command: &str) -> Option<ClockClick> {
         _ => ClockClick::Run(command.to_owned()),
     })
 }
-
-/// The lines of a clock that the key `key` lists.
-fn clock_lines(
-    text: &str,
-    key: &str,
-    lines: Spanned<Vec<FileLine>>,
-    built_in: &[Line],
-    common: &Option<TimeZone>,
-) -> Result<Vec<Line>, Invalid> {
-    if !(1..=4).contains(&lines.get_ref().len()) {
-        let what = format!("{key}: expected 1 to 4 lines");
-        return Err(invalid_at(text, lines.span().start, what));
-    }
-    let zone_key = format!("{key}.timezone");
-    lines
-        .into_inner()
-        .into_iter()
-        .enumerate()
-        .map(|(n, line)| {
-            // Without a size, that of the built-in line at its place, or of the last one.
-            let size = built_in[n.min(built_in.len() - 1)].font.size;
-            Ok(Line {
-                format: line.format.0,
-                fit: line.font.size.is_none(),
-                font: line.font.or_points(size),
-                zone: zone(text, &zone_key, line.timezone, common)?,
-            })
-        })
-        .collect()
-}
-
-/// The zone that `name` asks for: `""` or no key the `inherited` one, `"local"` the system's,
-/// which is `None`, and else a zone of the tz database.
-fn zone(
-    text: &str,
-    key: &str,
-    name: Option<Spanned<String>>,
-    inherited: &Option<TimeZone>,
-) -> Result<Option<TimeZone>, Invalid> {
-    let Some(name) = name.filter(|name| !name.get_ref().is_empty()) else {
-        return Ok(inherited.clone());
-    };
-    if name.get_ref() == "local" {
-        return Ok(None);
-    }
-    TimeZone::get(name.get_ref()).map(Some).map_err(|_| {
-        let what = format!("{key}: unknown time zone {:?}", name.get_ref());
-        invalid_at(text, name.span().start, what)
-    })
-}
-
-/// The names of the locale that `name` asks for; `None` for `""` and no key.
-fn locale_names(
-    text: &str,
-    key: &str,
-    name: Option<Spanned<String>>,
-) -> Result<Option<Box<Names>>, Invalid> {
-    let Some(name) = name.filter(|name| !name.get_ref().is_empty()) else {
-        return Ok(None);
-    };
-    match Names::find(name.get_ref()) {
-        Some(names) => Ok(Some(Box::new(names))),
-        None => {
-            let what = format!("{key}: unknown locale {:?}", name.get_ref());
-            Err(invalid_at(text, name.span().start, what))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::MAX_CLOCKS;
@@ -320,7 +306,7 @@ mod tests {
         for key in ["command", "middle_command", "right_command"] {
             for value in ["calendar:1", "calendar:6", "calendar:", "calendar:year"] {
                 let what = error(&format!("[clock]\n{key} = \"{value}\""));
-                let expected = format!("line 2: clock.{key}: expected \"calendar\"");
+                let expected = format!("error: clock.{key}: expected \"calendar\"");
                 assert!(what.contains(&expected), "{value}: {what}");
             }
         }

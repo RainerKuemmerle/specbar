@@ -3,7 +3,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use specbar::{Config, info, supervise};
+use specbar::config::Paint;
+use specbar::{Config, check, info, supervise};
 
 fn main() -> ExitCode {
     // Started by a bar to draw a single icon.
@@ -19,9 +20,19 @@ fn main() -> ExitCode {
     };
     let path = match options {
         Options::Bar(path) => path,
+        Options::Check(path, warnings_status) => {
+            let outcome = check::run(path.as_deref(), warnings_status, Paint::for_stderr());
+            eprint!("{}", outcome.findings);
+            if outcome.good {
+                print(&outcome.verdict);
+            } else {
+                eprint!("{}", outcome.verdict);
+            }
+            return ExitCode::from(outcome.status);
+        }
         Options::Info(path) => {
-            let config = Config::load(path.as_deref());
-            let (report, good) = info::report(path.as_deref(), &config);
+            let checked = check::check(path.as_deref());
+            let (report, good) = info::report(&checked);
             print(&report);
             return if good {
                 ExitCode::SUCCESS
@@ -46,8 +57,9 @@ fn main() -> ExitCode {
     }
     let config = match Config::load(path.as_deref()) {
         Ok(config) => config,
-        Err(message) => {
-            eprintln!("specbar: {message}");
+        Err(report) => {
+            let report = report.render(Paint::for_stderr());
+            eprintln!("specbar: {}", report.trim_end());
             return ExitCode::FAILURE;
         }
     };
@@ -69,14 +81,19 @@ enum Options {
     /// Run the bar, with the configuration file if one was named.
     Bar(Option<PathBuf>),
     Info(Option<PathBuf>),
+    /// And whether warnings alone have a status of their own.
+    Check(Option<PathBuf>, bool),
     Version,
     Help,
 }
 
 const HELP: &str = "\
-Usage: specbar [-c FILE] [--info]
+Usage: specbar [-c FILE] [--check [--warnings-status] | --info]
 
   -c, --config FILE  read this configuration file, which must exist
+      --check        only check the configuration, and start no bar
+      --warnings-status
+                     with --check: the status is 3 for warnings without mistakes
       --info         say what a report of a problem needs, and start no bar
   -V, --version      say the version
   -h, --help         say this
@@ -86,7 +103,7 @@ Without options it shows the bar, with ~/.config/specbar/config.toml if there is
 
 fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> {
     let mut path = None;
-    let mut info = false;
+    let (mut info, mut check, mut warnings_status) = (false, false, false);
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-c" | "--config") => {
@@ -96,14 +113,20 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
                 path = Some(value.into());
             }
             Some("--info") => info = true,
+            Some("--check") => check = true,
+            Some("--warnings-status") => warnings_status = true,
             Some("-V" | "--version") => return Ok(Options::Version),
             Some("-h" | "--help") => return Ok(Options::Help),
             _ => return Err(format!("unexpected argument: {}", arg.to_string_lossy())),
         }
     }
-    Ok(if info {
-        Options::Info(path)
-    } else {
-        Options::Bar(path)
+    if warnings_status && !check {
+        return Err("--warnings-status is for --check".to_owned());
+    }
+    Ok(match (check, info) {
+        (true, true) => return Err("--check and --info exclude each other".to_owned()),
+        (true, false) => Options::Check(path, warnings_status),
+        (false, true) => Options::Info(path),
+        (false, false) => Options::Bar(path),
     })
 }

@@ -1,12 +1,12 @@
 //! The tables of what is shown over the desktop: `[osd]`, `[menu]`, `[app_menu]` and
 //! `[tooltip]`.
 
-use super::{Invalid, Reader, set_given};
+use super::{Reader, set_given};
 use crate::config::tables::{FileAppMenu, FileMenu, FileOsd, FileTooltip};
 use crate::config::{AppMenu, Menu, Osd, Tooltip};
 
 impl Reader<'_> {
-    pub(super) fn osd(&self, osd: FileOsd, target: &mut Osd) -> Result<(), Invalid> {
+    pub(super) fn osd(&self, osd: FileOsd, target: &mut Osd) {
         if let Some(show) = osd.show {
             target.show = show;
         }
@@ -20,8 +20,10 @@ impl Reader<'_> {
         if let Some(font) = osd.font {
             font.set(&mut target.font);
         }
-        if let Some(name) = osd.background {
-            target.background = self.background("osd.background", name)?;
+        if let Some(name) = osd.background
+            && let Some(found) = self.background("osd.background", name)
+        {
+            target.background = found;
         }
         for (key, value, color) in [
             ("color", osd.color, &mut target.color),
@@ -29,17 +31,20 @@ impl Reader<'_> {
             ("bar_color", osd.bar_color, &mut target.bar_color),
             ("track_color", osd.track_color, &mut target.track_color),
         ] {
-            self.colour(&format!("osd.{key}"), value, color)?;
+            self.colour(&format!("osd.{key}"), value, color);
         }
-        Ok(())
     }
 
-    pub(super) fn menu(&self, menu: FileMenu, target: &mut Menu) -> Result<(), Invalid> {
-        if let Some(name) = menu.background {
-            target.background = self.background("menu.background", name)?;
+    pub(super) fn menu(&self, menu: FileMenu, target: &mut Menu) {
+        if let Some(name) = menu.background
+            && let Some(found) = self.background("menu.background", name)
+        {
+            target.background = found;
         }
-        if let Some(name) = menu.item_background {
-            target.item_background = self.background("menu.item_background", name)?;
+        if let Some(name) = menu.item_background
+            && let Some(found) = self.background("menu.item_background", name)
+        {
+            target.item_background = found;
         }
         if let Some(padding) = menu.padding {
             target.padding = padding.map(|p| p.0);
@@ -47,16 +52,15 @@ impl Reader<'_> {
         if let Some(font) = menu.font {
             font.set(&mut target.font);
         }
-        self.colour("menu.color", menu.color, &mut target.color)?;
+        self.colour("menu.color", menu.color, &mut target.color);
         self.colour(
             "menu.disabled_color",
             menu.disabled_color,
             &mut target.disabled_color,
-        )?;
+        );
         if let Some(delay) = menu.submenu_delay {
             target.submenu_delay = delay.0;
         }
-        Ok(())
     }
 
     pub(super) fn app_menu(&self, table: FileAppMenu, target: &mut AppMenu) {
@@ -72,13 +76,11 @@ impl Reader<'_> {
         }
     }
 
-    pub(super) fn tooltip(
-        &self,
-        tooltip: FileTooltip,
-        target: &mut Tooltip,
-    ) -> Result<(), Invalid> {
-        if let Some(name) = tooltip.background {
-            target.background = self.background("tooltip.background", name)?;
+    pub(super) fn tooltip(&self, tooltip: FileTooltip, target: &mut Tooltip) {
+        if let Some(name) = tooltip.background
+            && let Some(found) = self.background("tooltip.background", name)
+        {
+            target.background = found;
         }
         if let Some(padding) = tooltip.padding {
             target.padding = padding.map(|p| p.0);
@@ -86,14 +88,13 @@ impl Reader<'_> {
         if let Some(font) = tooltip.font {
             font.set(&mut target.font);
         }
-        self.colour("tooltip.color", tooltip.color, &mut target.color)?;
+        self.colour("tooltip.color", tooltip.color, &mut target.color);
         if let Some(delay) = tooltip.show_delay {
             target.show_delay = delay.0;
         }
         if let Some(delay) = tooltip.hide_delay {
             target.hide_delay = delay.0;
         }
-        Ok(())
     }
 }
 

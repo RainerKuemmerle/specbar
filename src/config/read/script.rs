@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use toml::Spanned;
 
-use super::{Invalid, Reader, given, glyphs, set_given, valid_name};
+use super::{Reader, given, set_given, valid_name};
 use crate::config::Script;
 use crate::config::defaults;
 use crate::config::tables::FileScript;
@@ -16,26 +16,40 @@ impl Reader<'_> {
         &self,
         tables: BTreeMap<String, Spanned<FileScript>>,
         target: &mut BTreeMap<String, Script>,
-    ) -> Result<(), Invalid> {
+    ) {
         for (name, table) in tables {
-            let script = self.script(&name, table)?;
+            let script = self.script(&name, table);
             target.insert(name, script);
         }
-        Ok(())
     }
 
-    pub(super) fn script(&self, name: &str, table: Spanned<FileScript>) -> Result<Script, Invalid> {
-        let at = table.span().start;
+    fn script(&self, name: &str, table: Spanned<FileScript>) -> Script {
+        let at = table.span();
         let table = table.into_inner();
-        let fail = |what: &str| self.invalid(at, format!("script.{name}: {what}"));
+        // At the key at fault, or else at the table.
+        let fail = |field: &str, what: &str| {
+            let span = self.key_span(&["script", name, field]);
+            let span = span.unwrap_or_else(|| at.clone());
+            self.mistake(span, &format!("script.{name}"), what.into());
+        };
         if !valid_name(name) {
-            return Err(fail("a name is letters, digits, \"-\" and \"_\""));
+            let span = self.key_span(&["script", name]);
+            let what = "a name is letters, digits, \"-\" and \"_\"".into();
+            self.mistake(
+                span.unwrap_or_else(|| at.clone()),
+                &format!("script.{name}"),
+                what,
+            );
         }
         let mut script = defaults::script(&self.palette, self.sizes, &self.backgrounds);
-        script.spec.exec = given(table.exec).ok_or_else(|| fail("expected exec"))?;
+        let exec = given(table.exec);
+        if exec.is_none() && !self.faulty(&["script", name, "exec"]) {
+            fail("exec", "expected exec");
+        }
+        script.spec.exec = exec.unwrap_or_default();
         let interval = table.interval.map_or(0, |i| i.0);
-        if interval == 0 && table.timeout.is_some() {
-            return Err(fail("timeout is for a script with an interval"));
+        if interval == 0 && table.timeout.is_some() && !self.faulty(&["script", name, "interval"]) {
+            fail("timeout", "timeout is for a script with an interval");
         }
         script.spec.interval = (interval > 0).then(|| Duration::from_secs(interval.into()));
         if let Some(timeout) = table.timeout {
@@ -47,16 +61,18 @@ impl Reader<'_> {
                 &format!("script.{name}.states.{class}"),
                 Some(value),
                 &mut found,
-            )?;
+            );
             script.states.insert(class, found);
         }
         self.colour(
             &format!("script.{name}.color"),
             table.color,
             &mut script.color,
-        )?;
-        if let Some(n) = table.background {
-            script.background = self.background(&format!("script.{name}.background"), n)?;
+        );
+        if let Some(n) = table.background
+            && let Some(found) = self.background(&format!("script.{name}.background"), n)
+        {
+            script.background = found;
         }
         if let Some(icon) = table.icon {
             script.icon = icon;
@@ -67,10 +83,17 @@ impl Reader<'_> {
                 .as_ref()
                 .is_some_and(|g| !g.get_ref().is_empty());
         if !script.icon.is_empty() && pictured {
-            return Err(fail("expected an icon or glyphs, not both"));
+            let field = if table.glyphs.is_some() {
+                "glyphs"
+            } else {
+                "glyph"
+            };
+            fail(field, "expected an icon or glyphs, not both");
         }
-        if let Some(list) = table.glyphs.filter(|list| !list.get_ref().is_empty()) {
-            script.glyphs = glyphs(self.text, &format!("script.{name}.glyphs"), list)?;
+        if let Some(list) = table.glyphs.filter(|list| !list.get_ref().is_empty())
+            && let Some(glyphs) = self.glyphs(&format!("script.{name}.glyphs"), list)
+        {
+            script.glyphs = glyphs;
         }
         set_given(table.translations, &mut script.translations);
         if let Some(padding) = table.padding {
@@ -100,6 +123,6 @@ impl Reader<'_> {
         ] {
             set_given(value, command);
         }
-        Ok(script)
+        script
     }
 }

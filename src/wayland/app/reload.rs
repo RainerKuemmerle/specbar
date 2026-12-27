@@ -9,7 +9,7 @@ use wayland_client::QueueHandle;
 use zruntime::{Runtime, Shared};
 
 use super::{App, battery, ipc_client, ipc_use, marks, power, sections, steps, volume};
-use crate::config::{Config, Item, OsdShow};
+use crate::config::{Config, Item, OsdShow, Paint};
 use crate::icons::Icons;
 use crate::pointer::{Pointer, Scroll};
 use crate::watch::Files;
@@ -49,10 +49,11 @@ impl Source {
         }
         match Config::load(self.explicit.as_deref()) {
             Ok(config) => (self.read, self.broken) = (Some(config), None),
-            Err(message) => {
+            Err(report) => {
                 self.read = None;
+                let message = report.render(Paint::for_stderr());
                 if self.broken.as_ref() != Some(&message) {
-                    eprintln!("specbar: {message}");
+                    eprintln!("specbar: {}", message.trim_end());
                     self.broken = Some(message);
                 }
             }

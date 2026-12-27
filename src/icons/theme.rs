@@ -247,6 +247,11 @@ impl Themes {
     }
 }
 
+/// Whether there is an icon theme of this name.
+pub(crate) fn installed(name: &str) -> bool {
+    load_theme(&Dirs::from_env(), name).is_some()
+}
+
 /// The theme and the names it inherits from, from the first `index.theme` found.
 fn load_theme(dirs: &Dirs, name: &str) -> Option<(Theme, Vec<String>)> {
     if !plain(name) {

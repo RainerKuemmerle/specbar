@@ -137,7 +137,8 @@ fn bind_generic(db: &mut fontdb::Database) {
     }
 }
 
-fn load() -> Fonts {
+/// The fonts of the system and the user.
+fn database() -> fontdb::Database {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     // Not every fontconfig setup lists these.
@@ -146,6 +147,20 @@ fn load() -> Fonts {
             db.load_fonts_dir(home.join(dir));
         }
     }
+    db
+}
+
+/// The names of the installed families, for a check of the configuration.
+pub(crate) fn families() -> std::collections::HashSet<String> {
+    let db = database();
+    let faces = db.faces();
+    faces
+        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .collect()
+}
+
+fn load() -> Fonts {
+    let mut db = database();
     if db.is_empty() {
         eprintln!(
             "specbar: no font is installed, so nothing written is shown: install one, such as \

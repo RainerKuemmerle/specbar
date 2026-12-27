@@ -6,12 +6,18 @@
 //! keys are in `docs/configuration.md`.
 
 mod defaults;
+mod form;
 mod read;
+mod report;
+mod shape;
+mod suggest;
 mod tables;
 mod types;
 mod values;
 
-pub use read::Invalid;
+pub use read::{Checked, Invalid};
+pub use report::{Finding, Help, Paint, Report, Source, clean};
+pub use shape::{Shape, shape};
 pub use types::*;
 
 /// What is wrong with `text`, for the tests.

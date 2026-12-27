@@ -22,10 +22,9 @@ fn a_bad_file_is_reported_before_connecting() {
         let (status, output) = fake.specbar(&[option, path]).exit();
         assert_eq!(status, Some(1), "{output}");
         assert!(
-            output.starts_with(&format!("specbar: {path}: ")),
+            output.starts_with(&format!("specbar: {path}:3:1: error: ")),
             "{output}"
         );
-        assert!(output.contains("line 3"), "{output}");
         assert!(output.contains("colour"), "{output}");
     }
 }

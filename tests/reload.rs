@@ -98,7 +98,8 @@ fn a_change_of_nothing_and_a_mistake_change_nothing() {
     let asked = of(&after(&mut s, &narrow), s.layer_surface);
     assert!(asked.contains(&(SET_SIZE, vec![30, 0])), "{asked:?}");
     let output = s.finish();
-    assert_eq!(output.matches("TOML parse error").count(), 2, "{output}");
+    assert_eq!(output.matches("config.toml:1:").count(), 1, "{output}");
+    assert_eq!(output.matches("config.toml:2:8:").count(), 1, "{output}");
     assert_eq!(output.matches("No such file").count(), 1, "{output}");
     assert_eq!(
         output.lines().filter(|l| l.starts_with("specbar:")).count(),

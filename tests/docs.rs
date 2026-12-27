@@ -1,14 +1,17 @@
 //! The user documentation against the program: every key is in the configuration guide with its
 //! true default, every TOML example loads, and relative links and images exist.
 
+#[path = "common/guide.rs"]
+mod guide;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use guide::{GUIDE, Row, code, rows};
 use specbar::Config;
+use specbar::config::{Help, Shape, shape};
 use specbar::i18n::Words;
 use specbar::script::translations::Folder;
-
-const GUIDE: &str = "docs/configuration.md";
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -32,35 +35,12 @@ fn documents() -> Vec<PathBuf> {
     files
 }
 
-/// The names that the program accepts where `text` has one it does not know, as its error lists
-/// them. So there is no second list of keys to keep up to date.
-fn accepted(text: &str) -> Vec<String> {
-    let error = Config::parse(text).unwrap_err().to_string();
-    let (_, list) = error
-        .split_once("expected ")
-        .unwrap_or_else(|| panic!("no list of names for {text:?}: {error}"));
-    // Between backticks: every second piece.
-    let names: Vec<String> = list
-        .split('`')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_owned)
-        .collect();
-    assert!(!names.is_empty(), "{text:?}: {error}");
-    names
+trait Files {
+    fn table(&self) -> String;
+    fn file(&self, value: &str) -> String;
 }
 
-/// A row of a key table of the guide.
-struct Row {
-    /// The name in the section's heading, such as `panel` or `background.NAME`.
-    section: String,
-    key: String,
-    default: String,
-    example: String,
-}
-
-impl Row {
-    /// A file that sets this row's key to `value`.
+impl Files for Row {
     /// The table of the section, empty. `box` stands for `NAME`: several items use it, so that
     /// what a key changes can be seen.
     fn table(&self) -> String {
@@ -131,98 +111,56 @@ impl Row {
     }
 }
 
-/// The text between the first pair of backticks, if the cell is nothing else.
-fn code(cell: &str) -> Option<&str> {
-    cell.strip_prefix('`')?.strip_suffix('`')
-}
-
-fn rows() -> Vec<Row> {
-    let mut rows = Vec::new();
-    let mut section = None;
-    for line in read(GUIDE).lines() {
-        if let Some(heading) = line.strip_prefix("## ") {
-            section = code(heading).map(|h| h.trim_matches(['[', ']']).to_owned());
-            if heading == "Theme and palette" || heading == "Language" {
-                section = Some("top level".to_owned());
-            }
-            continue;
-        }
-        let Some(section) = &section else {
-            continue;
-        };
-        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        // | key | type | default | example | meaning |
-        let [_, key, _, default, example, meaning, _] = cells[..] else {
-            continue;
-        };
-        let Some(key) = code(key) else {
-            continue;
-        };
-        assert!(!meaning.is_empty(), "{section}.{key}: no meaning");
-        rows.push(Row {
-            section: section.clone(),
-            key: key.to_owned(),
-            default: default.to_owned(),
-            example: example.to_owned(),
-        });
-    }
-    rows
-}
-
-/// Every key that a file may have, as section and key.
+/// Every key that a file may have, as section and key: as the types that read it say.
 fn keys() -> Vec<(String, String)> {
+    let Shape::Table(top) = shape() else {
+        panic!("not a table");
+    };
     let mut keys = Vec::new();
-    let mut add = |section: &str, key: String| keys.push((section.to_owned(), key));
-    for section in accepted("unknown = 1") {
-        if section == "theme" || section == "accent" || section == "language" {
-            add("top level", section);
-            continue;
-        }
-        // Its keys are names of one's own.
-        if section == "palette" {
-            continue;
-        }
-        if section == "background" {
-            for key in accepted("[background.x]\nunknown = 1") {
-                if key == "hover" || key == "pressed" {
-                    for paint in accepted(&format!("[background.x.{key}]\nunknown = 1")) {
-                        add("background.NAME", format!("{key}.{paint}"));
-                    }
-                } else {
-                    add("background.NAME", key);
-                }
+    for (name, shape) in &top {
+        let (section, inner) = match shape {
+            // Its keys are names of one's own.
+            Shape::Map(of) if !matches!(**of, Shape::Table(_)) => continue,
+            Shape::Map(of) => (format!("{name}.NAME"), &**of),
+            Shape::List(of, _) => ((*name).to_owned(), &**of),
+            Shape::Table(_) => ((*name).to_owned(), shape),
+            _ => {
+                keys.push(("top level".to_owned(), (*name).to_owned()));
+                continue;
             }
-            continue;
-        }
-        if section == "button" {
-            for key in accepted("[button.x]\nunknown = 1") {
-                add("button.NAME", key);
-            }
-            continue;
-        }
-        if section == "script" {
-            for key in accepted("[script.x]\nunknown = 1") {
-                add("script.NAME", key);
-            }
-            continue;
-        }
-        if section == "monitor" {
-            for key in accepted("[[monitor]]\nunknown = 1") {
-                add("monitor", key);
-            }
-            continue;
-        }
-        for key in accepted(&format!("[{section}]\nunknown = 1")) {
-            add(&section, key);
-        }
-    }
-    for key in accepted("[[clock.lines]]\nunknown = 1") {
-        add("clock.lines", key);
-    }
-    for key in accepted("[[calendar.clocks]]\nunknown = 1") {
-        add("calendar.clocks", key);
+        };
+        add(&mut keys, &section, inner);
     }
     keys
+}
+
+fn add(keys: &mut Vec<(String, String)>, section: &str, table: &Shape) {
+    let Shape::Table(inner) = table else {
+        panic!("{section}: not a table");
+    };
+    for (key, shape) in inner {
+        match shape {
+            // `hover` and `pressed` of a background.
+            Shape::Table(paint) => {
+                for (colour, _) in paint {
+                    keys.push((section.to_owned(), format!("{key}.{colour}")));
+                }
+            }
+            shape => {
+                keys.push((section.to_owned(), (*key).to_owned()));
+                if let Shape::List(of, _) = shape
+                    && matches!(**of, Shape::Table(_))
+                {
+                    let own = if *key == "horizontal_lines" {
+                        continue;
+                    } else {
+                        format!("{section}.{key}")
+                    };
+                    add(keys, &own, of);
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -240,9 +178,22 @@ fn every_key_is_in_the_guide() {
 #[test]
 fn every_item_and_action_is_in_the_guide() {
     let guide = read(GUIDE);
-    let items = accepted("[panel]\nitems = [\"unknown\"]");
-    let actions = accepted("[taskbar]\nmouse_left = \"unknown\"");
-    for name in items.into_iter().chain(actions) {
+    let report = Config::parse("[panel]\nitems = [\"unknown\"]").unwrap_err();
+    let Some(Help::Expected(items)) = &report.mistakes[0].help else {
+        panic!("{report}");
+    };
+    let items = items.iter().map(|name| name.trim_matches('"'));
+    let Shape::Table(top) = shape() else {
+        panic!("not a table");
+    };
+    let taskbar = &top.iter().find(|t| t.0 == "taskbar").unwrap().1;
+    let Shape::Table(taskbar) = taskbar else {
+        panic!("not a table");
+    };
+    let Shape::Choice(actions) = &taskbar.iter().find(|k| k.0 == "mouse_left").unwrap().1 else {
+        panic!("not a choice");
+    };
+    for name in items.chain(actions.iter().copied()) {
         assert!(guide.contains(&format!("`\"{name}\"`")), "{name:?}");
     }
 }

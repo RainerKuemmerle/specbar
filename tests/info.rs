@@ -60,7 +60,8 @@ fn without_a_session_it_says_what_is_not_there() {
         .exit();
     assert_eq!(status, Some(0), "{output}");
     for line in [
-        "configuration: ~/c.toml, good",
+        // Nothing lists the two scripts.
+        "configuration: ~/c.toml, good, 2 warnings",
         "language: de",
         "translations of script:a: ~/bin/translations",
         "translations of script:b: none, no script file is seen in exec",
@@ -83,8 +84,11 @@ fn a_bad_configuration_is_named_and_the_rest_still_told() {
         .specbar(&["-c", file.to_str().unwrap(), "--info"])
         .exit();
     assert_eq!(status, Some(1), "{output}");
-    assert!(output.contains("configuration: bad: "), "{output}");
-    assert!(output.contains("line 2"), "{output}");
+    assert!(
+        output.contains("configuration: bad, 1 mistake\n"),
+        "{output}"
+    );
+    assert!(output.contains("c.toml:2:1: error: "), "{output}");
     assert!(output.contains("compositor: "), "{output}");
 }
 

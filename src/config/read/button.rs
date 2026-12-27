@@ -1,46 +1,73 @@
 //! `[button.NAME]`, and the lists that name buttons.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use toml::Spanned;
 
-use super::{Invalid, Reader, given, valid_name};
+use super::{Reader, given, valid_name};
 use crate::config::defaults;
+use crate::config::report::Help;
+use crate::config::suggest::nearest;
 use crate::config::tables::{FileButton, FileButtonMenu};
-use crate::config::{Button, ButtonFace, LeftClick};
+use crate::config::{BUTTON, Button, ButtonFace, LeftClick};
 use crate::sizes::Sizes;
+use crate::style::Color;
 use crate::theme::Palette;
 
+/// What is wrong with a button: the key to point at if one is at fault, what is said, and
+/// whether it is that something is not there.
+type Wrong = (Option<&'static str>, &'static str, bool);
+
 impl FileButton {
-    fn resolve(self, palette: &Palette, sizes: Sizes) -> Result<Button, String> {
+    /// `colour` is that of the key `color`, already looked up.
+    fn resolve(
+        self,
+        colour: Option<Color>,
+        palette: &Palette,
+        sizes: Sizes,
+    ) -> (Option<Button>, Vec<Wrong>) {
+        let mut wrong = Vec::new();
         let face = match (given(self.icon), self.glyph.map(|g| g.0)) {
             (Some(icon), None) => {
                 if self.font.is_some() || self.color.is_some() {
-                    return Err("font and color are for a glyph, not an icon".into());
+                    let key = if self.font.is_some() { "font" } else { "color" };
+                    wrong.push((
+                        Some(key),
+                        "font and color are for a glyph, not an icon",
+                        false,
+                    ));
                 }
-                ButtonFace::Icon(icon)
+                Some(ButtonFace::Icon(icon))
             }
             (None, Some(text)) if !text.trim().is_empty() => {
                 let (mut font, mut color) = defaults::button_glyph(palette, sizes);
                 if let Some(own) = self.font {
                     own.set(&mut font);
                 }
-                if let Some(own) = self.color {
-                    color = palette
-                        .get(own.get_ref())
-                        .map_err(|e| format!("color: {e}"))?;
-                }
-                ButtonFace::Glyph { text, font, color }
+                color = colour.unwrap_or(color);
+                Some(ButtonFace::Glyph { text, font, color })
             }
-            _ => return Err("expected either icon or glyph".into()),
+            (icon, glyph) => {
+                let both = icon.is_some() && glyph.is_some();
+                let key = both.then_some("glyph");
+                wrong.push((key, "expected either icon or glyph", !both));
+                None
+            }
         };
         let left = match (given(self.command), self.menu) {
-            (Some(command), None) => LeftClick::Run(command),
-            (None, Some(FileButtonMenu::Apps)) => LeftClick::Apps,
-            (Some(_), Some(_)) => return Err("command and menu exclude each other".into()),
-            (None, None) => return Err("expected a command or a menu".into()),
+            (Some(command), None) => Some(LeftClick::Run(command)),
+            (None, Some(FileButtonMenu::Apps)) => Some(LeftClick::Apps),
+            (Some(_), Some(_)) => {
+                wrong.push((Some("menu"), "command and menu exclude each other", false));
+                None
+            }
+            (None, None) => {
+                wrong.push((None, "expected a command or a menu", true));
+                None
+            }
         };
-        Ok(Button {
+        let button = face.zip(left).map(|(face, left)| Button {
             face,
             left,
             middle_command: given(self.middle_command),
@@ -48,7 +75,8 @@ impl FileButton {
             scroll_up_command: given(self.scroll_up_command),
             scroll_down_command: given(self.scroll_down_command),
             tooltip: self.tooltip.unwrap_or_default(),
-        })
+        });
+        (button, wrong)
     }
 }
 
@@ -57,38 +85,57 @@ impl Reader<'_> {
         &self,
         tables: BTreeMap<String, Spanned<FileButton>>,
         target: &mut BTreeMap<String, Button>,
-    ) -> Result<(), Invalid> {
+    ) {
         for (name, button) in tables {
-            let at = button.span().start;
-            let button = if valid_name(&name) {
-                button.into_inner().resolve(&self.palette, self.sizes)
-            } else {
-                Err("a name is letters, digits, \"-\" and \"_\"".to_owned())
-            };
-            let button = button.map_err(|e| self.invalid(at, format!("button.{name}: {e}")))?;
-            target.insert(name, button);
+            let at = button.span();
+            let key = format!("button.{name}");
+            if !valid_name(&name) {
+                let at = self.key_span(&["button", &name]).unwrap_or(at);
+                let what = "a name is letters, digits, \"-\" and \"_\"".into();
+                self.mistake(at, &key, what);
+                continue;
+            }
+            let button = button.into_inner();
+            let colour = button
+                .color
+                .as_ref()
+                .and_then(|value| self.lookup(&format!("{key}.color"), value));
+            let (button, wrong) = button.resolve(colour, &self.palette, self.sizes);
+            // What is not there may have been taken out as wrong.
+            let faulty = self.faulty(&["button", &name]);
+            for (field, what, absent) in wrong {
+                if absent && faulty {
+                    continue;
+                }
+                let span = field.and_then(|field| self.key_span(&["button", &name, field]));
+                self.mistake(span.unwrap_or_else(|| at.clone()), &key, what.into());
+            }
+            if let Some(button) = button {
+                target.insert(name, button);
+            }
         }
-        Ok(())
     }
 
     /// The names of a "button:A,B", each of which must be a button.
     pub(super) fn button_names(
         &self,
         key: &str,
-        at: usize,
+        at: Range<usize>,
         list: &str,
         buttons: &BTreeMap<String, Button>,
-    ) -> Result<Vec<String>, Invalid> {
-        list.split(',')
-            .map(|name| {
-                let name = name.trim();
-                if buttons.contains_key(name) {
-                    Ok(name.to_owned())
-                } else {
-                    let what = format!("{key}: no [button.{name}]");
-                    Err(self.invalid(at, what))
+    ) -> Vec<String> {
+        let names = list.split(',').map(str::trim);
+        names
+            .inspect(|name| {
+                // One whose table is wrong has had its message.
+                if !buttons.contains_key(*name) && !self.defined("button", name) {
+                    let known = buttons.keys().map(String::as_str);
+                    let help =
+                        nearest(name, known).map(|meant| Help::Meant(format!("{BUTTON}{meant}")));
+                    self.mistake_with(at.clone(), key, format!("no [button.{name}]"), help);
                 }
             })
+            .map(str::to_owned)
             .collect()
     }
 }

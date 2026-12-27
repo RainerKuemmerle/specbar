@@ -775,8 +775,8 @@ mod round {
                 let (width, height) = (both.width, both.height);
                 for (x, y) in [
                     (width / 2, height / 2),
-                    (width / 2, height - 6),
-                    (6, height / 2),
+                    (width / 2, height - 2 - border_pixels),
+                    (border_pixels + 1, height / 2),
                 ] {
                     assert_eq!(pixel(&both, x, y), [255; 4], "{scale} {radius} {x},{y}");
                 }

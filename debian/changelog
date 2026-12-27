@@ -1,3 +1,37 @@
+specbar (0.2.0) unstable; urgency=medium
+
+  * Round corners: radius in [background.NAME], for boxes, cells, the bar,
+    tooltips, menus, the calendar, panels and the on-screen display. Without
+    it everything looks as before.
+  * All mistakes of the configuration are told at once, each with its line, a
+    mark under the wrong part and often what was meant.
+  * specbar --check [-c FILE] only checks a file, and also warns of what has
+    no effect.
+  * A running bar that gets a bad file shows a small warning sign with the
+    first mistake as its tooltip. A new colour of themes, alert, is for it. A
+    click on the sign opens a window with all mistakes, which follows the file
+    and closes once it is right.
+  * A JSON schema of the configuration for editors, installed by the package.
+  * A middle click on the clock opens three months, a right click the whole
+    year; they fit themselves to the screen. middle_command and right_command
+    in [clock] choose otherwise, with "calendar", "calendar:3", "calendar:12",
+    a command or "". These two buttons did nothing before: also with a command
+    of your own on the left click they now open the calendar unless you set
+    them.
+  * The battery that specbar draws can lie on its side: orientation =
+    "horizontal" in [battery], with the cap on the right, filled from left to
+    right.
+  * The on-screen display can also show mains power being connected and
+    disconnected ("power" in [osd] show, with the drawn battery) and a switch
+    of the keyboard layout ("keyboard-layout", with the fork of labwc). Both
+    are off unless turned on, and need no item on the bar.
+  * The on-screen display no longer appears at login, or when headphones are
+    plugged in, because the stored volume is restored a moment later.
+  * A further example configuration, examples/icons.toml, with glyphs of your
+    own wherever the bar takes them.
+
+ -- Rainer Kuemmerle <rainer.kuemmerle@gmail.com>  Sun, 27 Dec 2026 18:47:48 +0100
+
 specbar (0.1.0) unstable; urgency=medium
 
   * A bar on any edge of every monitor, sharp at fractional scales. One

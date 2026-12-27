@@ -37,7 +37,7 @@ body:
     attributes:
       label: Output of `specbar --info`
       description: |
-        Run it in a terminal of the session where the problem is, with the same `-c FILE` if you use one. It starts no second bar. Your home directory is shown as `~`; the names of your scripts are in it.
+        Run it in a terminal of the session where the problem is, with the same `-c FILE` if you use one. It starts no second bar. Your home directory is shown as `~`; the names of your scripts are in it. For a problem with the configuration, `specbar --check` says more about the file.
         If your specbar does not know `--info`, give its version or commit and your compositor instead.
       render: text
     validations:

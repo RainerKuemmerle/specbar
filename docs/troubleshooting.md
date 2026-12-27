@@ -23,43 +23,57 @@ labwc IPC (window list, keyboard layouts): LABWC_IPC_SOCK not set
 
 Run it in a terminal of the same session, with the same `-c FILE` if you use one, and add its output
 to a [report of a problem](https://github.com/RainerKuemmerle/specbar/issues/new/choose). Your home directory is shown as `~`; names of your scripts are in it.
-Its status is 1 if the configuration is bad, so it also checks a file: `specbar --info -c new.toml`.
+Its status is 1 if the configuration is bad. To check only the file, run
+[`specbar --check`](configuration.md#checking-the-configuration).
 
 ## It does not start
 
 The exit status is 1, or 2 for wrong arguments.
 
+Mistakes of the configuration and of theme files are told
+[all at once](configuration.md#checking-the-configuration), each like this:
+
+```
+FILE:LINE:COLUMN: error: KEY: what is wrong
+  LINE | the line of the file
+       |        ^^^^^
+   = did you mean "name"?
+```
+
+A syntax error, such as a missing quote or bracket, is told alone: nothing after it can be read.
+In the table is what follows `error: `.
+
 | Message | What to do |
 |---|---|
 | `unexpected argument: X`, `-c needs a path` | `specbar --help` lists the options |
-| `FILE: TOML parse error at line N, column M` … `unknown field` | A key that does not exist; the message lists those that do. See the [configuration guide](configuration.md) |
-| `FILE: TOML parse error` … with another reason | The line shown has a syntax error, a value of the wrong type or out of range, an invalid colour, font, time format or action |
-| `FILE: line N: KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |
-| `FILE: line N: panel.items: no [button.NAME]`, `… launcher.apps: no [button.NAME]` | A `"button:…"` names a button that has no table |
-| `FILE: line N: button.NAME: expected either icon or glyph`, `… expected a command or a menu` | A button needs one picture, and a `command` or `menu = "apps"` |
-| `FILE: line N: button.NAME: command and menu exclude each other` | Remove one of the two |
-| `FILE: line N: button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
-| `FILE: line N: button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
-| `FILE: line N: panel.items: unknown item "X", …` | The message lists the items there are |
-| `FILE: line N: theme: unknown theme "X": …` | Use a built-in name, or put `themes/X.toml` beside the configuration file |
-| `FILE: theme …/themes/X.toml: …` | The theme file has a mistake, or a key other than `base`, `light`, `accent` and `[palette]`; the message says which |
-| `FILE: line N: KEY: unknown colour "X"` | No theme or `[palette]` entry has that name. `accent = "mauve"` needs a Catppuccin theme |
-| `FILE: line N: palette.X: the names refer to each other in a circle` | A name, through others, stands for itself |
-| `FILE: line N: palette.X: a name is a-z, digits, "-" and "_"` | Rename it |
-| `FILE: line N: palette: more than 256 names` | Remove some |
-| `FILE: line N: panel.items: no [script.NAME]` | A `"script:…"` names a script that has no table |
-| `FILE: line N: script.NAME: expected exec` | A script needs a command |
-| `FILE: line N: script.NAME: timeout is for a script with an interval` | Remove `timeout`, or set `interval` |
-| `FILE: line N: script.NAME: expected an icon or glyphs, not both` | Remove one |
-| `FILE: line N: script.NAME: a name is letters, digits, "-" and "_"` | Rename the script |
-| `FILE: line N: launcher.terminal: expected a program` | The list must not be empty |
-| `FILE: line N: language: expected a code such as "de" or "pt_BR", not "X"` | Give a two or three letter code, or `""` for the session's [language](configuration.md#language) |
-| `FILE: line N: clock.lines: expected 1 to 4 lines` | Give one to four lines |
-| `FILE: line N: KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |
-| `FILE: line N: KEY: unknown locale "NAME"` | Name it as glibc does, such as `de_DE` or `en_GB` |
-| `FILE: line N: calendar.clocks: expected at most 8 clocks` | Remove some |
-| `FILE: No such file or directory` | The file given with `-c` does not exist |
-| `FILE: not a regular file`, `FILE: larger than 1048576 bytes`, `FILE: Permission denied` | The configuration file cannot be read |
+| `KEY: unknown key "X"` | No such key in that table. The message says which key is meant, which table has it, or lists the keys. See the [configuration guide](configuration.md) |
+| `KEY: expected a whole number, not a string` and the like | The value is of the wrong kind |
+| `KEY: N is not within LOW to HIGH`, `KEY: unknown value "X"`, `KEY: invalid …` | A number out of range, or a word, colour, font, time format or action that there is not |
+| `KEY: no background "NAME"` | Define `[background.NAME]`, use a built-in name, or `"none"` |
+| `panel.items: no [button.NAME]`, `launcher.apps: no [button.NAME]` | A `"button:…"` names a button that has no table |
+| `button.NAME: expected either icon or glyph`, `expected a command or a menu` | A button needs one picture, and a `command` or `menu = "apps"` |
+| `button.NAME: command and menu exclude each other` | Remove one of the two |
+| `button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
+| `button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
+| `panel.items: unknown item "X", …` | The message lists the items there are |
+| `theme: unknown theme "X": …` | Use a built-in name, or put `themes/X.toml` beside the configuration file |
+| `KEY: unknown colour "X"` | No theme or `[palette]` entry has that name. `accent = "mauve"` needs a Catppuccin theme |
+| `palette.X: the names refer to each other in a circle` | A name, through others, stands for itself |
+| `palette.X: a name is a-z, digits, "-" and "_"` | Rename it |
+| `palette: more than 256 names` | Remove some |
+| `panel.items: no [script.NAME]` | A `"script:…"` names a script that has no table |
+| `script.NAME: expected exec` | A script needs a command |
+| `script.NAME: timeout is for a script with an interval` | Remove `timeout`, or set `interval` |
+| `script.NAME: expected an icon or glyphs, not both` | Remove one |
+| `script.NAME: a name is letters, digits, "-" and "_"` | Rename the script |
+| `launcher.terminal: expected a program` | The list must not be empty |
+| `language: expected a code such as "de" or "pt_BR", not "X"` | Give a two or three letter code, or `""` for the session's [language](configuration.md#language) |
+| `clock.lines: expected 1 to 4 lines` | Give one to four lines |
+| `KEY: unknown time zone "NAME"` | Use a name of the tz database, such as `Europe/Berlin` (`timedatectl list-timezones` lists them), or `"local"`. If every name is unknown, install the database (`tzdata`) |
+| `KEY: unknown locale "NAME"` | Name it as glibc does, such as `de_DE` or `en_GB` |
+| `calendar.clocks: expected at most 8 clocks` | Remove some |
+| `No such file or directory` | The file given with `-c` does not exist |
+| `not a regular file`, `larger than 1048576 bytes`, `not UTF-8`, `Permission denied` | The configuration file cannot be read |
 | `cannot connect to the Wayland compositor: …` | Start it inside a Wayland session (`WAYLAND_DISPLAY` set) |
 | `the compositor does not offer NAME` | specbar needs `wl_compositor`, `wl_shm` and `zwlr_layer_shell_v1`. Compositors without layer shell, such as GNOME's, cannot run it |
 | `lost the Wayland connection: …` | The compositor ended, or reported a protocol error. In the second case please report the line |
@@ -84,9 +98,12 @@ tray appears, as most do.
 
 ## A change of the configuration does not show
 
+A small warning sign at the start of the bar says that the saved file has a mistake. Rest the
+pointer on it for the first one, and run `specbar --check` for all of them.
+
 | Message | What to do |
 |---|---|
-| `FILE: …` as in [the table above](#it-does-not-start) | The saved file has a mistake: the bar keeps what it had. Correct it and save |
+| `FILE:LINE:COLUMN: error: …` as [above](#it-does-not-start) | The saved file has a mistake: the bar keeps what it had. Correct it and save |
 | `cannot watch DIR: …` | That directory cannot be watched, for instance because it is not readable or `fs.inotify.max_user_watches` is used up. Restart specbar to apply changes made there |
 | `cannot watch the configuration: …; changes need a restart` | inotify failed, often `fs.inotify.max_user_instances` is used up |
 

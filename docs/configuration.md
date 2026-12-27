@@ -89,9 +89,12 @@ locale = "de_DE"
 Save the file and the bar follows, within about a second. Nothing is polled: specbar is told of
 changes by the kernel.
 
-- A save with a mistake changes nothing. The mistake is named once on standard error (in the log,
-  if you [start it from labwc](switching.md#4-make-specbar-start-with-the-session)); the bar itself
-  shows no sign. Save a correct file and it applies.
+- A save with a mistake changes nothing, but each bar shows a small warning sign at its start, over
+  whatever is there. Its tooltip names the first mistake; all of them are printed once on standard
+  error (in the log, if you
+  [start it from labwc](switching.md#4-make-specbar-start-with-the-session)). Save a correct file,
+  and it applies and the sign goes. The same holds for a theme file in use. The sign's colour is
+  the role `alert` of the [theme](#palette).
 - The file, or a directory on the way to it, may be a symbolic link: it counts when the link
   is pointed somewhere else.
 - A file that is created later counts, also in a directory that did not exist yet. A removed
@@ -103,6 +106,47 @@ changes by the kernel.
   specbar after that.
 - Desktop files, icon themes and fonts are not watched. Desktop files named in `launcher.apps`
   are read again at the next change of the configuration; a newly installed font needs a restart.
+
+## Checking the configuration
+
+```sh
+specbar --check               # the file that specbar would read
+specbar --check -c new.toml   # another one
+```
+
+This checks the file and nothing else: no bar starts, no compositor or D-Bus is needed, no command
+runs and nothing is written. All mistakes are told at once, in the order of their lines, each with
+the file, line and column, the key, the line itself with a mark under the wrong part, and what is
+expected or was perhaps meant. At most 20 are printed; how many more there are is said. After a
+syntax error only that one is told. Messages are in English.
+
+Without mistakes it also warns of what stops nothing but is probably not wanted: a button, script
+or background that nothing uses, a launcher entry, icon theme or font that is not installed, and a
+setting that has no effect beside another one.
+
+| Status | Meaning |
+|---|---|
+| 0 | No mistake; there may be warnings |
+| 1 | A mistake |
+| 2 | Wrong arguments |
+| 3 | Warnings and no mistake, only with `--warnings-status` |
+
+For a configuration that is generated: `specbar --check -c new.toml && mv new.toml config.toml`.
+Mistakes are coloured on a terminal, unless `NO_COLOR` is set or `TERM` is `dumb`.
+
+### In the editor
+
+The package installs a [JSON schema](../schema/specbar.schema.json) of the file as
+`/usr/share/specbar/specbar.schema.json`. Editors that use
+[Taplo](https://taplo.tamasfe.dev/), such as VS Code with Even Better TOML, complete keys and
+mark mistakes while you type if the first line of your file is:
+
+```toml
+#:schema file:///usr/share/specbar/specbar.schema.json
+```
+
+This has not been tried in an editor. A schema cannot know whether a button, background or colour
+that you name exists; `--check` does.
 
 ## `[[monitor]]`
 
@@ -217,6 +261,7 @@ uses it:
 | `active`, `active-border` | `accent 50`, `highlight-border 50` | The focused window, today |
 | `grid` | `#808080 35` | Lines of the calendar, the empty part of the volume's sliders and of the on-screen display's level |
 | `good`, `warning`, `critical` | `#008000`, `#ffa500`, `#ff0000` | The battery; `warning` also the microphone in use, and a volume above 100 % on the on-screen display |
+| `alert` | `warning` | The sign for a configuration with a mistake |
 | `weekend` | `#e78284` | Weekend days |
 
 The Catppuccin themes also have Catppuccin's names: `rosewater`, `flamingo`, `pink`, `mauve`,

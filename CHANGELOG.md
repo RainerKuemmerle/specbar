@@ -4,6 +4,12 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- All mistakes of the configuration are told at once, each with its line, a mark under the wrong
+  part and often what was meant.
+- `specbar --check [-c FILE]` only checks a file, and also warns of what has no effect.
+- A running bar that gets a bad file shows a small warning sign with the first mistake as its
+  tooltip. A new colour of themes, `alert`, is for it.
+- A JSON schema of the configuration for editors, installed by the package.
 - A middle click on the clock opens three months, a right click the whole year; they fit
   themselves to the screen. `middle_command` and `right_command` in `[clock]` choose otherwise,
   with `"calendar"`, `"calendar:3"`, `"calendar:12"`, a command or `""`. These two buttons did

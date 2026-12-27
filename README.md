@@ -47,6 +47,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Application menu**, if a button asks for it (`menu = "apps"`): the installed applications by
   category, search by typing, and lock, log out, suspend, restart and shut down as commands of
   your own ([`[app_menu]`](docs/configuration.md#app_menu)).
+- **A mistake in the configuration** is shown with its line, and a running bar keeps its settings
+  and says so with a small sign.
 - **Buttons** of your own, an icon or glyph and a command, among the launcher icons or in boxes
   anywhere in the bar.
 - **Taskbar** with one icon per window. Click to focus or minimize, middle click to close, right
@@ -134,6 +136,7 @@ screenshots, on one machine:
 - All four edges at scales 1 and 1.5, popups also on small outputs
 - Outputs coming and going, reloading, the `[[monitor]]` sections, services restarting
 - The restart after a crash, provoked by signals
+- `--check` and the sign for a mistake in the configuration
 - Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
   growth ([numbers](docs/performance.md))
 - sway 1.12, niri 26.04 and Wayfire 0.10.1 run it
@@ -158,6 +161,7 @@ screenshots, on one machine:
 
 **Not tried at all:**
 
+- The JSON schema in an editor
 - Hyprland, river and other compositors
 - Weeks of running, touch, a machine with two batteries
 - Themes on a real screen: they were checked by screenshots and calculated contrast
@@ -165,7 +169,6 @@ screenshots, on one machine:
 
 **Known limits:**
 
-- A mistake in a saved configuration is only named on standard error, not on the bar
 - What does not fit on the bar is cut off at the end; below a `size` of 24 text may be cut
 - The search of the application menu takes no input methods (IBus, Fcitx) and does not ignore
   accents
@@ -288,6 +291,8 @@ programs and fonts it expects.
 [examples/icons.toml](examples/icons.toml) has glyphs of your own for the battery, the volume
 and the other icons (needs a Nerd Font). specbar reads the file when it
 starts and again [whenever it changes](docs/configuration.md#changing-it-while-specbar-runs).
+[`specbar --check`](docs/configuration.md#checking-the-configuration) names all mistakes of a file
+without starting a bar; a JSON schema helps your editor while you write it.
 [Switching](docs/switching.md) says how to try it beside your bar.
 
 ## Documentation

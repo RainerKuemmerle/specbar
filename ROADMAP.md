@@ -10,32 +10,6 @@ feature in [specs/](specs/), and is taken out here. What works today is under "S
 
 Ideas and reports are welcome as [issues](https://github.com/RainerKuemmerle/specbar/issues).
 
-## M28: Better checking of the configuration
-
-A mistake in the file is easy to find and to correct. Today specbar stops at the first mistake; those
-in the form of the file are shown with the line and a mark below it, those in the meaning (an unknown
-item, background or theme) only with the line number; and a running bar reports a bad file only on
-standard error, which hardly anybody sees.
-
-- [ ] All mistakes of a file at once, in the order of its lines, not only the first. After a syntax
-      error, which leaves the rest unreadable, only that one
-- [ ] Every mistake looks the same: file, line and column, the key, the line itself with a mark under
-      the wrong part, and what is expected. Also in theme files, `[[monitor]]` and `[script.NAME]`
-- [ ] "Did you mean": the nearest name for a mistyped key, item, background, colour or theme, and no
-      suggestion where nothing is near. The long lists of possible names only without a suggestion
-- [ ] `specbar --check [-c FILE]` only checks, without a bar or a compositor: status 0 or 1, for
-      editors, scripts and configurations that are generated. `--info` uses the same check
-- [ ] Warnings, which stop nothing: a button, script or background that nothing uses, a launcher entry,
-      icon theme or font that does not exist, a setting without effect beside another one. `--check`
-      shows them, and a status for "only warnings" can be asked for
-- [ ] A running bar that gets a bad file keeps its settings, as today, and says so on the screen: a
-      small sign on the bar with the first mistake as its tooltip, gone once the file is right
-- [ ] A JSON schema of the file, made from the code or tested against it, so that editors (Taplo,
-      Even Better TOML) complete keys and mark mistakes while typing; in the package and in the guide
-- [ ] Colours in the output only on a terminal, and not with `NO_COLOR`
-- [ ] Tests of the messages, a table of mistakes with the expected output, guide and troubleshooting,
-      translations for what the bar shows, changelog
-
 ## M29: Rounded corners
 
 Boxes, cells and popups can have round corners, as many desktops and themes do.

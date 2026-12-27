@@ -40,3 +40,17 @@ other, or that `timeout` needs an `interval`.
 
 Case and `-`/`_` first, then a restricted Damerau-Levenshtein distance of at most 0 to 3 by the
 length of the word. A key that is known in another table is named with that table.
+
+## Cost
+
+Release build, one machine: the binary grew from 9.45 to 9.75 MB. A start without a compositor
+(the program, reading the configuration, failing to connect) takes 5.0 instead of 4.8 ms with
+`examples/config.toml` and 6.1 instead of 5.9 ms with `examples/tint2.toml`, median of 200.
+`--check` of the latter takes 25 ms, for the fonts. Memory of a running bar in the rig is the
+same, within what two runs of one build differ by.
+
+## Old against new
+
+525 good files (examples, guide, themes and generated ones) gave the same configuration before and
+after, except for the new `alert_color`. Of 1823 good and bad files the status of `--info -c` was
+the same for every one.

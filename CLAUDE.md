@@ -152,6 +152,7 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
 
 - `src/main.rs`: arguments, configuration, exit status
 - `src/lib.rs`: startup inside `zruntime::block_on`, signals
+- `src/check.rs`: `--check` and its statuses; `--info` uses the same check
 - `src/info.rs`: what `--info` prints, without a bar or the loop; a protocol or service that the
   bar starts to use gets a line there
 - `src/supervise.rs`: the process the user starts, which runs the bar as a child and starts it
@@ -167,7 +168,12 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   every default (also those of `[button.NAME]` and `[script.NAME]`), `tables.rs` and `values.rs`
   the file as written (serde). `read/` reads and checks: `mod.rs` has the entry points and calls
   one method of `Reader` per table, in the order in which mistakes are reported; the other files
-  there hold those methods, by kind
+  there hold those methods, by kind. `form.rs` finds every mistake of form, `report.rs` collects
+  and prints them, `suggest.rs` is "did you mean", `shape.rs` says which keys the types read.
+  `read/warn.rs` has the warnings, `read/check.rs` the check
+- `schema/specbar.schema.json`: for editors, made by `tests/schema.rs`
+  (`SCHEMA_WRITE=1 cargo test --test schema` after a change of a key, a kind, a range or the
+  guide's words)
 - `src/sizes.rs`: the one rule for sizes that follow `panel.size`, and fitting a clock line to a
   narrow bar. A new length or font on the bar gets its default through `Sizes` in
   `Config::themed`, is commented out in `examples/config.toml` (a font there is given without a
@@ -304,6 +310,13 @@ Add an `Item` to `config/types.rs` (and its name to `ITEMS`) with its table (its
 defaults in `defaults.rs`, its keys in `tables.rs`, its reading in `read/`), give it a length and
 a draw arm in `layout.rs` (registering a `Target` per clickable part), and handle its clicks in `App::click`. Set
 `App::dirty` when its state changes; bars are redrawn only if their scene differs.
+A mistake of a key is reported with `Reader::mistake` or `mistake_with` at the span of the value
+(or the key) and the method goes on with the default; never return early, and report nothing that
+only follows from another mistake. A warning is added in `read/warn.rs`: only for what differs from
+the default, and none for the examples or the guides (`tests/check.rs`). New messages get an
+example in `tests/data/mistakes/` (`CHECK_WRITE=1` writes the expected output) if they look new, a
+row in `docs/troubleshooting.md`, and the schema is written again.
+
 A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a
 `Part`. Name things that can
 move, such as windows, by identity and never by position.

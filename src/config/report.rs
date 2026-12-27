@@ -409,7 +409,13 @@ fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>, Range<usiz
     let mut cells: Vec<(char, usize, usize, bool)> = Vec::new();
     let mut column = 0;
     let mut mark: Option<Range<usize>> = None;
+    // When to let go of what is too far before the mark to be shown: a line can be a megabyte.
+    let mut most = 4 * WIDTH;
     for (at, c) in line.char_indices() {
+        if mark.is_none() && column > WIDTH && cells.len() >= most {
+            cells.retain(|cell| cell.1 + BEFORE >= column);
+            most = (2 * cells.len()).max(4 * WIDTH);
+        }
         let (c, width) = match c {
             '\t' => (' ', 4 - column % 4),
             c if unsafe_for_terminal(c) => ('\u{fffd}', 1),
@@ -550,6 +556,24 @@ mod tests {
             column > mark.start
         });
         assert_eq!(marked, Some('Z'), "{shown} {mark:?}");
+    }
+
+    #[test]
+    fn what_comes_before_a_mark_far_along_is_that_much() {
+        // Letting go of what is not shown changes nothing of what is.
+        for length in [95, 96, 383, 384, 385, 10_000] {
+            for fill in ["a", "日", "e\u{301}", "\t"] {
+                let text = format!("{}XY", fill.repeat(length));
+                let (shown, mark) = of(&text, "XY");
+                assert!(shown.ends_with("XY"), "{fill} {length}: {shown}");
+                let wide: usize = shown.chars().map(columns).sum();
+                assert_eq!(mark, wide - 2..wide, "{fill} {length}: {shown}");
+                assert!(wide <= WIDTH + 1, "{fill} {length}: {wide}");
+                if wide > WIDTH / 2 && shown.starts_with('…') {
+                    assert_eq!(mark.start, BEFORE + 1, "{fill} {length}: {shown}");
+                }
+            }
+        }
     }
 
     #[test]

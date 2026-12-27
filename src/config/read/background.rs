@@ -26,6 +26,7 @@ impl FileBackground {
         let hover = over("hover", self.hover, normal);
         Background {
             border_width: self.border_width.map_or(Background::BORDER_WIDTH, |w| w.0),
+            radius: self.radius.map_or(0, |r| r.0),
             normal,
             hover,
             pressed: over("pressed", self.pressed, hover),
@@ -87,6 +88,30 @@ mod tests {
         assert_eq!(background.hover.fill, background.normal.fill);
         assert_eq!(background.pressed, background.hover);
         assert_eq!(background.pressed.border, Color::rgb(0xffffff, 100));
+    }
+
+    #[test]
+    fn a_radius_holds_in_every_state() {
+        let config = Config::parse("[background.box]\nfill = \"#000000\"\nradius = 8\n").unwrap();
+        assert_eq!(config.clock.background.unwrap().radius, 8);
+        // as written without one, and in the built-in ones
+        let config = Config::parse("[background.box]\nfill = \"#000000\"\n").unwrap();
+        assert_eq!(config.clock.background.unwrap().radius, 0);
+        assert_eq!(Config::default().tooltip.background.unwrap().radius, 0);
+    }
+
+    #[test]
+    fn a_wrong_radius_is_a_mistake() {
+        for bad in [
+            "radius = 101",
+            "radius = -1",
+            "radius = 1.5",
+            "radius = \"8\"",
+            "hover = { radius = 8 }",
+        ] {
+            let error = Config::parse(&format!("[background.box]\n{bad}\n")).unwrap_err();
+            assert!(error.to_string().contains("radius"), "{bad}: {error}");
+        }
     }
 
     #[test]

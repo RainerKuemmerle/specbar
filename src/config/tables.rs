@@ -422,6 +422,7 @@ pub(super) struct FileBackground {
     pub(super) fill: Option<Spanned<ColorRef>>,
     pub(super) border: Option<Spanned<ColorRef>>,
     pub(super) border_width: Option<Bounded<0, 100>>,
+    pub(super) radius: Option<Bounded<0, 100>>,
     pub(super) hover: FilePaint,
     pub(super) pressed: FilePaint,
 }

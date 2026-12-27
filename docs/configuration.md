@@ -1587,6 +1587,7 @@ launcher icons, tasks, `+N`, workspace boxes and cells, and the clock.
 | `fill` | colour | `"#000000 0"` | `"#202830 90"` | Fill |
 | `border` | colour | `"#000000 0"` | `"#808080"` | Border |
 | `border_width` | integer, 0 to 100 | `1` | `0` | Width of the border in every state |
+| `radius` | integer, 0 to 100 | `0` | `8` | [Round corners](#round-corners): their radius in logical pixels, in every state |
 | `hover.fill` | colour | inherited | `"#cfcfcf 30"` | Fill under the pointer |
 | `hover.border` | colour | inherited | `"#e7e7e7 30"` | Border under the pointer |
 | `pressed.fill` | colour | inherited | `"#cfcfcf 70"` | Fill while pressed |

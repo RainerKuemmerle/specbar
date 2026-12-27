@@ -91,6 +91,12 @@
               }
             },
             "type": "object"
+          },
+          "radius": {
+            "description": "Round corners: their radius in logical pixels, in every state\n\nDefault: 0",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"

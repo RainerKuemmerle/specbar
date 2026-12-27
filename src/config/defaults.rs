@@ -29,6 +29,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
     };
     let box_ = Background {
         border_width: Background::BORDER_WIDTH,
+        radius: 0,
         normal: rest,
         hover: rest,
         pressed: Paint {
@@ -54,6 +55,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
             "item",
             Background {
                 border_width: Background::BORDER_WIDTH,
+                radius: 0,
                 normal: step(0, 0),
                 hover: step(30, 30),
                 pressed: step(70, 70),
@@ -63,6 +65,7 @@ pub(super) fn builtin_backgrounds(palette: &Palette) -> BTreeMap<String, Backgro
             "cell",
             Background {
                 border_width: Background::BORDER_WIDTH,
+                radius: 0,
                 // Quieter than "active", so that the current cell stands out from a hovered one.
                 normal: step(0, 15),
                 hover: step(15, 30),

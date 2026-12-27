@@ -72,6 +72,8 @@ pub enum State {
 pub struct Background {
     /// In logical pixels.
     pub border_width: u32,
+    /// Of the corners, in logical pixels; 0 for square ones.
+    pub radius: u32,
     pub normal: Paint,
     pub hover: Paint,
     pub pressed: Paint,
@@ -86,10 +88,27 @@ impl Background {
         let paint = Paint { fill, border };
         Self {
             border_width: Self::BORDER_WIDTH,
+            radius: 0,
             normal: paint,
             hover: paint,
             pressed: paint,
         }
+    }
+
+    /// How far in from the sides of a box its content has to stay, border included, to be clear
+    /// of the round corners. `short` is the shorter side of the content: a radius larger than the
+    /// box makes a round end, whose curve reaches in no further than that box asks for.
+    pub fn corner_room(&self, short: i32) -> i32 {
+        let border = f64::from(self.border_width);
+        let radius = f64::from(self.radius);
+        if radius <= border {
+            return 0;
+        }
+        // The diagonal of the corner reaches the inner curve.
+        let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+        let full = radius - (radius - border) * diagonal;
+        let round_end = f64::from(short.max(0)) * (std::f64::consts::SQRT_2 - 1.0) / 2.0 + border;
+        full.min(round_end).ceil() as i32
     }
 
     pub const fn paint(&self, state: State) -> Paint {
@@ -104,6 +123,27 @@ impl Background {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn content_keeps_clear_of_round_corners() {
+        let room = |radius, border_width, short| {
+            let background = Background {
+                radius,
+                border_width,
+                ..Background::default()
+            };
+            background.corner_room(short)
+        };
+        assert_eq!(room(0, 1, 100), 0);
+        // no more than the border and the padding of a popup give anyway
+        assert_eq!(room(8, 1, 100), 4);
+        assert_eq!(room(30, 1, 200), 10);
+        assert_eq!(room(8, 0, 100), 3);
+        // a border wider than the radius is square inside
+        assert_eq!(room(2, 3, 100), 0);
+        // one line of text in a pill
+        assert_eq!(room(100, 1, 16), 5);
+    }
 
     #[test]
     fn colours_have_an_optional_opacity() {

@@ -71,3 +71,5 @@ failed_signal = "Script {name} is gestopt door signaal {signal}"
 mistake_kept = "De configuratie bevat een fout: de balk houdt zijn instellingen"
 mistake_more = "Meer fouten: {count}"
 mistake_hint = "Alles bekijken: {command}"
+mistakes_left = { one = "en nog {count} fout", other = "en nog {count} fouten" }
+mistakes_left_least = { one = "en nog minstens {count} fout", other = "en nog minstens {count} fouten" }

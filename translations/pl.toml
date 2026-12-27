@@ -71,3 +71,5 @@ failed_signal = "Skrypt {name} przerwany sygnałem {signal}"
 mistake_kept = "Konfiguracja zawiera błąd: pasek zachowuje swoje ustawienia"
 mistake_more = "Kolejne błędy: {count}"
 mistake_hint = "Aby zobaczyć wszystkie: {command}"
+mistakes_left = { one = "i jeszcze {count} błąd", few = "i jeszcze {count} błędy", many = "i jeszcze {count} błędów" }
+mistakes_left_least = { one = "i jeszcze co najmniej {count} błąd", few = "i jeszcze co najmniej {count} błędy", many = "i jeszcze co najmniej {count} błędów" }

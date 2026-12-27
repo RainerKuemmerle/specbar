@@ -39,6 +39,8 @@ zruntime = { version = "0.2.5", features = ["helper", "signal"] }
 xkbcommon = { version = "0.9", default-features = false }
 
 [dev-dependencies]
+# A terminal of its own, to see the colours of --check.
+rustix = { version = "1.1", features = ["pty"] }
 # For the rig's virtual keyboard (examples/vkeyboard.rs).
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 zbus = { version = "6.8", features = ["p2p"] }

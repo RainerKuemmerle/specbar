@@ -1,0 +1,15 @@
+columns.toml:2:6: error: palette.a: invalid colour "nö-such": expected "#rrggbb [opacity 0-100]" or a name
+  2 |     a = "nö-such"
+    |         ^^^^^^^^^
+columns.toml:3:8: error: palette.漢字: a name is a-z, digits, "-" and "_"
+  3 | "漢字" = "text"
+    |          ^^^^^^
+columns.toml:5:10: error: clock.color: invalid colour "é\u{302} wide 漢字 none": expected "#rrggbb [opacity 0-100]" or a name
+  5 |     color   =   "é̂ wide 漢字 none" # 漢字
+    |                 ^^^^^^^^^^^^^^^^^^
+columns.toml:6:1: error: clock.format: unknown key "format"
+  6 | format = "%H"
+    | ^^^^^^
+   = expected one of background, padding, spacing, color, command, middle_command,
+     right_command, tooltip, timezone, tooltip_timezone, locale, lines, horizontal_lines
+specbar: columns.toml: 4 mistakes

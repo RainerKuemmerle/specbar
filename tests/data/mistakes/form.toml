@@ -1,0 +1,16 @@
+sise = 1
+
+[panel]
+size = "wide"
+widht = 100
+padding = [1]
+position = "middle"
+
+[taskbar]
+size = 3
+
+[volume]
+step = 1000
+
+[clock]
+lines = [{ fnt = "Sans 8", format = "%H" }]

@@ -1,0 +1,21 @@
+parts.toml:2:9: error: button.a: expected either icon or glyph
+  2 | glyph = "g"
+    |         ^^^
+parts.toml:8:11: error: script.a: timeout is for a script with an interval
+  8 | timeout = 3
+    |           ^
+parts.toml:12:19: error: monitor.items: unknown item "trey"
+  12 | items = ["clock", "trey"]
+     |                   ^^^^^^
+   = did you mean "tray"?
+parts.toml:14:1: error: monitor: expected a name or a description
+  14 | [[monitor]]
+     | ^^^^^^^^^^^
+parts.toml:18:16: error: background.box.border_width: -1 is not within 0 to 100
+  18 | border_width = -1
+     |                ^^
+parts.toml:19:11: error: background.box.hover.fil: unknown key "fil"
+  19 | hover = { fil = "text" }
+     |           ^^^
+   = did you mean "fill"?
+specbar: parts.toml: 6 mistakes

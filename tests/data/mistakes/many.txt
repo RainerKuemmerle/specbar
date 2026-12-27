@@ -1,0 +1,102 @@
+many.toml:2:1: error: panel.key0: unknown key "key0"
+  2 | key0 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:3:1: error: panel.key1: unknown key "key1"
+  3 | key1 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:4:1: error: panel.key2: unknown key "key2"
+  4 | key2 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:5:1: error: panel.key3: unknown key "key3"
+  5 | key3 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:6:1: error: panel.key4: unknown key "key4"
+  6 | key4 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:7:1: error: panel.key5: unknown key "key5"
+  7 | key5 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:8:1: error: panel.key6: unknown key "key6"
+  8 | key6 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:9:1: error: panel.key7: unknown key "key7"
+  9 | key7 = 1
+    | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:10:1: error: panel.key8: unknown key "key8"
+  10 | key8 = 1
+     | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:11:1: error: panel.key9: unknown key "key9"
+  11 | key9 = 1
+     | ^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:12:1: error: panel.key10: unknown key "key10"
+  12 | key10 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:13:1: error: panel.key11: unknown key "key11"
+  13 | key11 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:14:1: error: panel.key12: unknown key "key12"
+  14 | key12 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:15:1: error: panel.key13: unknown key "key13"
+  15 | key13 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:16:1: error: panel.key14: unknown key "key14"
+  16 | key14 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:17:1: error: panel.key15: unknown key "key15"
+  17 | key15 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:18:1: error: panel.key16: unknown key "key16"
+  18 | key16 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:19:1: error: panel.key17: unknown key "key17"
+  19 | key17 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:20:1: error: panel.key18: unknown key "key18"
+  20 | key18 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+many.toml:21:1: error: panel.key19: unknown key "key19"
+  21 | key19 = 1
+     | ^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+and 10 more mistakes
+specbar: many.toml: 30 mistakes

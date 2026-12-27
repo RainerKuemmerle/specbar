@@ -140,7 +140,8 @@ impl Reader<'_> {
                 items.push(Item::Buttons(listed.boxes.len() - 1));
             } else if let Some(script) = name.strip_prefix(SCRIPT) {
                 if !config.scripts.contains_key(script) && !self.defined("script", script) {
-                    let known = config.scripts.keys().map(String::as_str);
+                    let known = self.names("script");
+                    let known = known.iter().map(String::as_str);
                     let help =
                         nearest(script, known).map(|meant| Help::Meant(format!("{SCRIPT}{meant}")));
                     self.mistake_with(at, key, format!("no [script.{script}]"), help);
@@ -150,8 +151,10 @@ impl Reader<'_> {
             } else if let Some(&(_, item)) = ITEMS.iter().find(|i| i.0 == name) {
                 items.push(item);
             } else {
-                let buttons = config.buttons.keys().map(|b| format!("{BUTTON}{b}"));
-                let scripts = config.scripts.keys().map(|s| format!("{SCRIPT}{s}"));
+                let buttons = self.names("button").into_iter();
+                let buttons = buttons.map(|b| format!("{BUTTON}{b}"));
+                let scripts = self.names("script").into_iter();
+                let scripts = scripts.map(|s| format!("{SCRIPT}{s}"));
                 let own: Vec<String> = buttons.chain(scripts).collect();
                 let known = ITEMS.iter().map(|i| i.0);
                 let help = nearest(&name, known.clone().chain(own.iter().map(String::as_str)))

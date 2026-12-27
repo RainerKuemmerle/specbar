@@ -1,0 +1,8 @@
+themes/broken.toml:2:8: error: palette.text: invalid colour "#12": expected "#rrggbb [opacity 0-100]"
+  2 | text = "#12"
+    |        ^^^^^
+themes/broken.toml:4:2: error: clock: unknown key "clock"
+  4 | [clock]
+    |  ^^^^^
+   = expected one of base, light, accent, palette
+specbar: theme.toml: 2 mistakes

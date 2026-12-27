@@ -1,0 +1,20 @@
+[panel]
+items = ["clock", "launcher"]
+icon_theme = "specbar-no-such-theme"
+
+[launcher]
+apps = ["specbar-no-such-entry.desktop"]
+
+[button.spare]
+glyph = "s"
+command = "true"
+
+[background.spare]
+fill = "#000000"
+
+[calendar]
+grid = false
+grid_color = "#ffffff"
+
+[tooltip]
+font = "specbar-no-such-font 9"

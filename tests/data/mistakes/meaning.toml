@@ -1,0 +1,13 @@
+theme = "catpuccin-mocha"
+
+[panel]
+items = ["clok", "buton:files", "button:fiels", "script:none"]
+background = "tooltp"
+
+[button.files]
+glyph = "F"
+command = ["a"]
+
+[clock]
+color = "surfce"
+tooltip_timezone = "Europe/Berln"

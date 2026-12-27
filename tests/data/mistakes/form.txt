@@ -1,0 +1,35 @@
+form.toml:1:1: error: sise: unknown key "sise"
+  1 | sise = 1
+    | ^^^^
+   = expected one of language, theme, accent, palette, panel, clock, calendar, launcher,
+     taskbar, tooltip, tray, menu, app_menu, battery, volume, microphone_in_use, brightness,
+     keep_awake, keyboard_layout, media, osd, workspaces, button, script, background, monitor
+form.toml:4:8: error: panel.size: expected a whole number, not a string
+  4 | size = "wide"
+    |        ^^^^^^
+form.toml:5:1: error: panel.widht: unknown key "widht"
+  5 | widht = 100
+    | ^^^^^
+   = did you mean "width"?
+form.toml:6:11: error: panel.padding: expected a list of 2 values, not 1
+  6 | padding = [1]
+    |           ^^^
+form.toml:7:12: error: panel.position: unknown value "middle"
+  7 | position = "middle"
+    |            ^^^^^^^^
+   = expected one of "left", "right", "top", "bottom"
+form.toml:10:1: error: taskbar.size: unknown key "size"
+  10 | size = 3
+     | ^^^^
+   = expected one of background, padding, spacing, task_size, task_min_size, task_padding,
+     task_background, active_background, minimized_background, current_background, icon_asb,
+     active_icon_asb, minimized_icon_asb, mouse_left, mouse_middle, mouse_right,
+     mouse_scroll_up, mouse_scroll_down
+form.toml:13:8: error: volume.step: 1000 is not within 1 to 100
+  13 | step = 1000
+     |        ^^^^
+form.toml:16:12: error: clock.lines.fnt: unknown key "fnt"
+  16 | lines = [{ fnt = "Sans 8", format = "%H" }]
+     |            ^^^
+   = did you mean "font"?
+specbar: form.toml: 8 mistakes

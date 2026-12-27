@@ -1,0 +1,12 @@
+control.toml:2:10: error: panel.items: unknown item "\u{1b}[31mred"
+  2 | items = ["\u001b[31mred"] # �
+    |          ^^^^^^^^^^^^^^^
+   = expected one of "launcher", "taskbar", "tray", "battery", "volume", "microphone-in-use",
+     "brightness", "keep-awake", "keyboard-layout", "media", "workspaces", "clock",
+     "button:NAME", "script:NAME"
+control.toml:3:1: error: panel.a�b: unknown key "a\u{7}b"
+  3 | "a\u0007b" = 1
+    | ^^^^^^^^^^
+   = expected one of position, size, width, items, padding, spacing, background, icon_theme,
+     symbolic_icon_color, hover_icon_asb, pressed_icon_asb
+specbar: control.toml: 2 mistakes

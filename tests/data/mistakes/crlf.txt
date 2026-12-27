@@ -1,0 +1,5 @@
+crlf.toml:3:1: error: panel.sise: unknown key "sise"
+  3 | sise = 2
+    | ^^^^
+   = did you mean "size"?
+specbar: crlf.toml: 1 mistake

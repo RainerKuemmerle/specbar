@@ -1,0 +1,19 @@
+specbar: warnings.toml: no mistakes, 6 warnings
+warnings.toml:3:1: warning: panel.icon_theme: no icon theme "specbar-no-such-theme" is installed
+  3 | icon_theme = "specbar-no-such-theme"
+    | ^^^^^^^^^^
+warnings.toml:6:9: warning: launcher.apps: "specbar-no-such-entry.desktop" cannot be used: No such file or directory (os error 2)
+  6 | apps = ["specbar-no-such-entry.desktop"]
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warnings.toml:8:9: warning: button.spare: is not used: no items or launcher.apps names it
+  8 | [button.spare]
+    |         ^^^^^
+warnings.toml:12:13: warning: background.spare: is not used: no key names it
+  12 | [background.spare]
+     |             ^^^^^
+warnings.toml:17:1: warning: calendar.grid_color: has no effect: calendar.grid is false
+  17 | grid_color = "#ffffff"
+     | ^^^^^^^^^^
+warnings.toml:20:8: warning: tooltip.font: no font of family "specbar-no-such-font": monospace is used
+  20 | font = "specbar-no-such-font 9"
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^

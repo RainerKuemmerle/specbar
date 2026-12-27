@@ -129,7 +129,8 @@ impl Reader<'_> {
             .inspect(|name| {
                 // One whose table is wrong has had its message.
                 if !buttons.contains_key(*name) && !self.defined("button", name) {
-                    let known = buttons.keys().map(String::as_str);
+                    let known = self.names("button");
+                    let known = known.iter().map(String::as_str);
                     let help =
                         nearest(name, known).map(|meant| Help::Meant(format!("{BUTTON}{meant}")));
                     self.mistake_with(at.clone(), key, format!("no [button.{name}]"), help);

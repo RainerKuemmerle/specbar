@@ -163,6 +163,11 @@ fn plain_words(message: &str) -> String {
         };
         return format!("expected {expected}, not {got}");
     }
+    if let Some(rest) = message.strip_prefix("invalid length ")
+        && let Some((got, expected)) = rest.split_once(", expected an array of length ")
+    {
+        return format!("expected a list of {expected} values, not {got}");
+    }
     if let Some(field) = message.strip_prefix("missing field ") {
         return format!("expected the key {field}");
     }
@@ -189,6 +194,14 @@ impl<'a> Reader<'a> {
         let path = [Step::Key(table.to_owned()), Step::Key(name.to_owned())];
         self.tree()
             .is_some_and(|tree| form::spans(tree, &path).is_some())
+    }
+
+    /// The names of the entries of `[table.NAME]`, also of those that are wrong.
+    fn names(&self, table: &str) -> Vec<String> {
+        let entries = self.tree().and_then(|tree| tree.get(table));
+        let entries = entries.and_then(|value| value.get_ref().as_table());
+        let names = entries.into_iter().flat_map(|entries| entries.keys());
+        names.map(|name| name.get_ref().to_string()).collect()
     }
 
     /// Whether something at or below `path` is wrong in its form.

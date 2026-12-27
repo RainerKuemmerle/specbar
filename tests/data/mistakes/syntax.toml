@@ -1,0 +1,6 @@
+[panel]
+size = 30
+items = ["clock"
+
+[clock]
+color = "nope"

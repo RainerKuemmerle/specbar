@@ -1,0 +1,4 @@
+syntax.toml:5:1: error: missing comma between array elements, expected `,`
+  5 | [clock]
+    | ^
+specbar: syntax.toml: 1 mistake

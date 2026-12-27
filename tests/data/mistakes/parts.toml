@@ -1,0 +1,19 @@
+[button.a]
+glyph = "g"
+icon = "i"
+command = "c"
+
+[script.a]
+exec = "c"
+timeout = 3
+
+[[monitor]]
+name = "HDMI-A-1"
+items = ["clock", "trey"]
+
+[[monitor]]
+size = 30
+
+[background.box]
+border_width = -1
+hover = { fil = "text" }

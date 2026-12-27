@@ -1,0 +1,5 @@
+long.toml:2:280: error: panel.items: unknown item "clok"
+  2 | …ck", "clock", "clock", "clock", "clok", "clock", "clock", "clock", "clock", "clock", "clock", "c…
+    |                                  ^^^^^^
+   = did you mean "clock"?
+specbar: long.toml: 1 mistake

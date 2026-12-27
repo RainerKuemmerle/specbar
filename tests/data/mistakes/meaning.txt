@@ -1,0 +1,31 @@
+meaning.toml:1:9: error: theme: unknown theme "catpuccin-mocha"
+  1 | theme = "catpuccin-mocha"
+    |         ^^^^^^^^^^^^^^^^^
+   = did you mean "catppuccin-mocha"?
+meaning.toml:4:10: error: panel.items: unknown item "clok"
+  4 | items = ["clok", "buton:files", "button:fiels", "script:none"]
+    |          ^^^^^^
+   = did you mean "clock"?
+meaning.toml:4:18: error: panel.items: unknown item "buton:files"
+  4 | items = ["clok", "buton:files", "button:fiels", "script:none"]
+    |                  ^^^^^^^^^^^^^
+   = did you mean "button:files"?
+meaning.toml:4:33: error: panel.items: no [button.fiels]
+  4 | items = ["clok", "buton:files", "button:fiels", "script:none"]
+    |                                 ^^^^^^^^^^^^^^
+   = did you mean "button:files"?
+meaning.toml:4:49: error: panel.items: no [script.none]
+  4 | items = ["clok", "buton:files", "button:fiels", "script:none"]
+    |                                                 ^^^^^^^^^^^^^
+meaning.toml:5:14: error: panel.background: no background "tooltp"
+  5 | background = "tooltp"
+    |              ^^^^^^^^
+   = did you mean "tooltip"?
+meaning.toml:9:11: error: button.files.command: expected a string, not a list
+  9 | command = ["a"]
+    |           ^^^^^
+meaning.toml:13:20: error: clock.tooltip_timezone: unknown time zone "Europe/Berln"
+  13 | tooltip_timezone = "Europe/Berln"
+     |                    ^^^^^^^^^^^^^^
+   = did you mean "Europe/Berlin"?
+specbar: meaning.toml: 8 mistakes

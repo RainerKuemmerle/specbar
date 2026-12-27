@@ -1,0 +1,6 @@
+[palette]
+	a = "nö-such"
+"漢字" = "text"
+[clock]
+	color	=	"é̂ wide 漢字 none" # 漢字
+format = "%H"

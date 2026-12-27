@@ -33,6 +33,19 @@ pub enum Help {
     Expected(Vec<String>),
 }
 
+/// The line of a finding as it is shown, with what is wrong in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Code {
+    /// Of the line, from 1.
+    pub number: usize,
+    /// Safe to print, and cut around the mark if it is long.
+    pub line: String,
+    /// What to mark, in the columns of a terminal.
+    pub columns: Range<usize>,
+    /// The same in the bytes of `line`; empty for a mark beyond its end.
+    pub marked: Range<usize>,
+}
+
 /// One mistake or warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
@@ -57,8 +70,9 @@ impl Finding {
         Some((line, column + 1))
     }
 
-    /// The file and the place in it, the key and what is wrong, in one line.
-    fn headline(&self, warning: bool, paint: Paint) -> String {
+    /// The file and the place in it, as far as there are any: `FILE:LINE:COLUMN:`, safe to
+    /// print.
+    pub fn at(&self) -> String {
         let mut at = String::new();
         let path = self.source.as_ref().and_then(|s| s.path.as_ref());
         if let Some(path) = path {
@@ -71,47 +85,77 @@ impl Finding {
                 let _ = write!(at, "{line}:{column}:");
             }
         }
+        clean(&at)
+    }
+
+    /// The key and what is wrong, safe to print and bounded.
+    pub fn words(&self) -> String {
         let mut words = String::new();
         if !self.key.is_empty() {
             let _ = write!(words, "{}: ", self.key);
         }
         words.push_str(&self.what);
+        bounded(&clean(&words), MAX_WORDS)
+    }
+
+    /// The line with what is wrong, for a finding that has a place in a text.
+    pub fn code(&self) -> Option<Code> {
+        let (source, span) = (self.source.as_ref()?, self.span.as_ref()?);
+        let (number, _) = self.position()?;
+        let (line, columns, marked) = excerpt(&source.text, span);
+        Some(Code {
+            number,
+            line,
+            columns,
+            marked,
+        })
+    }
+
+    /// What would help, in words that are safe to print.
+    pub fn hint(&self) -> Option<String> {
+        let help = match self.help.as_ref()? {
+            Help::Meant(name) => format!("did you mean {name:?}?"),
+            Help::KeyOf(table) => format!("it is a key of {table}"),
+            Help::Expected(names) => format!("expected one of {}", names.join(", ")),
+        };
+        Some(clean(&help))
+    }
+
+    /// The file and the place in it, the key and what is wrong, in one line.
+    fn headline(&self, warning: bool, paint: Paint) -> String {
+        let at = self.at();
         let kind = if warning {
             paint.wrap("1;33", "warning:")
         } else {
             paint.wrap("1;31", "error:")
         };
-        let words = bounded(&clean(&words), MAX_WORDS);
+        let words = self.words();
         if at.is_empty() {
             format!("{kind} {words}")
         } else {
-            format!("{} {kind} {words}", paint.wrap("1", &clean(&at)))
+            format!("{} {kind} {words}", paint.wrap("1", &at))
         }
     }
 
     fn write(&self, out: &mut String, warning: bool, paint: Paint) {
         out.push_str(&self.headline(warning, paint));
         out.push('\n');
-        if let (Some(source), Some(span)) = (&self.source, &self.span)
-            && let Some((line, _)) = self.position()
-        {
-            let (shown, mark) = excerpt(&source.text, span);
-            let number = line.to_string();
+        if let Some(code) = self.code() {
+            let number = code.number.to_string();
             let gutter = " ".repeat(number.len());
-            let code = if warning { "1;33" } else { "1;31" };
-            let _ = writeln!(out, "  {number} | {shown}");
-            let marks = paint.wrap(code, &"^".repeat(mark.len()));
-            let _ = writeln!(out, "  {gutter} | {}{marks}", " ".repeat(mark.start));
+            let colour = if warning { "1;33" } else { "1;31" };
+            let _ = writeln!(out, "  {number} | {}", code.line);
+            let marks = paint.wrap(colour, &"^".repeat(code.columns.len()));
+            let _ = writeln!(
+                out,
+                "  {gutter} | {}{marks}",
+                " ".repeat(code.columns.start)
+            );
         }
-        if let Some(help) = &self.help {
-            let help = match help {
-                Help::Meant(name) => format!("did you mean {name:?}?"),
-                Help::KeyOf(table) => format!("it is a key of {table}"),
-                Help::Expected(names) => format!("expected one of {}", names.join(", ")),
-            };
+        if let Some(help) = self.hint() {
             // Long lists are wrapped.
             let mut line = "   =".to_owned();
-            for word in clean(&help).split(' ') {
+            for word in help.split(' ') {
                 if line.chars().count() + word.chars().count() >= WIDTH {
                     out.push_str(&line);
                     out.push('\n');
@@ -352,9 +396,9 @@ fn columns(c: char) -> usize {
     }
 }
 
-/// The line of `span` as it is shown, and the columns of it to mark. Tabs are spaces, what a
-/// terminal must not get is replaced, and a long line is cut around the mark.
-fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>) {
+/// The line of `span` as it is shown, the columns of it to mark and the bytes of them. Tabs are
+/// spaces, what a terminal must not get is replaced, and a long line is cut around the mark.
+fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>, Range<usize>) {
     let (_, start) = line_of(text, span.start);
     let rest = &text[start..];
     let line = rest.split('\n').next().unwrap_or(rest);
@@ -371,8 +415,8 @@ fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>) {
             c if unsafe_for_terminal(c) => ('\u{fffd}', 1),
             c => (c, columns(c)),
         };
-        let marked = at >= from && at < to;
-        if marked || at == from {
+        let marked = (at >= from && at < to) || at == from;
+        if marked {
             let range = mark.get_or_insert(column..column);
             range.end = column + width;
         }
@@ -394,7 +438,8 @@ fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>) {
     let mut shown = String::new();
     let mut begun = None;
     let mut end = first;
-    for (c, at, width, _) in &cells {
+    let mut bytes: Option<Range<usize>> = None;
+    for (c, at, width, marked) in &cells {
         if *at < first {
             continue;
         }
@@ -403,22 +448,29 @@ fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>) {
             break;
         }
         begun.get_or_insert(*at);
+        let before = shown.len();
         if *c == ' ' {
             shown.extend(std::iter::repeat_n(' ', *width));
         } else {
             shown.push(*c);
         }
+        if *marked {
+            bytes.get_or_insert(before..before).end = shown.len();
+        }
         end = at + width;
     }
     let begun = begun.unwrap_or(first);
     let cut = usize::from(first > 0);
+    let mut bytes = bytes.unwrap_or(shown.len()..shown.len());
     if cut > 0 {
         shown.insert(0, '…');
+        bytes.start += '…'.len_utf8();
+        bytes.end += '…'.len_utf8();
     }
     let offset = |column: usize| column.saturating_sub(begun) + cut;
     let start = offset(mark.start);
     let stop = offset(mark.end.min(end.max(mark.start + 1))).max(start + 1);
-    (shown, start..stop)
+    (shown, start..stop, bytes)
 }
 
 #[cfg(test)]
@@ -430,7 +482,31 @@ mod tests {
     /// The excerpt of the first `what` in `text`.
     fn of(text: &str, what: &str) -> (String, Range<usize>) {
         let at = text.find(what).unwrap();
-        excerpt(text, &(at..at + what.len()))
+        columns_of(text, &(at..at + what.len()))
+    }
+
+    fn columns_of(text: &str, span: &Range<usize>) -> (String, Range<usize>) {
+        let (shown, columns, _) = excerpt(text, span);
+        (shown, columns)
+    }
+
+    #[test]
+    fn the_marked_bytes_are_those_of_what_is_wrong() {
+        let marked = |text: &str, what: &str| {
+            let at = text.find(what).unwrap();
+            let (shown, _, bytes) = excerpt(text, &(at..at + what.len()));
+            shown[bytes].to_owned()
+        };
+        assert_eq!(marked("\ta\t= xy", "xy"), "xy");
+        assert_eq!(marked("\"日本\" = x", "x"), "x");
+        assert_eq!(marked("a = \"日本\"", "日本"), "日本");
+        assert_eq!(marked("e\u{301} = \u{301}x", "\u{301}x"), "\u{301}x");
+        assert_eq!(marked("a\tb", "\t"), "   ");
+        let long = format!("{}XY{}", "a".repeat(500), "b".repeat(500));
+        assert_eq!(marked(&long, "XY"), "XY");
+        // Beyond the end there is nothing to take.
+        let (shown, _, bytes) = excerpt("a =", &(3..3));
+        assert_eq!(bytes, shown.len()..shown.len());
     }
 
     #[test]
@@ -446,10 +522,10 @@ mod tests {
         // CRLF leaves no carriage return.
         assert_eq!(of("a = x\r\nb = 1\r\n", "x"), shown("a = x", 4..5));
         // A span beyond its line is marked to the line's end.
-        assert_eq!(excerpt("a = [\n1]", &(4..8)), shown("a = [", 4..5));
-        assert_eq!(excerpt("", &(0..0)), shown("", 0..1));
-        assert_eq!(excerpt("a =", &(3..3)), shown("a =", 3..4));
-        assert_eq!(excerpt("é", &(1..2)), shown("é", 0..1));
+        assert_eq!(columns_of("a = [\n1]", &(4..8)), shown("a = [", 4..5));
+        assert_eq!(columns_of("", &(0..0)), shown("", 0..1));
+        assert_eq!(columns_of("a =", &(3..3)), shown("a =", 3..4));
+        assert_eq!(columns_of("é", &(1..2)), shown("é", 0..1));
     }
 
     #[test]
@@ -462,7 +538,7 @@ mod tests {
         assert_eq!(marked, "XY");
         // A mark longer than the line that is shown.
         let text = format!("a = \"{}\"", "x".repeat(1000));
-        let (shown, mark) = excerpt(&text, &(4..text.len()));
+        let (shown, mark) = columns_of(&text, &(4..text.len()));
         assert_eq!(mark.start, 4);
         assert!(mark.end <= shown.chars().count(), "{mark:?} {shown}");
         // Of wide characters too.

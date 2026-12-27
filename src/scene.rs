@@ -65,6 +65,8 @@ pub enum Op {
         rect: Rect,
         paint: Paint,
         border_width: u32,
+        /// Of its corners; 0 for square ones.
+        radius: u32,
     },
     /// An icon filling `rect`, by theme name or path, with two adjustments.
     Icon {
@@ -98,6 +100,19 @@ pub enum Op {
         /// From the top of `rect` to the baseline.
         baseline: i32,
     },
+}
+
+impl Op {
+    /// Where it is drawn.
+    pub fn rect(&self) -> Rect {
+        match self {
+            Self::Box { rect, .. }
+            | Self::Icon { rect, .. }
+            | Self::Image { rect, .. }
+            | Self::Symbol { rect, .. }
+            | Self::Text { rect, .. } => *rect,
+        }
+    }
 }
 
 pub type Scene = Vec<Op>;

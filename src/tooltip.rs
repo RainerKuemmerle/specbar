@@ -116,6 +116,7 @@ pub fn tip(config: &config::Tooltip, text: &str, scale: u32, fonts: &mut Text) -
             },
             paint: background.normal,
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
     for (n, line) in lines.into_iter().enumerate() {

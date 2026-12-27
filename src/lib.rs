@@ -13,6 +13,7 @@ pub mod check;
 pub mod clipboard;
 pub mod clock;
 pub mod config;
+pub mod corners;
 pub mod desktop;
 pub mod error;
 pub mod event_loop;

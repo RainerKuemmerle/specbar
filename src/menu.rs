@@ -167,6 +167,7 @@ pub fn view(
             },
             paint: background.normal,
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
     let line = |top: i32| Rect {
@@ -243,6 +244,7 @@ pub fn view(
                     rect,
                     paint: background.paint(State::Hover),
                     border_width: background.border_width,
+                    radius: background.radius,
                 });
             }
         }
@@ -269,6 +271,7 @@ pub fn view(
                         border: color,
                     },
                     border_width: 1,
+                    radius: 0,
                 });
                 if on {
                     scene.push(Op::Box {
@@ -278,6 +281,7 @@ pub fn view(
                             border: color,
                         },
                         border_width: 0,
+                        radius: 0,
                     });
                 }
             }
@@ -355,6 +359,7 @@ fn separator(config: &config::Menu, rect: Rect) -> Op {
             border: config.disabled_color,
         },
         border_width: 0,
+        radius: 0,
     }
 }
 

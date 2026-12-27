@@ -417,6 +417,7 @@ fn boxed(scene: &mut Scene, rect: Rect, background: Option<Background>, state: S
             rect,
             paint: background.paint(state),
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
 }
@@ -647,6 +648,7 @@ fn table(
                 rect,
                 paint,
                 border_width: hover.border_width.max(u32::from(copied)),
+                radius: hover.radius,
             });
         }
         let color = if !ours {
@@ -677,6 +679,7 @@ fn table(
                 rect,
                 paint,
                 border_width: 0,
+                radius: 0,
             });
         };
         let weekday = (at.weekday_row > 0).then_some(at.weekday_row);

@@ -187,6 +187,7 @@ impl Painter<'_, '_> {
                 border: color,
             },
             border_width: 0,
+            radius: 0,
         });
     }
 }
@@ -329,6 +330,7 @@ pub fn view(looks: Looks<'_>, panel: &Panel, room: i32, scale: u32, fonts: &mut 
             rect: Rect::default(),
             paint: background.normal,
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
     let whole = |top: i32, height: i32| Rect {

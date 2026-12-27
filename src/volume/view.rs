@@ -170,6 +170,7 @@ impl Painter<'_, '_> {
                 border: color,
             },
             border_width: 0,
+            radius: 0,
         });
     }
 
@@ -179,6 +180,7 @@ impl Painter<'_, '_> {
                 rect,
                 paint: background.paint(State::Hover),
                 border_width: background.border_width,
+                radius: background.radius,
             });
         }
     }
@@ -361,6 +363,7 @@ pub fn view(looks: Looks<'_>, page: &Page<'_>, scale: u32, fonts: &mut Text) -> 
             rect: Rect::default(),
             paint: background.normal,
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
     let mut separate = false;

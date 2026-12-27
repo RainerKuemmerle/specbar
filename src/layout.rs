@@ -569,6 +569,7 @@ fn push_box(scene: &mut Scene, background: Option<Background>, rect: Rect, state
             rect,
             paint: background.paint(state),
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
 }
@@ -809,6 +810,7 @@ impl Indicator {
                         border: table.mark_color,
                     },
                     border_width: 0,
+                    radius: 0,
                 });
             }
             let hit = if grid.across == 1 { wide(place) } else { place };

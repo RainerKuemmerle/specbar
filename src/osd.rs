@@ -158,6 +158,7 @@ fn flat(rect: Rect, color: Color) -> Op {
             border: color,
         },
         border_width: 0,
+        radius: 0,
     }
 }
 
@@ -220,6 +221,7 @@ fn background(look: &config::Osd, (width, height): (i32, i32)) -> Scene {
             },
             paint: background.paint(State::Normal),
             border_width: background.border_width,
+            radius: background.radius,
         });
     }
     scene
@@ -447,6 +449,7 @@ mod tests {
                     rect,
                     paint,
                     border_width: 0,
+                    ..
                 } => Some((rect.x, rect.width, paint.fill)),
                 _ => None,
             })

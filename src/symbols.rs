@@ -39,6 +39,11 @@ pub enum Symbol {
     Sun,
     /// Keep-awake: a cup, with steam when it is on.
     Cup(bool),
+    /// The sign that the configuration has a mistake: a triangle with an exclamation mark of
+    /// the colour `mark`.
+    Alert {
+        mark: Color,
+    },
     /// A media player that plays.
     Play,
     /// One that does not.
@@ -100,6 +105,7 @@ pub fn draw(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), symbol: Sym
         Symbol::Lying { percent, sign } => {
             return lying(pixmap, (x, y, w, h), percent, color, sign);
         }
+        Symbol::Alert { mark } => return alert(pixmap, (x, y, w, h), color, mark),
         _ => {}
     }
     let side = w.min(h).max(0) as f32 * SHARE;
@@ -184,6 +190,54 @@ fn outline(sign: Sign, start: f32, side: f32, top: f32, height: f32) -> Option<P
         }
     }
     path.finish()
+}
+
+/// A triangle as large as the rectangle allows, row by row in whole pixels, with an
+/// exclamation mark on it.
+fn alert(pixmap: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), color: Color, mark: Color) {
+    let side = w.min(h);
+    if side < 3 {
+        return;
+    }
+    let paint = |c: Color| {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(c.r, c.g, c.b, c.a);
+        paint.anti_alias = false;
+        paint
+    };
+    let (left, top) = (x + (w - side) / 2, y + (h - side) / 2);
+    let tip = 2 - side % 2;
+    let mut row = |from: i32, width: i32, down: i32, color: Color| {
+        fill_rect(
+            pixmap,
+            from as f32,
+            (top + down) as f32,
+            width as f32,
+            1.0,
+            &paint(color),
+        );
+    };
+    for down in 0..side {
+        // The same number of pixels left and right of it, growing to the whole side.
+        let step = ((side - tip) / 2 * down + (side - 1) / 2) / (side - 1);
+        row(left + (side - tip) / 2 - step, tip + 2 * step, down, color);
+    }
+    // A stroke and a dot, a gap between them, in the lower part where there is room.
+    let thick = if side < 12 {
+        2 - side % 2
+    } else {
+        2 + side % 2 + (side / 24) * 2
+    };
+    let at = left + (side - thick) / 2;
+    let dot = thick.min(side / 6).max(1);
+    let end = side - (side / 10).max(1);
+    let stroke = side * 3 / 10;
+    for down in stroke..end - dot - (side / 14).max(1) {
+        row(at, thick, down, mark);
+    }
+    for down in end - dot..end {
+        row(at, thick, down, mark);
+    }
 }
 
 fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, paint: &Paint<'_>) {
@@ -367,7 +421,7 @@ fn shapes(symbol: Symbol) -> (Vec<Path>, Vec<Path>) {
         // Drawn by `battery`, in whole pixels.
         Symbol::Battery(_) | Symbol::Charging { .. } | Symbol::Plugged { .. } => {}
         // And by `lying`.
-        Symbol::Lying { .. } => {}
+        Symbol::Lying { .. } | Symbol::Alert { .. } => {}
         Symbol::Speaker(_) | Symbol::Muted => {
             let cone = [
                 (0.5, 5.5),

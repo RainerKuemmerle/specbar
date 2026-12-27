@@ -85,9 +85,16 @@ fn a_change_of_nothing_and_a_mistake_change_nothing() {
     let mut s = start(TASKBAR);
     let same = format!("# a comment\n{TASKBAR}size = 42\n");
     assert_eq!(after(&mut s, &same), []);
-    assert_eq!(after(&mut s, "[panel\n"), []);
+    // Only the sign is drawn: the bar stays where and as it is.
+    let (layer, surface) = (s.layer_surface, s.surface);
+    let signed = |requests: Vec<Request>| {
+        assert!(of(&requests, layer).is_empty(), "{requests:?}");
+        assert!(of(&requests, surface).iter().any(|r| r.0 == COMMIT));
+    };
+    signed(after(&mut s, "[panel\n"));
     // The same mistake saved again is not reported again.
     assert_eq!(after(&mut s, "[panel\n"), []);
+    // Another one looks the same on the bar.
     assert_eq!(after(&mut s, "[panel]\nsize = \"wide\"\n"), []);
     // A named file that is gone is a mistake too.
     s.drain();
@@ -165,7 +172,8 @@ fn the_theme_file_in_use_is_watched_too() {
     let named = format!("theme = \"mine\"\n{TASKBAR}");
 
     // Named before it is there: a mistake, which its creation puts right.
-    assert_eq!(after(&mut s, &named), []);
+    // With the sign on the bar as it was.
+    assert!(drawn(after(&mut s, &named)));
     theme("#ff0000");
     std::thread::sleep(SETTLED);
     assert!(drawn(s.drain()), "the theme that appeared");
@@ -180,4 +188,57 @@ fn the_theme_file_in_use_is_watched_too() {
     assert_eq!(s.drain(), []);
     let output = s.finish();
     assert_eq!(output.matches("unknown theme").count(), 1, "{output}");
+}
+
+#[test]
+fn a_bad_file_is_told_by_a_sign_until_the_file_is_right() {
+    let popups = Popups {
+        config: TASKBAR,
+        version: Some(3),
+    };
+    let mut s = Session::start_all(true, false, None, Fake::new(), popups);
+    s.drain();
+    let (surface, layer, wm_base) = (s.surface, s.layer_surface, s.wm_base);
+    let drawn = move |requests: &[Request]| of(requests, surface).iter().any(|r| r.0 == COMMIT);
+    // A popup is asked of the shell by its opcode 2, and ends with its own opcode 0.
+    let popup = move |requests: &[Request]| {
+        let mut asked = requests.iter().filter(|r| (r.0, r.1) == (wm_base, 2));
+        asked.next().map(|r| r.2[0])
+    };
+    let onto = |s: &mut Session, x: u32, y: u32| {
+        s.pointer(0, &[1, surface, x << 8, y << 8]);
+        s.frame();
+        std::thread::sleep(Duration::from_millis(100));
+        s.drain()
+    };
+    // Where the sign would be, a bar with a right file has nothing to say.
+    assert_eq!(popup(&onto(&mut s, 5, 5)), None);
+    s.pointer(1, &[2, surface]);
+    s.frame();
+
+    let bad = format!("{TASKBAR}sise = 30\nwidht = 1\n");
+    let asked = after(&mut s, &bad);
+    assert!(drawn(&asked) && of(&asked, layer).is_empty(), "{asked:?}");
+    let asked = onto(&mut s, 5, 5);
+    let shown = popup(&asked).expect("the sign's tooltip");
+    // A click on the sign does nothing but put the tooltip away.
+    s.button(common::session::LEFT, true);
+    s.button(common::session::LEFT, false);
+    let clicked = s.drain();
+    assert!(clicked.iter().all(|r| r.0 < common::session::SERVER));
+    assert!(of(&clicked, shown).iter().any(|r| r.0 == 0), "{clicked:?}");
+    s.pointer(1, &[3, surface]);
+    s.frame();
+    s.drain();
+
+    // Right again, and the same as what runs: the sign goes.
+    let asked = after(&mut s, &format!("# as it was\n{TASKBAR}"));
+    assert!(drawn(&asked) && of(&asked, layer).is_empty(), "{asked:?}");
+    assert_eq!(popup(&onto(&mut s, 5, 5)), None);
+    let output = s.finish();
+    assert_eq!(output.matches("error: ").count(), 2, "{output}");
+    assert!(
+        output.contains("config.toml:3:1: error: panel.sise"),
+        "{output}"
+    );
 }

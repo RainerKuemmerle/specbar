@@ -153,6 +153,8 @@ pub enum ButtonFace {
 pub struct Config {
     /// Of the bar's own words; `""` for the session's. See `i18n::Words`.
     pub language: String,
+    /// Of the sign on the bar for a file with a mistake: the theme's `alert`, no key.
+    pub alert_color: Color,
     pub panel: Panel,
     pub clock: Clock,
     pub calendar: Calendar,

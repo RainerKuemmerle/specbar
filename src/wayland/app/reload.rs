@@ -24,8 +24,18 @@ pub(super) struct Source {
     files: Option<Files>,
     /// Read, and not yet taken into use.
     read: Option<Config>,
-    /// The mistake that was last reported, not to be reported again.
-    broken: Option<String>,
+    /// The mistakes that were last reported, not to be reported again, and what the bar says
+    /// of them while the file is wrong.
+    broken: Option<(String, Trouble)>,
+}
+
+/// What the sign on the bar says of a file that was not taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Trouble {
+    /// The first mistake, in a line.
+    pub(super) first: String,
+    /// How many more there are.
+    pub(super) more: usize,
 }
 
 impl Source {
@@ -52,9 +62,13 @@ impl Source {
             Err(report) => {
                 self.read = None;
                 let message = report.render(Paint::for_stderr());
-                if self.broken.as_ref() != Some(&message) {
+                if self.broken.as_ref().map(|(m, _)| m) != Some(&message) {
                     eprintln!("specbar: {}", message.trim_end());
-                    self.broken = Some(message);
+                    let trouble = Trouble {
+                        first: report.first().unwrap_or_default(),
+                        more: report.mistakes.len().saturating_sub(1),
+                    };
+                    self.broken = Some((message, trouble));
                 }
             }
         }
@@ -67,6 +81,19 @@ impl Source {
         std::task::ready!(files.poll(cx));
         self.load();
         Poll::Ready(())
+    }
+
+    /// What is wrong with the file, while it is.
+    pub(super) fn trouble(&self) -> Option<&Trouble> {
+        self.broken.as_ref().map(|(_, trouble)| trouble)
+    }
+
+    /// The command that says all of it.
+    pub(super) fn check_command(&self) -> String {
+        match &self.explicit {
+            Some(path) => format!("specbar --check -c {}", path.display()),
+            None => "specbar --check".to_owned(),
+        }
     }
 
     /// Of the configuration file, where relative paths in it start.

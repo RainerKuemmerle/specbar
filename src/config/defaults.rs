@@ -172,6 +172,7 @@ impl Config {
             scripts: BTreeMap::new(),
             script_items: Vec::new(),
             monitors: Vec::new(),
+            alert_color: role("alert"),
             panel: Panel {
                 position: Edge::default(),
                 size: sizes.size,

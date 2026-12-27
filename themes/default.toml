@@ -22,4 +22,6 @@ grid = "#808080 35"
 good = "#008000"
 warning = "#ffa500"
 critical = "#ff0000"
+# The sign for a configuration with a mistake.
+alert = "warning"
 weekend = "#e78284"

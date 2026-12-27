@@ -13,7 +13,7 @@ use super::{App, Cell};
 use crate::clock;
 use crate::config::Item;
 use crate::i18n::Key as Word;
-use crate::layout::{ItemId, Part};
+use crate::layout::{ItemId, Part, SIGN};
 use crate::tooltip::{self, Delay, Hover, Tip};
 use crate::wayland::popup::{self, Place};
 use crate::windows::Task;
@@ -61,6 +61,9 @@ impl Tooltips {
 impl App {
     /// What the tooltip of an item of the bar `bar` says, if it has one.
     fn tip_text(&self, bar: u32, item: ItemId) -> Option<String> {
+        if item == SIGN {
+            return self.trouble_tooltip();
+        }
         let text = match (self.item_of(bar, item)?, item.part) {
             (Item::Launcher, Part::Entry(index)) => match self.button_at(bar, item) {
                 Some(name) => self.button_tooltip(name)?,
@@ -104,6 +107,21 @@ impl App {
             _ => return None,
         };
         (!text.is_empty()).then_some(text)
+    }
+
+    /// What the sign says of the file: its first mistake, how many more, and where to look.
+    fn trouble_tooltip(&self) -> Option<String> {
+        let trouble = self.trouble.as_ref()?;
+        let mut text = format!("{}\n{}", self.words.text(Word::MistakeKept), trouble.first);
+        if trouble.more > 0 {
+            let count = trouble.more.to_string();
+            text.push('\n');
+            text.push_str(&self.words.fill(Word::MistakeMore, &[("count", &count)]));
+        }
+        let command = self.source.check_command();
+        text.push('\n');
+        text.push_str(&self.words.fill(Word::MistakeHint, &[("command", &command)]));
+        Some(text)
     }
 
     /// The titles behind `+N`, one per line.

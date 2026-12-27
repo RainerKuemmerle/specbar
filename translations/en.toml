@@ -69,3 +69,8 @@ failed_timeout = { where = "Script tooltip", text = "script {name} did not end w
 failed_ended = { where = "Script tooltip", text = "script {name} has ended" }
 failed_status = { where = "Script tooltip", text = "script {name} ended with status {code}" }
 failed_signal = { where = "Script tooltip", text = "script {name} ended by signal {signal}" }
+
+# The sign for a configuration with a mistake; the mistake itself is written in English
+mistake_kept = { where = "Tooltip of the sign for a configuration with a mistake, first line", text = "The configuration has a mistake: the bar keeps its settings" }
+mistake_more = { where = "Tooltip of the sign for a configuration with a mistake, when there are several", text = "More mistakes: {count}" }
+mistake_hint = { where = "Tooltip of the sign for a configuration with a mistake, last line; {command} is specbar's", text = "To see them all: {command}" }

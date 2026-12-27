@@ -72,7 +72,7 @@ use self::media::MediaState;
 use self::menu::Menus;
 use self::osd::OsdState;
 use self::power::{BrightnessState, KeepAwakeState};
-use self::reload::Source;
+use self::reload::{Source, Trouble};
 use self::script_panel::ScriptPanelState;
 use self::script_words::ScriptWords;
 use self::tooltips::Tooltips;
@@ -374,6 +374,8 @@ pub struct App {
     /// The configuration as the bars of each `[[monitor]]` section see it.
     sections: Vec<Config>,
     source: Source,
+    /// What the sign says while the file is wrong.
+    trouble: Option<Trouble>,
     zone: Zone,
     time_zone: TimeZone,
     zone_watch: Option<Watch>,
@@ -479,6 +481,7 @@ impl App {
             script_words,
             sections: sections(&config),
             source,
+            trouble: None,
             tray,
             battery: BatteryState::new(&config),
             media: MediaState::new(&config),
@@ -896,8 +899,14 @@ impl App {
                 more_metrics,
             };
             let id = bar.id;
-            let (mut scene, targets) = layout::layout(config, &content, size, |item| {
+            let (mut scene, mut targets) = layout::layout(config, &content, size, |item| {
                 self.pointer.state((id, item))
+            });
+            // First among the targets, as it lies over the others.
+            let sign = self.trouble.as_ref().map(|_| {
+                let (sign, target) = layout::sign(config.alert_color, size);
+                targets.insert(0, target);
+                sign
             });
             // Tasks move under a resting pointer.
             if self.pointer_bar == Some(id) {
@@ -911,6 +920,7 @@ impl App {
                     .0;
                 }
             }
+            scene.extend(sign);
             bar.targets = targets;
             bar.draw(
                 scene,
@@ -1364,6 +1374,11 @@ impl event_loop::App for App {
         }
         if let Some(config) = self.source.changed() {
             self.apply(config, queue);
+        }
+        // Also without anything else to apply: a file that is right again may say what is in use.
+        if self.trouble.as_ref() != self.source.trouble() {
+            self.trouble = self.source.trouble().cloned();
+            self.dirty = true;
         }
         // Once the pointer has left, the wheel counts from the current workspace again.
         let on_indicator = self

@@ -2,6 +2,7 @@ default light false
 default accent #cfcfcfff
 default active #cfcfcf80
 default active-border #e7e7e780
+default alert #ffa500ff
 default border #303030d9
 default critical #ff0000ff
 default dimmed #e7e7e759
@@ -23,6 +24,7 @@ catppuccin-frappe light false
 catppuccin-frappe accent #ca9ee6ff
 catppuccin-frappe active #ca9ee633
 catppuccin-frappe active-border #ca9ee6ff
+catppuccin-frappe alert #e5c890ff
 catppuccin-frappe base #303446ff
 catppuccin-frappe blue #8caaeeff
 catppuccin-frappe border #51576df2
@@ -69,6 +71,7 @@ catppuccin-latte light true
 catppuccin-latte accent #8839efff
 catppuccin-latte active #8839ef33
 catppuccin-latte active-border #8839efff
+catppuccin-latte alert #9c6314ff
 catppuccin-latte base #eff1f5ff
 catppuccin-latte blue #1e66f5ff
 catppuccin-latte border #bcc0ccf2
@@ -115,6 +118,7 @@ catppuccin-macchiato light false
 catppuccin-macchiato accent #c6a0f6ff
 catppuccin-macchiato active #c6a0f633
 catppuccin-macchiato active-border #c6a0f6ff
+catppuccin-macchiato alert #eed49fff
 catppuccin-macchiato base #24273aff
 catppuccin-macchiato blue #8aadf4ff
 catppuccin-macchiato border #494d64f2
@@ -161,6 +165,7 @@ catppuccin-mocha light false
 catppuccin-mocha accent #cba6f7ff
 catppuccin-mocha active #cba6f733
 catppuccin-mocha active-border #cba6f7ff
+catppuccin-mocha alert #f9e2afff
 catppuccin-mocha base #1e1e2eff
 catppuccin-mocha blue #89b4faff
 catppuccin-mocha border #45475af2

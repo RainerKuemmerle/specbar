@@ -88,6 +88,9 @@ keys! {
     FailedEnded = "failed_ended",
     FailedStatus = "failed_status",
     FailedSignal = "failed_signal",
+    MistakeKept = "mistake_kept",
+    MistakeMore = "mistake_more",
+    MistakeHint = "mistake_hint",
 }
 
 /// Which form of a counted text a whole number takes, as CLDR names them.

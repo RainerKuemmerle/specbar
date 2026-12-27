@@ -39,6 +39,44 @@ pub enum Part {
     Box,
     /// A tray icon, by the item's own number.
     Tray(u64),
+    /// The sign for a configuration with a mistake, which is of no panel item.
+    Sign,
+}
+
+/// Of no panel item, so that a click on it does nothing.
+pub const SIGN: ItemId = ItemId {
+    module: usize::MAX,
+    group: 0,
+    part: Part::Sign,
+};
+
+/// The side of the sign, in logical pixels, where the bar is thick enough.
+const SIGN_SIDE: i32 = 14;
+
+/// The sign over the start of a bar of `size`, its top or left end: over what is there, so that
+/// nothing moves for it and a full or thin bar shows it too.
+pub fn sign(color: Color, (width, height): (i32, i32)) -> (Op, Target) {
+    let side = SIGN_SIDE.min(width).min(height).max(0);
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: side,
+        height: side,
+    };
+    // Black or white, whichever is read on the colour.
+    let light = 299 * u32::from(color.r) + 587 * u32::from(color.g) + 114 * u32::from(color.b);
+    let mark = if light > 110_000 {
+        Color::rgb(0, 100)
+    } else {
+        Color::rgb(0xffffff, 100)
+    };
+    let symbol = Symbol::Alert { mark };
+    let op = Op::Symbol {
+        rect,
+        symbol,
+        color,
+    };
+    (op, Target { id: SIGN, rect })
 }
 
 /// A clickable area, in logical pixels of the bar.

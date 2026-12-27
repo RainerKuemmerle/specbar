@@ -111,6 +111,13 @@ impl Background {
         full.min(round_end).ceil() as i32
     }
 
+    /// The padding of a popup: that of its table, raised where the round corners of its
+    /// background need more room than border and padding give. See [`Self::corner_room`].
+    pub fn popup_padding(background: Option<Self>, padding: [u32; 2], short: i32) -> [i32; 2] {
+        let room = background.map_or(0, |b| b.corner_room(short) - b.border_width as i32);
+        padding.map(|p| (p as i32).max(room))
+    }
+
     pub const fn paint(&self, state: State) -> Paint {
         match state {
             State::Normal => self.normal,

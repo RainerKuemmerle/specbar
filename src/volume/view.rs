@@ -6,7 +6,7 @@ use crate::config::{self, Font};
 use crate::i18n::{Key, Words};
 use crate::layout::Mark;
 use crate::scene::{Align, Op, Rect, Scene};
-use crate::style::{Color, Paint, State};
+use crate::style::{Background, Color, Paint, State};
 use crate::text::{LineMetrics, Text};
 
 /// Of the whole panel, in logical pixels, for a font of usual size.
@@ -108,7 +108,8 @@ pub fn rows_for(looks: Looks<'_>, metrics: LineMetrics, lists: usize, room: i32)
     let row = row_height(metrics);
     let menu = looks.menu;
     let border = menu.background.map_or(0, |b| b.border_width as i32);
-    let edges = 2 * (border + menu.padding[1] as i32);
+    let [_, y] = Background::popup_padding(menu.background, menu.padding, i32::MAX);
+    let edges = 2 * (border + y);
     // Each list has a title, a slider row, two rows of arrows and a line; then the mixer.
     let fixed = edges + lists as i32 * (4 * row + 4 + SEPARATOR) + row;
     let free = (room - fixed) / (row * lists.max(1) as i32);
@@ -339,7 +340,7 @@ pub fn view(looks: Looks<'_>, page: &Page<'_>, scale: u32, fonts: &mut Text) -> 
     let metrics = fonts.line_metrics(&menu.font);
     let row = row_height(metrics);
     let border = menu.background.map_or(0, |b| b.border_width as i32);
-    let [x, y] = menu.padding.map(|p| p as i32);
+    let [x, y] = Background::popup_padding(menu.background, menu.padding, i32::MAX);
     let width = (metrics.height * 18).clamp(WIDTH, MAX_WIDTH);
     let inner = width - 2 * (border + x);
     let mut painter = Painter {

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use super::panel::{Cell, Panel, Place};
 use crate::config::{self, Font};
 use crate::scene::{Align, Op, Rect, Scene};
-use crate::style::Color;
+use crate::style::{Background, Color};
 use crate::text::Text;
 
 /// Of the content, in logical pixels.
@@ -281,7 +281,7 @@ fn spread(mut columns: Vec<i32>, width: i32) -> Vec<i32> {
 pub fn view(looks: Looks<'_>, panel: &Panel, room: i32, scale: u32, fonts: &mut Text) -> View {
     let menu = looks.menu;
     let border = menu.background.map_or(0, |b| b.border_width as i32);
-    let [x, y] = menu.padding.map(|p| p as i32);
+    let [x, y] = Background::popup_padding(menu.background, menu.padding, i32::MAX);
     let font = &menu.font;
     let metrics = fonts.line_metrics(font);
     let line = metrics.height + 2 * ROW_PADDING;

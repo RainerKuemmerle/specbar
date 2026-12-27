@@ -20,6 +20,7 @@ use crate::layout::{ItemId, Part};
 use crate::menu::{self, Hit, Params, View};
 use crate::pointer::Scroll;
 use crate::scene::Rect;
+use crate::style::Background;
 use crate::tray::menu::Entry;
 use crate::tray::{Command, MenuEvent};
 use crate::wayland::activation::Click;
@@ -816,7 +817,8 @@ fn anchor(
         .iter()
         .find(|(_, hit)| *hit == Hit::Entry(row))?;
     // Raised so that the first rows of the two line up.
-    let inset = config.background.map_or(0, |b| b.border_width as i32) + config.padding[1] as i32;
+    let [_, y] = Background::popup_padding(config.background, config.padding, i32::MAX);
+    let inset = config.background.map_or(0, |b| b.border_width as i32) + y;
     let top = (rect.y - inset).max(0);
     let width = parent.view.size.0;
     // Beside a bar at the bottom it grows upwards, from where its bottom belongs: as far down as

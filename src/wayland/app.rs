@@ -904,7 +904,8 @@ impl App {
             });
             // First among the targets, as it lies over the others.
             let sign = self.trouble.as_ref().map(|_| {
-                let (sign, target) = layout::sign(config.alert_color, size);
+                let (sign, target) =
+                    layout::sign(config.alert_color, size, config.panel.background);
                 targets.insert(0, target);
                 sign
             });

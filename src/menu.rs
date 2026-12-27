@@ -7,7 +7,7 @@ use crate::asb::Asb;
 use crate::config;
 use crate::paint::{UNSCALED, physical};
 use crate::scene::{Align, Op, Picture, Rect, Scene};
-use crate::style::{Color, Paint, State};
+use crate::style::{Background, Color, Paint, State};
 use crate::text::{LineMetrics, Text, pixels};
 use crate::tray::menu::{Entry, Toggle};
 
@@ -114,7 +114,7 @@ pub fn view(
     let metrics = fonts.line_metrics(&config.font);
     let size = pixels(config.font.size) * scale as f32 / UNSCALED as f32;
     let border = config.background.map_or(0, |b| b.border_width as i32);
-    let [x, y] = config.padding.map(|p| p as i32);
+    let [x, y] = Background::popup_padding(config.background, config.padding, i32::MAX);
     let row = metrics.height.max(ICON) + 2 * ROW_PADDING;
     let heights: Vec<i32> = entries
         .iter()
@@ -514,5 +514,31 @@ mod tests {
         assert_eq!(visible(&heights, 27, 0), (0, 3));
         assert_eq!(visible(&heights, 27, 9), (2, 3));
         assert_eq!(visible(&heights, 5, 9), (4, 0));
+    }
+    #[test]
+    fn rows_keep_clear_of_round_corners_and_move_only_for_large_ones() {
+        let entries = [entry(1, "one"), entry(2, "two")];
+        let mut fonts = Text::default();
+        let mut at = |radius| {
+            let mut config = Config::default().menu;
+            let mut background = config.background.unwrap_or_default();
+            background.radius = radius;
+            config.background = Some(background);
+            let params = Params {
+                max_height: 800,
+                scale: 120,
+                ..Params::default()
+            };
+            let view = view(&config, &entries, params, &mut fonts);
+            (view.hits[0].0, view.size)
+        };
+        let (square, size) = at(0);
+        // the padding of the default is enough for these
+        for radius in [1, 4, 8] {
+            assert_eq!(at(radius), (square, size), "{radius}");
+        }
+        let (round, larger) = at(30);
+        assert_eq!((round.x, round.y), (10, 10));
+        assert!(larger.1 > size.1);
     }
 }

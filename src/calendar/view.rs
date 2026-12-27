@@ -171,7 +171,7 @@ impl Measures<'_> {
         let header_font = fonts.line_metrics(title_font);
         let weekday_font = fonts.line_metrics(name_font);
         let border = config.background.map_or(0, |b| b.border_width as i32);
-        let [x, y] = config.padding.map(|p| p as i32);
+        let [x, y] = Background::popup_padding(config.background, config.padding, i32::MAX);
         let line = i32::from(config.grid);
         let step = if config.grid { PITCH_STEP } else { 1 };
         let one = plan.months == Months::One;
@@ -1065,5 +1065,19 @@ mod tests {
         let mut with = page(month);
         with.clocks = &times;
         assert!(texts(&view(&config, &names, &wide, &with)).contains(&"12:34:56"));
+    }
+    #[test]
+    fn days_keep_clear_of_round_corners() {
+        let names = Names::find("de_DE").unwrap();
+        let size = |radius| {
+            let mut config = Config::default().calendar;
+            let mut background = config.background.unwrap_or_default();
+            background.radius = radius;
+            config.background = Some(background);
+            let at = geometry(&config, &names, &[], 120, &mut Text::default());
+            at.size
+        };
+        assert_eq!(size(8), size(0));
+        assert!(size(30).0 > size(0).0 && size(30).1 > size(0).1);
     }
 }

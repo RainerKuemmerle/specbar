@@ -54,12 +54,22 @@ pub const SIGN: ItemId = ItemId {
 const SIGN_SIDE: i32 = 14;
 
 /// The sign over the start of a bar of `size`, its top or left end: over what is there, so that
-/// nothing moves for it and a full or thin bar shows it too.
-pub fn sign(color: Color, (width, height): (i32, i32)) -> (Op, Target) {
-    let side = SIGN_SIDE.min(width).min(height).max(0);
+/// nothing moves for it and a full or thin bar shows it too. Where the bar's `background` has
+/// round corners, the sign moves in far enough to be whole.
+pub fn sign(
+    color: Color,
+    (width, height): (i32, i32),
+    background: Option<Background>,
+) -> (Op, Target) {
+    let inset = background.map_or(0, |mut b| {
+        // No rounder than the bar is thick.
+        b.radius = b.radius.min(width.min(height).max(0).unsigned_abs() / 2);
+        b.corner_room(i32::MAX)
+    });
+    let side = SIGN_SIDE.min(width - inset).min(height - inset).max(0);
     let rect = Rect {
-        x: 0,
-        y: 0,
+        x: inset,
+        y: inset,
         width: side,
         height: side,
     };
@@ -2793,5 +2803,30 @@ mod tests {
         // Where not even a task fits beside it, only the active one is shown.
         let (_, narrow) = layout(&config, &content, (40, 42), |_| State::Normal);
         assert!(narrow.len() <= 2, "{narrow:?}");
+    }
+
+    #[test]
+    fn the_sign_moves_in_from_a_round_corner_of_the_bar() {
+        let at =
+            |background: Option<Background>, size| sign(Color::default(), size, background).1.rect;
+        let round = |radius| {
+            Some(Background {
+                radius,
+                border_width: 1,
+                ..Background::default()
+            })
+        };
+        let corner = |x, side| Rect {
+            x,
+            y: x,
+            width: side,
+            height: side,
+        };
+        assert_eq!(at(None, (42, 800)), corner(0, 14));
+        assert_eq!(at(round(0), (42, 800)), corner(0, 14));
+        assert_eq!(at(round(8), (42, 800)), corner(4, 14));
+        // no rounder than the bar is thick
+        assert_eq!(at(round(100), (800, 20)), corner(4, 14));
+        assert_eq!(at(round(30), (42, 800)), corner(7, 14));
     }
 }

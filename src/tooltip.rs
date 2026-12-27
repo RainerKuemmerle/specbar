@@ -4,6 +4,7 @@
 use crate::config;
 use crate::paint::physical;
 use crate::scene::{Align, Op, Rect, Scene};
+use crate::style::Background;
 use crate::text::{Line, Text, pixels};
 
 /// Of the text, in logical pixels; tint2 wraps at about this.
@@ -97,10 +98,11 @@ pub fn tip(config: &config::Tooltip, text: &str, scale: u32, fonts: &mut Text) -
 
     let metrics = fonts.line_metrics(&config.font);
     let border = config.background.map_or(0, |b| b.border_width as i32);
-    let [x, y] = config.padding.map(|p| p as i32);
     // Up to a logical pixel that holds all of the widest line.
     let unscaled = crate::paint::UNSCALED as i32;
     let content = (widest * unscaled + scale as i32 - 1) / scale as i32;
+    let short = content.min(count as i32 * metrics.height);
+    let [x, y] = Background::popup_padding(config.background, config.padding, short);
     let size = (
         content + 2 * (border + x),
         count as i32 * metrics.height + 2 * (border + y),
@@ -308,5 +310,20 @@ mod tests {
         hover.update(Some(1), 0, 100);
         hover.dismiss();
         assert_eq!(hover.shown(), None);
+    }
+    #[test]
+    fn a_pill_of_a_tooltip_gets_only_the_room_that_its_height_asks_for() {
+        let mut fonts = Text::default();
+        let mut size = |radius| {
+            let mut config = Config::default().tooltip;
+            let mut background = config.background.unwrap_or_default();
+            background.radius = radius;
+            config.background = Some(background);
+            tip(&config, "a line", 120, &mut fonts).unwrap().size
+        };
+        assert_eq!(size(4), size(0));
+        // as round as it gets, and no wider or higher for a larger number
+        assert_eq!(size(100), size(40));
+        assert!(size(100).1 < size(0).1 + 12);
     }
 }

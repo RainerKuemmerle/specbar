@@ -10,7 +10,22 @@ feature in [specs/](specs/), and is taken out here. What works today is under "S
 
 Ideas and reports are welcome as [issues](https://github.com/RainerKuemmerle/specbar/issues).
 
-## M29: Rounded corners
+## M29: The mistakes of the configuration in a window
+
+A running bar that gets a bad file shows a small sign, whose tooltip has room for the first mistake
+only. A click on the sign opens a window with all of them, like the calendar.
+
+- [ ] A click on the sign opens the window beside the bar, on any edge, and another click closes it;
+      so do Escape and a click elsewhere. It never opens by itself
+- [ ] Each mistake as `specbar --check` prints it: file, line and column, the key, the line with a
+      mark under the wrong part, and what was perhaps meant, in a font of fixed width
+- [ ] What does not fit on the screen is counted ("and 12 more"), with the command that shows all
+- [ ] It follows the file while it is open: other mistakes after the next save, and it closes once the
+      file is right
+- [ ] Colours from the theme, the bar's own words translated; the tooltip stays
+- [ ] Tests, guide with a screenshot, troubleshooting, changelog
+
+## M30: Rounded corners
 
 Boxes, cells and popups can have round corners, as many desktops and themes do.
 

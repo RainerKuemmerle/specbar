@@ -238,6 +238,36 @@ echo "Inst shell [5.1] (5.2 Example:stable [all])"'
     sleep 1.5
 }
 
+# The window of the mistakes. The bar is started beside its file and told of it by its name, so
+# that the picture has no directory of whoever makes it.
+mistakes_shot() {
+    mkdir "$SHOTS/mistakes"
+    cp "$SHOTS/plain.toml" "$SHOTS/mistakes/config.toml"
+    (cd "$SHOTS/mistakes" && exec "$repo/target/debug/specbar" -c config.toml 2>/dev/null) &
+    mistaken=$!
+    started="$started $mistaken"
+    sleep 1.5
+    cat >"$SHOTS/mistakes/config.toml" <<'WRONG'
+[panel]
+positon = "top"
+items = ["launcher", "taskbar", "trey", "clock"]
+
+[clock]
+command = 5
+WRONG
+    sleep 1
+    "$repo/target/debug/examples/vpointer" move 7 7 sleep 100 down sleep 100 up sleep 300 \
+        move 700 500 &
+    pointer=$!
+    # Fonts are slow to read in a debug build.
+    sleep 4
+    shot mistakes 690x240+0+0
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 500 400 down sleep 100 up
+    kill "$mistaken"
+    wait "$mistaken" || true
+}
+
 # The round corners of the guide: its backgrounds, on a bar along the top with the calendar open.
 rounded_shot() {
     {
@@ -695,6 +725,7 @@ CONFIG
     # The test windows and the bar go; the nested compositor covers the rest.
     kill "$bar"
     wait "$bar" || true
+    mistakes_shot
     nested_shot
 
     if grep -q 'IPC' "$SHOTS/specbar.log"; then
@@ -883,7 +914,7 @@ for name in desktop workspaces launcher tooltip battery volume volume-panel butt
     calendar-three calendar-year \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn battery-horizontal translated osd osd-power osd-layout rounded; do
+    battery-drawn battery-horizontal translated osd osd-power osd-layout rounded mistakes; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

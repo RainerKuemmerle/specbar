@@ -99,7 +99,8 @@ tray appears, as most do.
 ## A change of the configuration does not show
 
 A small warning sign at the start of the bar says that the saved file has a mistake. Rest the
-pointer on it for the first one, and run `specbar --check` for all of them.
+pointer on it for the first one, click it for
+[all of them](configuration.md#the-window-of-the-mistakes), or run `specbar --check`.
 
 | Message | What to do |
 |---|---|

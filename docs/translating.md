@@ -15,7 +15,8 @@ with the two or three letters of the language (`sv`, `cs`), translate the texts 
 and build specbar again. The file is picked up by itself. Do the same in
 `examples/scripts/translations/`: the checks want both.
 
-`translations/en.toml` is the original: every entry has its `text` and says `where` it appears.
+`translations/en.toml` is the original: every entry has its `text`, or one text for each
+[plural form](#plurals), and says `where` it appears.
 
 ```ini
 [language]

@@ -221,19 +221,24 @@ fn a_bad_file_is_told_by_a_sign_until_the_file_is_right() {
     assert!(drawn(&asked) && of(&asked, layer).is_empty(), "{asked:?}");
     let asked = onto(&mut s, 5, 5);
     let shown = popup(&asked).expect("the sign's tooltip");
-    // A click on the sign does nothing but put the tooltip away.
+    // A click on the sign puts the tooltip away and opens the window of the mistakes, which
+    // `mistakes_window.rs` looks at. No window of the taskbar is touched.
     s.button(common::session::LEFT, true);
     s.button(common::session::LEFT, false);
     let clicked = s.drain();
     assert!(clicked.iter().all(|r| r.0 < common::session::SERVER));
     assert!(of(&clicked, shown).iter().any(|r| r.0 == 0), "{clicked:?}");
+    assert!(popup(&clicked).is_some(), "{clicked:?}");
     s.pointer(1, &[3, surface]);
     s.frame();
     s.drain();
 
     // Right again, and the same as what runs: the sign goes.
     let asked = after(&mut s, &format!("# as it was\n{TASKBAR}"));
-    assert!(drawn(&asked) && of(&asked, layer).is_empty(), "{asked:?}");
+    // The window goes too, and with it the keyboard that the bar had for it.
+    let given_back = (4, vec![0]);
+    assert!(drawn(&asked), "{asked:?}");
+    assert_eq!(of(&asked, layer), [given_back], "{asked:?}");
     assert_eq!(popup(&onto(&mut s, 5, 5)), None);
     let output = s.finish();
     assert_eq!(output.matches("error: ").count(), 2, "{output}");

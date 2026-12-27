@@ -164,7 +164,8 @@ impl App {
             let menu = self.menus.busy()
                 || self.calendar.is_open()
                 || self.panel.is_open()
-                || self.script_panel.is_open();
+                || self.script_panel.is_open()
+                || self.mistakes.is_open();
             let wanted = self.pointer.over().filter(|_| !menu).filter(|(bar, item)| {
                 self.tip_text(*bar, *item)
                     .is_some_and(|text| tooltip::prepare(&text).is_some())

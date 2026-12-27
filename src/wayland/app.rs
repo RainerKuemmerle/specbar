@@ -52,6 +52,7 @@ mod keyboard;
 mod layouts;
 mod media;
 mod menu;
+mod mistakes;
 mod osd;
 mod power;
 mod reload;
@@ -70,6 +71,7 @@ use self::keyboard::Repeat;
 use self::layouts::LayoutState;
 use self::media::MediaState;
 use self::menu::Menus;
+use self::mistakes::MistakesState;
 use self::osd::OsdState;
 use self::power::{BrightnessState, KeepAwakeState};
 use self::reload::{Source, Trouble};
@@ -93,7 +95,7 @@ use crate::icons::Icons;
 use crate::indicator::{self, Asked};
 use crate::ipc::client::{Client, Step, Timing, Update, Wants};
 use crate::launcher;
-use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part};
+use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part, SIGN};
 use crate::paint::UNSCALED;
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
@@ -230,6 +232,8 @@ struct Output {
 
 /// The height assumed of an output that has said no mode.
 pub(super) const FALLBACK_HEIGHT: i32 = 600;
+/// And its size, for popups that need its width too.
+pub(super) const FALLBACK_OUTPUT: (i32, i32) = (1024, FALLBACK_HEIGHT);
 
 /// The size of an output in logical pixels, from its mode and the scale of its bar.
 fn output_size(output: &Output) -> Option<(i32, i32)> {
@@ -391,6 +395,7 @@ pub struct App {
     repeat: Repeat,
     calendar: CalendarState,
     script_panel: ScriptPanelState,
+    mistakes: MistakesState,
     runtime: Runtime<Shared>,
     text: Text,
     children: Rc<RefCell<Children>>,
@@ -508,6 +513,7 @@ impl App {
             tooltip_step: clock::step_of(&config.clock.tooltip),
             calendar: CalendarState::new(runtime),
             script_panel: ScriptPanelState::default(),
+            mistakes: MistakesState::default(),
             tooltips: Tooltips::default(),
             menus: Menus::default(),
             app_menu: AppMenuState::default(),
@@ -602,6 +608,9 @@ impl App {
             }
             if self.script_panel.on(bar) {
                 self.close_script_panel();
+            }
+            if self.mistakes.on(bar) {
+                self.close_mistakes();
             }
             if let Some(output) = self.outputs.iter_mut().find(|o| o.name == name) {
                 output.bar = None;
@@ -1190,6 +1199,10 @@ impl App {
         (serial, seat): (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
+        // The sign is of no panel item.
+        if item == SIGN && button == BTN_LEFT {
+            return self.open_mistakes(bar, (serial, seat), queue);
+        }
         match self.item_of(bar, item) {
             Some(Item::Taskbar) => {
                 let taskbar = &self.config.taskbar;
@@ -1408,6 +1421,7 @@ impl event_loop::App for App {
         self.update_calendar(changed, queue);
         self.update_volume_panel(queue);
         self.update_script_panel(queue);
+        self.update_mistakes(queue);
         self.update_osd(queue);
         // Once all popups are opened and closed for this turn.
         self.update_keyboard(queue);
@@ -1598,6 +1612,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
                 }) {
                     app.close_script_panel();
                 }
+                if app.outputs.iter().any(|o| {
+                    o.name == name && o.bar.as_ref().is_some_and(|b| app.mistakes.on(b.id))
+                }) {
+                    app.close_mistakes();
+                }
                 app.osd_output_gone(name);
                 app.outputs.retain(|o| o.name != name);
                 app.seats.retain_mut(|seat| {
@@ -1755,6 +1774,9 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 if app.script_panel.on(*id) {
                     app.close_script_panel();
                 }
+                if app.mistakes.on(*id) {
+                    app.close_mistakes();
+                }
                 let Some(output) = app
                     .outputs
                     .iter_mut()
@@ -1906,6 +1928,11 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     app.set_cursor(pointer, serial, scale, queue);
                     return;
                 }
+                if app.mistakes_enter(&surface) {
+                    let scale = app.mistakes.scale().div_ceil(crate::paint::UNSCALED);
+                    app.set_cursor(pointer, serial, scale, queue);
+                    return;
+                }
                 if app.panel_enter(&surface, surface_x, surface_y) {
                     let scale = app.panel.scale().div_ceil(crate::paint::UNSCALED);
                     app.set_cursor(pointer, serial, scale, queue);
@@ -1951,6 +1978,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 app.calendar_leave();
                 app.panel_leave();
                 app.script_panel.under = false;
+                app.mistakes.under = false;
                 app.scroll.stop();
                 app.pointer_bar = None;
                 app.pointer.left();
@@ -1975,10 +2003,13 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                         } else {
                             app.close_calendar();
                         }
-                    } else if app.script_panel.under {
-                        // Nothing in it is to be clicked.
+                    } else if app.script_panel.under || app.mistakes.under {
+                        // Nothing in them is to be clicked.
                     } else if app.script_panel.is_open() {
                         app.close_script_panel();
+                    } else if app.mistakes.is_open() {
+                        // Also on the sign, which so closes what it has opened.
+                        app.close_mistakes();
                     } else if app.panel.under {
                         app.panel_button(button, true, (serial, *seat), queue);
                     } else if app.panel.is_open() {
@@ -2075,6 +2106,7 @@ impl App {
             .chain(self.calendar.popup())
             .chain(self.panel.popup())
             .chain(self.script_panel.popup())
+            .chain(self.mistakes.popup())
             .find(|p| p.id == id)
     }
 }
@@ -2120,6 +2152,7 @@ impl Dispatch<XdgPopup, u32> for App {
             xdg_popup::Event::PopupDone if app.calendar.has(*id) => app.close_calendar(),
             xdg_popup::Event::PopupDone if app.panel.has(*id) => app.close_volume_panel(),
             xdg_popup::Event::PopupDone if app.script_panel.has(*id) => app.close_script_panel(),
+            xdg_popup::Event::PopupDone if app.mistakes.has(*id) => app.close_mistakes(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {
                 // Closed by the compositor: not to be opened again before the pointer moves.
                 app.tooltips.dismissed = true;

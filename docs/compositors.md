@@ -36,6 +36,9 @@ What is worth knowing:
 - **Where a protocol is missing**, its item is empty or absent, without an error.
   `specbar --info` lists what a compositor offers.
 
+Round corners of the bar, a menu, a tooltip, the calendar and the on-screen display were
+see-through in all four.
+
 **Not tried:** Hyprland, which needs a graphics device even without a screen; river, which needs
 a window manager of its own; any other compositor. Compositors without layer shell, such as
 GNOME's, cannot run specbar.

@@ -35,8 +35,35 @@ Cutting a popup's text would be worse than the corner, so popups also raise thei
 without it. Up to radius 8 the default padding is enough, and nothing moves. The bar's items are
 not changed: their size along the bar is the user's padding.
 
+A corner's pixels are copied and taken back only if something is drawn into one: most boxes hold
+their content in the middle.
+
 ## Surfaces
 
 All surfaces have ARGB8888 buffers, no opaque region is set anywhere, and every redraw paints a new
 transparent image and damages all of it. So the corners are see-through and nothing of an older
 frame stays. Input regions are not changed: a click in a popup's corner counts for the popup.
+
+## Looked at and measured (2026-12-27)
+
+**Without a radius**: screenshots of the build from before and of this one, in the headless labwc:
+all four edges at scales 1, 1.25, 1.5 and 2, each with the bar, a hovered item, the sign, a
+tooltip, a tray menu, the application menu, the month, the year, the volume panel and the
+on-screen display (11 pictures, 176 in all). All equal to the pixel.
+
+**With a radius**: screenshots with radius 1, 4, 8 and 30, borders 0, 1 and 3, dark, light and
+see-through colours, on all edges and scales (not every combination). The bar's and popups'
+corners also in sway 1.12, niri 26.04 and Wayfire 0.10.1.
+
+**Time**, CPU time of the bar's process, release builds in turn, the best of 3 to 8 runs on a
+machine that was busy with other work (runs differ by about 10 %):
+
+| | before | now, no radius | radius 8 |
+|---|---|---|---|
+| 500 redraws of a full bar | 0.49 and 0.56 s | 0.50 and 0.58 s | 0.65 s (against 0.58) |
+| about 500 redraws of a menu, highlight moving | 0.21 s | 0.21 s | 0.24 s |
+| about 200 redraws of the year, pointer moving | 1.23 s | 1.28 s | 1.29 s |
+
+So a full bar costs up to about 0.15 ms more for each redraw with round corners. The year's
+medians without a radius are both 1.36 s. **Memory** is the same within its noise (16.2 MB RSS, 13 MB
+PSS in all three); the release binary grew by 15 KB (9.75 to 9.77 MB).

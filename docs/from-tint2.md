@@ -57,7 +57,7 @@ in your own file, so translate by use:
    keys. `0` is `"none"`.
 
 Colours are written the same way: tint2's `#000000 60` is `"#000000 60"`. A background you do not
-translate keeps specbar's dark default. Gradients and rounded corners have no counterpart.
+translate keeps specbar's dark default. `rounded = 6` is `radius = 6`. Gradients have no counterpart.
 
 ### 4. Launcher
 
@@ -241,7 +241,7 @@ tint2 numbers its backgrounds; specbar names them (`[background.NAME]`).
 | `background_color_hover`, `border_color_hover` | `hover.fill`, `hover.border` |
 | `background_color_pressed`, `border_color_pressed` | `pressed.fill`, `pressed.border` |
 | `border_width` | `border_width` |
-| `rounded` | none: square corners |
+| `rounded` | [`radius`](configuration.md#round-corners), in pixels, for all four corners; tint2's choice of corners has no counterpart |
 | `border_sides` | fixed: all four (`TBLR`) |
 | `border_content_tint_weight`, `background_content_tint_weight` | none |
 | `gradient`, `gradient_id`, `gradient_id_hover`, `gradient_id_pressed` and related | none |

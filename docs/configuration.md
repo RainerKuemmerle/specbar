@@ -1631,6 +1631,68 @@ fill = "surface"
 border = "border"
 ```
 
+### Round corners
+
+`radius` rounds the four corners of a background, wherever it is used: boxes, cells, the bar
+itself, tooltips, menus, the calendar, panels and the on-screen display. Border and fill follow
+the same curve. Where the radius is larger than half a box, the box gets round ends. The default,
+`0`, is square.
+
+A table with the name of a built-in background replaces it entirely, so give it its colours too.
+These are the built-in ones with round corners:
+
+<img src="images/rounded.png" width="800" alt="a bar along the top with round boxes, task cells and clock, and the calendar below it, with round corners and a round mark of today">
+
+```toml
+[panel]
+position = "top"
+background = "bar"
+
+[background.bar] # behind the whole bar, under a name of our own
+fill = "surface"
+border = "border"
+radius = 12
+
+[background.box]
+fill = "surface"
+border = "border"
+radius = 8
+pressed = { fill = "pressed", border = "pressed-border" }
+
+[background.active] # the current workspace, and the calendar's headings
+fill = "selected"
+border = "selected-border"
+radius = 6
+
+[background.task-active] # the focused window, and today
+fill = "active"
+border = "active-border"
+radius = 6
+
+[background.item]
+fill = "highlight 0"
+border = "highlight-border 0"
+radius = 6
+hover = { fill = "highlight 30", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
+
+[background.tooltip] # tooltips, menus, the calendar, panels and the on-screen display
+fill = "surface"
+border = "border"
+radius = 10
+```
+
+What else there is to know:
+
+- The corners of the bar and of popups are see-through. A click there may still count for them.
+- What lies in a box is cut off at its curve, and the sign for a mistake moves in from the bar's
+  corner. Icons keep their corners over a cell of their own size.
+- With a large radius, more than about 8 pixels, menus, the calendar, panels and tooltips get as
+  much padding as keeps their text clear of the corners. **The bar's items do not**: if a text is
+  cut at a corner, give the item more `padding`.
+- All four corners are alike. Level bars, separators and the calendar's grid stay square, and a
+  theme file cannot set a radius, as it holds colours only.
+
 ## Icons
 
 Icons are looked up by the Icon Theme specification in `panel.icon_theme`, its parents,

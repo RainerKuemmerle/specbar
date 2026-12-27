@@ -4,6 +4,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- Round corners: `radius` in `[background.NAME]`, for boxes, cells, the bar, tooltips, menus, the
+  calendar, panels and the on-screen display. Without it everything looks as before.
 - All mistakes of the configuration are told at once, each with its line, a mark under the wrong
   part and often what was meant.
 - `specbar --check [-c FILE]` only checks a file, and also warns of what has no effect.

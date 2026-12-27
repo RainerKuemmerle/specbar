@@ -10,23 +10,6 @@ feature in [specs/](specs/), and is taken out here. What works today is under "S
 
 Ideas and reports are welcome as [issues](https://github.com/RainerKuemmerle/specbar/issues).
 
-## M29: Rounded corners
-
-Boxes, cells and popups can have round corners, as many desktops and themes do.
-
-- [ ] `radius` in `[background.NAME]`, in logical pixels, 0 by default: everything looks as before, to
-      the pixel
-- [ ] It applies wherever a background is used: boxes, launcher and task cells, workspace cells,
-      tooltips, menus, calendar, panels and the on-screen display; also in theme files
-- [ ] Border and fill follow the same curve, smooth at fractional scales, also see-through ones: no
-      darker seam where they meet
-- [ ] A radius larger than half the box makes a round end, not an error. What lies in a box (a level
-      bar, a highlighted menu row, a day of the calendar) does not stick out at its corners
-- [ ] The corners of popups are see-through; clicks there may still count for the popup
-- [ ] Drawing takes no longer than before without a radius, and little longer with one: measured
-- [ ] One example with round corners in the guide, screenshot, `docs/from-tint2.md` (`rounded`), tests,
-      changelog
-
 ## M30: The mistakes of the configuration in a window
 
 A running bar that gets a bad file shows a small sign, whose tooltip has room for the first mistake

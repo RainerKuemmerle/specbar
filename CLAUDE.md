@@ -180,6 +180,7 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   size) and is listed in the guide; popups keep their sizes. A bar is drawn with the `Config` of
   its section (`App::sections`), never with `self.config`'s sizes
 - `src/style.rs`: colours, backgrounds, pointer states
+- `src/corners.rs`: round corners: coverage, the one blend of border and fill, cutting contents
 - `src/i18n.rs`: the bar's own words. A new text that a user sees is a `Key` there and an entry
   in every `translations/*.toml` (`en.toml` says where it appears; `tests/translations.rs`
   checks them), never a literal in a module; take `&Words`. An example script's words are in
@@ -334,6 +335,11 @@ any time and may be anything.
   A change must leave the left bar's pixels alone.
 - Text as Pango lays it out: ascent and descent rounded up separately, whole-pixel advances.
 - No frame callbacks, and no timer while nothing shown can change.
+- Round corners are `radius` of a background, drawn and kept in `src/corners.rs`: what lies
+  within a rounded box's rectangle is its content and is cut at its curve, what is on exactly that
+  rectangle is not. So push a box before what is in it, and give it `radius: background.radius`.
+  Popups take their padding from `Background::popup_padding`. With radius 0 the painting must
+  stay as it is.
 
 A button of the user's own is not a module: `[button.NAME]` is drawn as a launcher cell
 (`layout::Face`), in the launcher or in `Item::Buttons`; `src/wayland/app/buttons.rs` runs it.

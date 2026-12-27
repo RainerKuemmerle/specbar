@@ -238,6 +238,66 @@ echo "Inst shell [5.1] (5.2 Example:stable [all])"'
     sleep 1.5
 }
 
+# The round corners of the guide: its backgrounds, on a bar along the top with the calendar open.
+rounded_shot() {
+    {
+        sed 's/^\[panel\]$/[panel]\nposition = "top"\nbackground = "bar"/' "$SHOTS/plain.toml"
+        cat <<'ROUND'
+
+[background.bar] # behind the whole bar, under a name of our own
+fill = "surface"
+border = "border"
+radius = 12
+
+[background.box]
+fill = "surface"
+border = "border"
+radius = 8
+pressed = { fill = "pressed", border = "pressed-border" }
+
+[background.active] # the current workspace, and the calendar's headings
+fill = "selected"
+border = "selected-border"
+radius = 6
+
+[background.task-active] # the focused window, and today
+fill = "active"
+border = "active-border"
+radius = 6
+
+[background.item]
+fill = "highlight 0"
+border = "highlight-border 0"
+radius = 6
+hover = { fill = "highlight 30", border = "highlight-border 30" }
+pressed = { fill = "highlight 70", border = "highlight-border 70" }
+
+[background.tooltip] # tooltips, menus, the calendar, panels and the on-screen display
+fill = "surface"
+border = "border"
+radius = 10
+ROUND
+    } >"$config"
+    # On a workspace without windows, and the one that is on all of them out of the way, so that
+    # nothing shows through the calendar.
+    press 4
+    wlrctl toplevel minimize app_id:org.example.Notes
+    sleep 2
+    "$repo/target/debug/examples/vpointer" move 765 20 sleep 100 down sleep 100 up sleep 300 \
+        move 640 130 sleep 700 move 641 130 sleep 1300 &
+    pointer=$!
+    sleep 1.8
+    shot rounded 800x320+0+0
+    wait "$pointer"
+    "$repo/target/debug/examples/vpointer" move 300 600 down sleep 100 up
+    sleep 0.3
+    wlrctl toplevel focus app_id:org.example.Notes
+    press 1
+    wlrctl toplevel focus app_id:org.example.Web title:"Wayland protocols explorer - layer shell, version 4 - Web Browser"
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+}
+
 # The same bar 30, 42 and 52 thick, side by side: fonts given without a size, so that everything
 # follows.
 sizes_shot() {
@@ -498,6 +558,7 @@ SCRIPTS
 
     # Before the media picture, whose bar has no tray: its items would not come back.
     sizes_shot
+    rounded_shot
     drawn_battery_shot
     weather_shot
     media_shot
@@ -822,7 +883,7 @@ for name in desktop workspaces launcher tooltip battery volume volume-panel butt
     calendar-three calendar-year \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn battery-horizontal translated osd osd-power osd-layout; do
+    battery-drawn battery-horizontal translated osd osd-power osd-layout rounded; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

@@ -4,6 +4,9 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- The calendar's grid no longer shows square corners behind round labels: with a `radius` there it
+  has lines between the cells only.
+
 ## 0.2.0 (2026-12-27)
 
 - Round corners: `radius` in `[background.NAME]`, for boxes, cells, the bar, tooltips, menus, the

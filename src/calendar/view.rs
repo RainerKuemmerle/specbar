@@ -682,6 +682,11 @@ fn table(
                 radius: 0,
             });
         };
+        // Lines around round boxes would show their square corners behind the curves.
+        if let Some(labels) = config.label_background.filter(|b| b.radius > 0) {
+            between(at, table, labels.border_width as i32, line);
+            return;
+        }
         let weekday = (at.weekday_row > 0).then_some(at.weekday_row);
         let rows = weekday.into_iter().chain([at.row; ROWS]);
         let mut y = top;
@@ -707,6 +712,52 @@ fn table(
             height: at.line,
             ..table
         });
+    }
+}
+
+/// The grid beside labels in round boxes: only the lines between cells, none around `table` nor
+/// along the boxes, whose borders are `border` wide.
+fn between(at: &Geometry, table: Rect, border: i32, mut line: impl FnMut(Rect)) {
+    let inset = border.max(at.line);
+    let days_top = table.y + at.weekday_row;
+    let weeks = i32::from(at.weeks);
+    if at.weekday_row > 0 {
+        for column in 1..at.columns {
+            line(Rect {
+                x: table.x + column * at.column,
+                y: table.y + inset,
+                width: at.line,
+                height: at.weekday_row + at.line - 2 * inset,
+            });
+        }
+    }
+    let days = table.x + weeks * at.column + at.line;
+    for row in 0..ROWS as i32 {
+        let y = days_top + row * at.row;
+        if row > 0 {
+            if at.weeks {
+                line(Rect {
+                    x: table.x + inset,
+                    y,
+                    width: at.column + at.line - 2 * inset,
+                    height: at.line,
+                });
+            }
+            line(Rect {
+                x: days,
+                y,
+                width: table.x + at.width - at.line - days,
+                height: at.line,
+            });
+        }
+        for column in weeks + 1..at.columns {
+            line(Rect {
+                x: table.x + column * at.column,
+                y: y + at.line,
+                width: at.line,
+                height: at.row - at.line,
+            });
+        }
     }
 }
 
@@ -801,6 +852,70 @@ mod tests {
             let lines: Vec<i32> = lines.into_iter().chain(flat).collect();
             assert!(lines.len() > 8);
             assert!(lines.windows(2).all(|w| w[0] == w[1]), "{scale}: {lines:?}");
+        }
+    }
+
+    #[test]
+    fn beside_round_labels_the_grid_has_no_outer_lines() {
+        let names = Names::find("en_US").unwrap();
+        let month = Month {
+            year: 2026,
+            month: 12,
+        };
+        for (weeks, weekdays) in [(true, true), (true, false), (false, true), (false, false)] {
+            let mut config = Config::default().calendar;
+            if !weeks {
+                config.week_numbers = None;
+            }
+            if !weekdays {
+                config.weekdays = Weekdays::None;
+            }
+            let at = geometry(&config, &names, &[], 120, &mut Text::default());
+            let mut lines = |radius| -> Vec<Rect> {
+                config.label_background.as_mut().unwrap().radius = radius;
+                let drawn = view(&config, &names, &at, &page(month)).scene;
+                let of_grid = |op: &Op| match op {
+                    Op::Box { rect, paint, .. } if paint.fill == config.grid_color => Some(*rect),
+                    _ => None,
+                };
+                drawn.iter().filter_map(of_grid).collect()
+            };
+            let table = Rect {
+                x: at.edge,
+                y: at.top,
+                width: at.width,
+                height: at.weekday_row + ROWS as i32 * at.row + 1,
+            };
+            let (right, bottom) = (table.x + table.width, table.y + table.height);
+            // Square labels keep the frame.
+            let square = lines(0);
+            assert!(square.contains(&Rect { height: 1, ..table }));
+            assert!(square.iter().any(|l| l.x == table.x && l.width == 1));
+            let round = lines(6);
+            assert!(round.iter().all(|l| l.width > 0 && l.height > 0));
+            for l in &round {
+                let at = format!("{weeks} {weekdays}: {l:?} of {table:?}");
+                assert!(l.x > table.x && l.x + l.width < right, "{at}");
+                assert!(l.y > table.y && l.y + l.height < bottom, "{at}");
+            }
+            // Between all rows and columns of days there is still one.
+            let left = table.x + i32::from(weeks) * at.column;
+            let days = table.y + at.weekday_row;
+            for row in 1..ROWS as i32 {
+                let y = days + row * at.row;
+                assert!(round.iter().any(|l| l.y == y && l.x == left + 1));
+            }
+            for column in 1..7 {
+                let x = left + column * at.column;
+                assert!(round.iter().any(|l| l.x == x && l.y == days + 1));
+            }
+            // None along the borders of the boxes.
+            if weekdays {
+                assert!(!round.iter().any(|l| l.y == days && l.height == 1));
+            }
+            if weeks {
+                assert!(!round.iter().any(|l| l.x == left && l.y > days));
+            }
         }
     }
 

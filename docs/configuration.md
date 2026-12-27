@@ -1710,8 +1710,10 @@ What else there is to know:
 - With a large radius, more than about 8 pixels, menus, the calendar, panels and tooltips get as
   much padding as keeps their text clear of the corners. **The bar's items do not**: if a text is
   cut at a corner, give the item more `padding`.
-- All four corners are alike. Level bars, separators and the calendar's grid stay square, and a
-  theme file cannot set a radius, as it holds colours only.
+- All four corners are alike. Level bars and separators stay square, and a theme file cannot set a
+  radius, as it holds colours only.
+- Where the calendar's `label_background` is round, its grid has lines between the cells only, and
+  none around them.
 
 ## Icons
 

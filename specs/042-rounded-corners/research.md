@@ -35,6 +35,10 @@ Cutting a popup's text would be worse than the corner, so popups also raise thei
 without it. Up to radius 8 the default padding is enough, and nothing moves. The bar's items are
 not changed: their size along the bar is the user's padding.
 
+The calendar's grid is drawn on the labels' boxes, not in them, so its outer lines showed square
+corners behind the curves. With round labels only the lines between cells are drawn
+(`calendar::view::between`); with square ones the grid is as before.
+
 A corner's pixels are copied and taken back only if something is drawn into one: most boxes hold
 their content in the middle.
 

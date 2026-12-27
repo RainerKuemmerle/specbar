@@ -48,7 +48,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
   category, search by typing, and lock, log out, suspend, restart and shut down as commands of
   your own ([`[app_menu]`](docs/configuration.md#app_menu)).
 - **A mistake in the configuration** is shown with its line, and a running bar keeps its settings
-  and says so with a small sign.
+  and says so with a small sign. A click on it opens all
+  [mistakes in a window](docs/configuration.md#the-window-of-the-mistakes).
 - **Buttons** of your own, an icon or glyph and a command, among the launcher icons or in boxes
   anywhere in the bar.
 - **Taskbar** with one icon per window. Click to focus or minimize, middle click to close, right
@@ -138,7 +139,8 @@ screenshots, on one machine:
 - All four edges at scales 1 and 1.5, popups also on small outputs
 - Outputs coming and going, reloading, the `[[monitor]]` sections, services restarting
 - The restart after a crash, provoked by signals
-- `--check` and the sign for a mistake in the configuration
+- `--check`, and the sign for a mistake in the configuration with its window; the window not yet
+  seen on a real screen
 - Round corners, on every edge at scales 1 to 2; not yet seen on a real screen
 - Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
   growth ([numbers](docs/performance.md))

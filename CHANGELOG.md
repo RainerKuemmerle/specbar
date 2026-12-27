@@ -10,7 +10,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
   part and often what was meant.
 - `specbar --check [-c FILE]` only checks a file, and also warns of what has no effect.
 - A running bar that gets a bad file shows a small warning sign with the first mistake as its
-  tooltip. A new colour of themes, `alert`, is for it.
+  tooltip. A new colour of themes, `alert`, is for it. A click on the sign opens a window with all
+  mistakes, which follows the file and closes once it is right.
 - A JSON schema of the configuration for editors, installed by the package.
 - A middle click on the clock opens three months, a right click the whole year; they fit
   themselves to the screen. `middle_command` and `right_command` in `[clock]` choose otherwise,

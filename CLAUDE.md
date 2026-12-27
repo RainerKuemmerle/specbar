@@ -163,6 +163,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   built from `Config` in `App::new` must be rebuilt in `App::apply`. `App::sections` has one
   `Config` per `[[monitor]]`, chosen by `bar_config(bar)`
 - `src/event_loop.rs`: the Wayland socket on the loop, and the `App` trait it serves
+- `src/mistakes.rs`: the window of the configuration's mistakes (which are kept and how they are
+  laid out, no Wayland), from the parts that `--check` writes (`config/report.rs`).
+  `src/wayland/app/mistakes.rs` is its popup, opened by the sign
 - `src/config/`: the TOML file, its defaults and checks (`examples/config.toml` must equal the
   defaults); format in `docs/configuration.md`. `types.rs` is what the bar uses, `defaults.rs`
   every default (also those of `[button.NAME]` and `[script.NAME]`), `tables.rs` and `values.rs`
@@ -302,7 +305,7 @@ panel (`script_panel.rs`), the
   (`buttons.rs`), the on-screen display (`osd.rs`), the application menu (`appmenu.rs`), the workspaces and their indicator
   (`workspaces.rs`, `indicator.rs`), the
   user documentation (`docs.rs`), reloading (`reload.rs`), per-monitor sections
-  (`monitors.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by
+  (`monitors.rs`), the window of the mistakes (`mistakes_window.rs`), the restart after a crash (`restart.rs`), the calendar (`calendar.rs`, which reads what it shows by
   pasting a clicked day)
 
 ## Adding a module

@@ -90,8 +90,8 @@ Save the file and the bar follows, within about a second. Nothing is polled: spe
 changes by the kernel.
 
 - A save with a mistake changes nothing, but each bar shows a small warning sign at its start, over
-  whatever is there. Its tooltip names the first mistake; all of them are printed once on standard
-  error (in the log, if you
+  whatever is there. Its tooltip names the first mistake. A [click on it](#the-window-of-the-mistakes)
+  shows them all, and they are printed once on standard error (in the log, if you
   [start it from labwc](switching.md#4-make-specbar-start-with-the-session)). Save a correct file,
   and it applies and the sign goes. The same holds for a theme file in use. The sign's colour is
   the role `alert` of the [theme](#palette).
@@ -106,6 +106,23 @@ changes by the kernel.
   specbar after that.
 - Desktop files, icon themes and fonts are not watched. Desktop files named in `launcher.apps`
   are read again at the next change of the configuration; a newly installed font needs a restart.
+
+### The window of the mistakes
+
+A left click on the sign opens a window beside the bar with the mistakes, each as
+[`--check`](#checking-the-configuration) writes it: file, line and column, the key, the line with a
+mark under the wrong part, and often what was meant.
+
+![The window of the mistakes beside the sign](images/mistakes.png)
+
+- Another click on the sign, Escape or a click elsewhere closes it. It never opens by itself.
+- It follows the file: after the next save it shows the mistakes there are now, and it closes once
+  the file is right.
+- What does not fit on the screen is counted ("and 12 more mistakes"), with the command that shows
+  all. Warnings are not in it; `--check` tells them too.
+- It looks like the [menus](#menu) (colours, border, round corners, padding, font size), in the
+  `monospace` font, with `error:` and the marks in the theme's `alert`. The mistakes themselves are
+  in English.
 
 ## Checking the configuration
 

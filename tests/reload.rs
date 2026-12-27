@@ -242,3 +242,20 @@ fn a_bad_file_is_told_by_a_sign_until_the_file_is_right() {
         "{output}"
     );
 }
+
+#[test]
+fn round_corners_come_and_go_with_the_file() {
+    let with =
+        |radius: u32| format!("{TASKBAR}[background.box]\nfill = \"#181818\"\nradius = {radius}\n");
+    let mut s = start(&with(0));
+    let (layer, surface) = (s.layer_surface, s.surface);
+    // Drawn anew, on the bar as it is.
+    let redrawn = |requests: Vec<Request>| {
+        assert!(of(&requests, layer).is_empty(), "{requests:?}");
+        assert!(of(&requests, surface).iter().any(|r| r.0 == COMMIT));
+    };
+    redrawn(after(&mut s, &with(8)));
+    assert_eq!(after(&mut s, &with(8)), []);
+    redrawn(after(&mut s, &with(0)));
+    s.end();
+}

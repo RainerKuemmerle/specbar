@@ -90,6 +90,18 @@ pub enum Op {
         symbol: Symbol,
         color: Color,
     },
+    /// Carets under a part of a line of text: as many `^` of `font` as fit best, spread from
+    /// `from` to `to`, which are physical pixels from the left of `rect`, so that they are
+    /// under what they mean at every scale.
+    Carets {
+        rect: Rect,
+        from: i32,
+        to: i32,
+        font: Font,
+        color: Color,
+        /// From the top of `rect` to the baseline.
+        baseline: i32,
+    },
     /// One line of text in `rect`, clipped to it.
     Text {
         rect: Rect,
@@ -110,6 +122,7 @@ impl Op {
             | Self::Icon { rect, .. }
             | Self::Image { rect, .. }
             | Self::Symbol { rect, .. }
+            | Self::Carets { rect, .. }
             | Self::Text { rect, .. } => *rect,
         }
     }

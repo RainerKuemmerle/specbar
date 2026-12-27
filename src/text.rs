@@ -38,6 +38,17 @@ struct Shaped {
     advance: i32,
 }
 
+/// A glyph of a line: what and where to draw, and which bytes of the text it is of.
+struct Placed {
+    key: CacheKey,
+    x: i32,
+    y: i32,
+    start: usize,
+    end: usize,
+    pen: i32,
+    width: i32,
+}
+
 struct Fonts {
     system: FontSystem,
     cache: SwashCache,
@@ -395,6 +406,31 @@ impl Text {
         i32::try_from(logical).unwrap_or(i32::MAX)
     }
 
+    /// From where to where the characters in the bytes `range` of `text` are drawn, in physical
+    /// pixels from its start, as [`Self::glyphs`] draws them: also where another font stands in
+    /// for a character, or the line reads from right to left. An empty range, or one of which
+    /// nothing is drawn, is at the line's end.
+    pub fn span(
+        &mut self,
+        text: &str,
+        font: &Font,
+        size: f32,
+        range: std::ops::Range<usize>,
+    ) -> (i32, i32) {
+        if self.fontless() {
+            return (0, 0);
+        }
+        let (placed, advance) = self.place(text, font, size);
+        placed
+            .iter()
+            .filter(|p| p.start < range.end && p.end > range.start)
+            .fold(None, |found: Option<(i32, i32)>, p| {
+                let (from, to) = found.unwrap_or((p.pen, p.pen + p.width));
+                Some((from.min(p.pen), to.max(p.pen + p.width)))
+            })
+            .unwrap_or((advance, advance))
+    }
+
     /// Shapes and rasterizes `text` at `size` physical pixels. Returns the advance width and
     /// calls `draw` for every glyph.
     pub fn glyphs(
@@ -446,6 +482,13 @@ impl Text {
     }
 
     fn shape(&mut self, text: &str, font: &Font, size: f32) -> Shaped {
+        let (placed, advance) = self.place(text, font, size);
+        let glyphs = placed.into_iter().map(|p| (p.key, p.x, p.y)).collect();
+        Shaped { glyphs, advance }
+    }
+
+    /// Where each glyph of `text` goes, from left to right, and how wide the line is.
+    fn place(&mut self, text: &str, font: &Font, size: f32) -> (Vec<Placed>, i32) {
         let mut family = self.family(font);
         // A glyph that the font asked for lacks comes from an icon font, not from any that
         // happens to use the same private code.
@@ -465,10 +508,7 @@ impl Text {
         buffer.shape_until_scroll(system, false);
 
         let Some(run) = buffer.layout_runs().next() else {
-            return Shaped {
-                glyphs: Vec::new(),
-                advance: 0,
-            };
+            return (Vec::new(), 0);
         };
         // Advances are whole pixels, as with Pango's metrics hinting, so that every glyph sits
         // on the pixel grid and nothing is blurred.
@@ -476,26 +516,51 @@ impl Text {
         // Right-to-left runs come in reading order; the pen goes from left to right.
         let mut glyphs: Vec<_> = run.glyphs.iter().collect();
         glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
-        let glyphs = glyphs
+        let placed = glyphs
             .into_iter()
             .map(|glyph| {
                 let physical = glyph.physical((0.0, 0.0), 1.0);
                 let mut key = physical.cache_key;
                 key.x_bin = cosmic_text::SubpixelBin::Zero;
                 let x = pen + (glyph.x_offset * glyph.font_size).round() as i32;
-                pen += glyph.w.round() as i32;
-                (key, x, physical.y)
+                let width = glyph.w.round() as i32;
+                let from = pen;
+                pen += width;
+                Placed {
+                    key,
+                    x,
+                    y: physical.y,
+                    start: glyph.start,
+                    end: glyph.end,
+                    pen: from,
+                    width,
+                }
             })
             .collect();
-        Shaped {
-            glyphs,
-            advance: pen,
-        }
+        (placed, pen)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_span_is_where_its_characters_are_drawn() {
+        let mut text = super::Text::default();
+        let font = super::Font {
+            family: "monospace".to_owned(),
+            size: 10.0,
+        };
+        let line = "ab 日本 cd";
+        let advance = |text: &mut super::Text, line: &str| text.glyphs(line, &font, 20.0, |_| {});
+        let at = line.find('c').unwrap();
+        let (from, to) = text.span(line, &font, 20.0, at..at + 2);
+        assert_eq!(from, advance(&mut text, &line[..at]));
+        assert_eq!(to, advance(&mut text, line));
+        // Nothing, or nothing that is drawn, is at the end.
+        let end = advance(&mut text, line);
+        assert_eq!(text.span(line, &font, 20.0, 0..0), (end, end));
+    }
+
     use super::*;
 
     #[test]

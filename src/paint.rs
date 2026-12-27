@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
+use crate::config::Font;
 use crate::corners::Corners;
 use crate::icons::Icons;
 use crate::scene::{Align, Op, Picture, Rect};
@@ -183,6 +184,22 @@ pub fn paint(
                 let r = scale_rect(*rect, scale);
                 symbols::draw(&mut pixmap, (r.x, r.y, r.width, r.height), *symbol, *color);
             }
+            Op::Carets {
+                rect,
+                from,
+                to,
+                font,
+                color,
+                baseline,
+            } => {
+                let clip = scale_rect(*rect, scale);
+                let size = pixels(font.size) * scale as f32 / UNSCALED as f32;
+                let caret = Line::shape(text, "^", font, size);
+                let base = physical(rect.y + baseline, scale);
+                for x in carets(*from, *to, caret.advance) {
+                    caret.blend(&mut pixmap, clip, (clip.x + x, base), *color);
+                }
+            }
             Op::Text {
                 rect,
                 text: line,
@@ -193,30 +210,15 @@ pub fn paint(
             } => {
                 let clip = scale_rect(*rect, scale);
                 let size = pixels(font.size) * scale as f32 / UNSCALED as f32;
-                let mut glyphs = Vec::new();
-                let advance = text.glyphs(line, font, size, |g| {
-                    let (colored, data) = match g.image {
-                        GlyphImage::Mask(data) => (false, data),
-                        GlyphImage::Color(data) => (true, data),
-                    };
-                    glyphs.push((g.x, g.y, g.width, g.height, colored, data.to_vec()));
-                });
+                let line = Line::shape(text, line, font, size);
                 let left = clip.x
                     + match align {
                         Align::Left => 0,
-                        Align::Center => (clip.width - advance + 1).div_euclid(2),
-                        Align::Right => clip.width - advance,
+                        Align::Center => (clip.width - line.advance + 1).div_euclid(2),
+                        Align::Right => clip.width - line.advance,
                     };
                 let base = physical(rect.y + baseline, scale);
-                for (x, y, w, h, colored, data) in glyphs {
-                    let origin = (left + x, base + y);
-                    let source = if colored {
-                        Source::Pixels(&data)
-                    } else {
-                        Source::Mask(&data, *color)
-                    };
-                    blend(&mut pixmap, clip, origin, (w, h), source);
-                }
+                line.blend(&mut pixmap, clip, (left, base), *color);
             }
         }
     }
@@ -230,6 +232,48 @@ pub fn paint(
         height,
         data,
     })
+}
+
+/// The glyph images of a line of text, and its width.
+struct Line {
+    glyphs: Vec<(i32, i32, usize, usize, bool, Vec<u8>)>,
+    advance: i32,
+}
+
+impl Line {
+    fn shape(text: &mut Text, line: &str, font: &Font, size: f32) -> Self {
+        let mut glyphs = Vec::new();
+        let advance = text.glyphs(line, font, size, |g| {
+            let (colored, data) = match g.image {
+                GlyphImage::Mask(data) => (false, data),
+                GlyphImage::Color(data) => (true, data),
+            };
+            glyphs.push((g.x, g.y, g.width, g.height, colored, data.to_vec()));
+        });
+        Self { glyphs, advance }
+    }
+
+    /// Draws it from `left` with its baseline at `base`, inside `clip`.
+    fn blend(&self, pixmap: &mut Pixmap, clip: Rect, (left, base): (i32, i32), color: Color) {
+        for (x, y, w, h, colored, data) in &self.glyphs {
+            let origin = (left + x, base + y);
+            let source = if *colored {
+                Source::Pixels(data)
+            } else {
+                Source::Mask(data, color)
+            };
+            blend(pixmap, clip, origin, (*w, *h), source);
+        }
+    }
+}
+
+/// Where the carets of `width` each go that stand under `from..to`: one at least, and as many as
+/// come closest to filling it, each in the middle of its share.
+fn carets(from: i32, to: i32, width: i32) -> impl Iterator<Item = i32> {
+    let width = width.max(1);
+    let span = (to - from).max(width);
+    let count = ((span + width / 2) / width).max(1);
+    (0..count).map(move |i| from + ((2 * i + 1) * span / count - width) / 2)
 }
 
 /// The side, in device pixels, at which an icon in `rect` is drawn.
@@ -387,6 +431,60 @@ fn blend(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn carets_fill_what_they_mark() {
+        let at = |from, to, width| super::carets(from, to, width).collect::<Vec<_>>();
+        // As many as the columns of a line in a font of fixed width, under each.
+        assert_eq!(at(16, 40, 8), [16, 24, 32]);
+        // Under a character that is drawn wider, spread over it.
+        assert_eq!(at(0, 13, 8), [-1, 5]);
+        // One at least, under something narrow or of no width.
+        assert_eq!(at(8, 8, 8), [8]);
+        assert_eq!(at(8, 11, 8), [8]);
+    }
+
+    #[test]
+    fn carets_are_drawn_where_they_are_asked_for_in_physical_pixels() {
+        use super::*;
+
+        let mut text = Text::default();
+        let font = Font {
+            family: "monospace".to_owned(),
+            size: 10.0,
+        };
+        for scale in [120, 150, 180] {
+            let size = pixels(font.size) * scale as f32 / 120.0;
+            let cell = text.glyphs("^", &font, size, |_| {});
+            let carets = Op::Carets {
+                rect: Rect {
+                    x: 3,
+                    y: 0,
+                    width: 200,
+                    height: 20,
+                },
+                from: 5 * cell,
+                to: 8 * cell,
+                font: font.clone(),
+                color: Color::rgb(0xff0000, 100),
+                baseline: 14,
+            };
+            let icons = &mut Icons::new("");
+            let image = paint(&[carets], 210, 20, scale, &mut text, icons).unwrap();
+            let inked: Vec<i32> = image
+                .data
+                .chunks(4)
+                .enumerate()
+                .filter(|(_, pixel)| pixel[3] > 0)
+                .map(|(n, _)| (n as u32 % image.width) as i32)
+                .collect();
+            let left = physical(3, scale);
+            let first = inked.iter().min().expect("carets") - left;
+            let last = inked.iter().max().expect("carets") - left;
+            assert!(first >= 5 * cell && first < 6 * cell, "{first} {cell}");
+            assert!(last >= 7 * cell && last < 8 * cell, "{last} {cell}");
+        }
+    }
+
     #[test]
     fn a_fill_is_what_drawing_a_pixmap_of_the_colour_gives() {
         // Every value below, at many opacities above, partly outside the image.

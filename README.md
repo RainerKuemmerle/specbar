@@ -177,7 +177,6 @@ screenshots, on one machine:
 - What does not fit on the bar is cut off at the end; below a `size` of 24 text may be cut
 - The search of the application menu takes no input methods (IBus, Fcitx) and does not ignore
   accents
-- The on-screen display may appear at login, if the sound server restores a stored volume late
 - **All translations are machine-made.** No native speaker has checked French, Spanish, Italian,
   Portuguese, Dutch or Polish
 

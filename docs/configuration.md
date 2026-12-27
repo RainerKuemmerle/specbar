@@ -1197,6 +1197,9 @@ volume panel), where the level is in view; at the start; when the file is read a
 sound server comes back; or when another device becomes the default. A key that changes nothing,
 such as louder at the limit, shows nothing: specbar sees levels, not keys.
 
+A sound device that is new, at login or when headphones are plugged in, is given its stored volume a
+moment later. So changes in its first two seconds are not shown, those by your keys included.
+
 A level above 100 % fills the bar, with the part above 100 in the theme's `warning` colour. While
 muted, everything is in `muted_color`.
 

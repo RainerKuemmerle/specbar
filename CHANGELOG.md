@@ -23,6 +23,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 - The on-screen display can also show mains power being connected and disconnected (`"power"` in
   `[osd] show`, with the drawn battery) and a switch of the keyboard layout (`"keyboard-layout"`,
   with the fork of labwc). Both are off unless turned on, and need no item on the bar.
+- The on-screen display no longer appears at login, or when headphones are plugged in, because the
+  stored volume is restored a moment later.
 - A further example configuration, `examples/icons.toml`, with glyphs of your own wherever the bar
   takes them.
 

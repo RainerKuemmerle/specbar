@@ -1,6 +1,8 @@
 //! The on-screen display without Wayland: which changes it appears for, and what it looks like.
 //! See `specs/035-osd/`.
 
+use std::time::{Duration, Instant};
+
 use crate::config;
 use crate::scene::{Align, Op, Rect, Scene};
 use crate::script::view::cut;
@@ -66,6 +68,55 @@ impl<D: PartialEq> Watched<D> {
         let level = levels && old.percent != new.percent && !ours.level;
         let mute = old.muted != new.muted && !ours.mute;
         (level || mute).then_some(*new)
+    }
+
+    /// Whatever comes next is only remembered.
+    pub fn forget(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// How long a device that is new may still be given its stored level by the session manager.
+const RESTORE: Duration = Duration::from_secs(2);
+/// Devices remembered as not new; more than anybody switches between.
+const KNOWN: usize = 16;
+
+/// A sound device that is watched. A session manager restores the level of a device a moment
+/// after it is there, at login or when headphones are plugged in: that is no change to show. So
+/// what a new device says at first is only remembered.
+#[derive(Debug, Default)]
+pub struct Sound {
+    watched: Watched<u32>,
+    /// Those that have been the default since the server came, the latest last.
+    known: Vec<u32>,
+    /// When the latest of them was new.
+    since: Option<Instant>,
+}
+
+impl Sound {
+    /// As [`Watched::see`], at the time `at`.
+    pub fn see(
+        &mut self,
+        now: Option<(u32, Reading)>,
+        asked: Asked,
+        levels: bool,
+        at: Instant,
+    ) -> Option<Reading> {
+        match now {
+            // The server may be gone, and another gives the same numbers to other devices.
+            None => self.known.clear(),
+            Some((device, _)) if !self.known.contains(&device) => {
+                if self.known.len() == KNOWN {
+                    self.known.remove(0);
+                }
+                self.known.push(device);
+                self.since = Some(at);
+            }
+            Some(_) => {}
+        }
+        let news = self.watched.see(now, asked, levels);
+        let settling = |since| at.saturating_duration_since(since) < RESTORE;
+        news.filter(|_| !self.since.is_some_and(settling))
     }
 
     /// Whatever comes next is only remembered.
@@ -370,6 +421,39 @@ mod tests {
 
     fn muted(percent: u32) -> Option<(u32, Reading)> {
         at(percent).map(|(d, r)| (d, Reading { muted: true, ..r }))
+    }
+
+    #[test]
+    fn a_level_restored_to_a_new_device_is_not_shown() {
+        let start = Instant::now();
+        let ms = |ms| start + Duration::from_millis(ms);
+        let reading = |percent| Reading {
+            percent,
+            muted: false,
+        };
+        let mut sound = Sound::default();
+        let mut see = |device: Option<u32>, percent, at| {
+            let now = device.map(|d| (d, reading(percent)));
+            sound.see(now, Asked::default(), true, ms(at))
+        };
+        // At login: there, and then given its stored level.
+        assert_eq!(see(Some(1), 100, 0), None);
+        assert_eq!(see(Some(1), 40, 1999), None);
+        // The same level again is no news once that is over, another is.
+        assert_eq!(see(Some(1), 40, 2000), None);
+        assert_eq!(see(Some(1), 45, 2100), Some(reading(45)));
+        // Headphones, later: the same.
+        assert_eq!(see(Some(2), 100, 10_000), None);
+        assert_eq!(see(Some(2), 30, 10_500), None);
+        assert_eq!(see(Some(2), 35, 12_000), Some(reading(35)));
+        // Back to one that is known: its next change is shown at once.
+        assert_eq!(see(Some(1), 45, 20_000), None);
+        assert_eq!(see(Some(1), 50, 20_001), Some(reading(50)));
+        // After a restart of the server the same number is a new device.
+        assert_eq!(see(None, 0, 30_000), None);
+        assert_eq!(see(Some(1), 100, 31_000), None);
+        assert_eq!(see(Some(1), 50, 31_500), None);
+        assert_eq!(see(Some(1), 55, 33_000), Some(reading(55)));
     }
 
     #[test]

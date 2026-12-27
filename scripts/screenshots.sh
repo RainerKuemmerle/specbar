@@ -608,7 +608,8 @@ SCRIPTS
 
     # The on-screen display, for a volume that something else changes.
     { cat "$SHOTS/plain.toml" && printf '\n[osd]\nshow = ["volume"]\ntimeout = 20000\n'; } >"$config"
-    sleep 1.5
+    # The display shows nothing of a device's first two seconds.
+    sleep 2.5
     printf 'sink speakers vol=60\n' >&5
     sleep 0.8
     shot osd 320x84+261+676

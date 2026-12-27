@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Proxy, QueueHandle};
@@ -18,7 +18,7 @@ use zruntime::{Shared, Sleep};
 use super::{App, MAX_LENGTH, battery, volume};
 use crate::battery::Snapshot;
 use crate::config::{OsdPosition, OsdShow};
-use crate::osd::{self, Asked, Mains, Reading, Settle, Shown, Watched};
+use crate::osd::{self, Asked, Mains, Reading, Settle, Shown, Sound, Watched};
 use crate::paint::UNSCALED;
 use crate::symbols::Symbol;
 use crate::volume::Kind;
@@ -30,8 +30,8 @@ const SETTLE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub(super) struct OsdState {
-    volume: Watched<u32>,
-    microphone: Watched<u32>,
+    volume: Sound,
+    microphone: Sound,
     brightness: Watched<()>,
     mains: Mains,
     /// Runs only while a change of the mains is waited out.
@@ -111,6 +111,7 @@ impl App {
     /// Looks at the default output and input, after the sound server has said something.
     pub(super) fn osd_sound(&mut self) {
         let state = self.volume.client.state();
+        let at = Instant::now();
         let reading = |percent, muted| Reading { percent, muted };
         let asked = |kind, index| {
             let (level, mute) = state.asked(kind, index);
@@ -122,13 +123,13 @@ impl App {
             .map(|sink| volume::symbol(&self.config.volume, sink));
         let now = sink.map(|d| (d.index, reading(d.percent(), d.muted)));
         let ours = now.map_or_else(Asked::default, |(i, _)| asked(Kind::Output, i));
-        let output = self.osd.volume.see(now, ours, true);
+        let output = self.osd.volume.see(now, ours, true, at);
         let now = state
             .default_device(Kind::Input)
             .map(|d| (d.index, reading(d.percent(), d.muted)));
         let ours = now.map_or_else(Asked::default, |(i, _)| asked(Kind::Input, i));
         // Only its mute.
-        let input = self.osd.microphone.see(now, ours, false);
+        let input = self.osd.microphone.see(now, ours, false, at);
         if let (Some(reading), Some(symbol)) = (output, symbol) {
             self.show_osd(OsdShow::Volume, level_shown(symbol, reading));
         }

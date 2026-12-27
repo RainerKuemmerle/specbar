@@ -85,6 +85,11 @@ fn subscribed(session: &mut Session, server: &Server, accepted: u64) {
     nothing(session);
 }
 
+/// Until a device that is new is no longer thought to be given its stored level.
+fn settled() {
+    std::thread::sleep(Duration::from_millis(2100));
+}
+
 /// The display's surface.
 #[derive(Debug)]
 struct Osd {
@@ -184,6 +189,7 @@ fn it_is_off_by_default_and_asks_the_server_for_no_more() {
     let server = server(&mut fake);
     let mut session = start(fake, "[panel]\nitems = [\"volume\"]\n");
     subscribed(&mut session, &server, 1);
+    settled();
     server.command("sink one vol=60 mute=1");
     server.command("source mic mute=1");
     nothing(&mut session);
@@ -195,6 +201,24 @@ fn it_is_off_by_default_and_asks_the_server_for_no_more() {
 }
 
 #[test]
+fn a_level_that_is_restored_late_is_not_shown() {
+    let mut fake = Fake::new();
+    let server = server(&mut fake);
+    let table = format!("show = [\"volume\", \"microphone\"]\n{STAYS}");
+    let mut session = start(fake, &config("", &table));
+    // As at login: the devices are there, and are then given what was stored.
+    subscribed(&mut session, &server, 1);
+    server.command("sink one vol=30 mute=1");
+    server.command("source mic mute=1");
+    nothing(&mut session);
+    settled();
+    nothing(&mut session);
+    server.command("sink one vol=35");
+    appears(&mut session);
+    session.end();
+}
+
+#[test]
 fn it_appears_for_changes_from_elsewhere_without_any_item() {
     let mut fake = Fake::new();
     let server = server(&mut fake);
@@ -202,6 +226,7 @@ fn it_appears_for_changes_from_elsewhere_without_any_item() {
     let mut session = start(fake, &config("", &osd_table));
     // Neither at the start nor for the same again.
     subscribed(&mut session, &server, 1);
+    settled();
     server.command("sink one vol=50");
     server.command("source mic mute=0");
     nothing(&mut session);
@@ -245,6 +270,7 @@ fn it_appears_for_changes_from_elsewhere_without_any_item() {
     server.command("source mic vol=20");
     server.command("default two");
     quiet(&mut session, Some(&osd));
+    settled();
     server.command("sink two vol=35");
     redrawn(&mut session, &osd);
     assert_eq!(server.writes(), Vec::<String>::new());
@@ -258,6 +284,7 @@ fn it_goes_by_itself_and_neither_a_reconnect_nor_a_reload_brings_it() {
     let table = "show = [\"volume\"]\ntimeout = 400\n";
     let mut session = start(fake, &config("", table));
     subscribed(&mut session, &server, 1);
+    settled();
     let shown = Instant::now();
     server.command("sink one vol=60");
     let osd = appears(&mut session);
@@ -270,6 +297,7 @@ fn it_goes_by_itself_and_neither_a_reconnect_nor_a_reload_brings_it() {
     server.command("sink one vol=80 mute=1");
     server.command("start");
     subscribed(&mut session, &server, 2);
+    settled();
     nothing(&mut session);
 
     session.save(&config("", &format!("{table}margin = 10\n")));
@@ -284,6 +312,7 @@ fn it_goes_by_itself_and_neither_a_reconnect_nor_a_reload_brings_it() {
     session.save(&config("", &format!("{both}{STAYS}")));
     goes(&mut session, &osd);
     nothing(&mut session);
+    settled();
     server.command("source mic mute=1");
     let osd = appears(&mut session);
     // Turned off, nothing appears.
@@ -304,6 +333,7 @@ fn a_closed_surface_and_a_gone_output_break_nothing() {
     let output = session.output;
     session.describe(output, "TEST-1", "Test Monitor 1");
     subscribed(&mut session, &server, 1);
+    settled();
     server.command("sink one vol=60");
     let osd = appears(&mut session);
     assert_eq!(osd.output, output);
@@ -331,6 +361,7 @@ fn what_is_done_on_the_bar_is_not_shown_again() {
     let table = format!("show = [\"volume\"]\n{STAYS}");
     let mut session = start(fake, &config("\"volume\"", &table));
     subscribed(&mut session, &server, 1);
+    settled();
     // A notch up on the item, then the middle button, which mutes.
     session.over_y(12);
     session.pointer(9, &[0, (-120_i32) as u32]);
@@ -443,6 +474,7 @@ fn a_display_that_is_gone_leaves_nothing_that_wakes() {
     let table = "show = [\"volume\", \"microphone\", \"brightness\"]\ntimeout = 200\n";
     let mut session = start(fake, &config("", table));
     subscribed(&mut session, &server, 1);
+    settled();
     server.command("sink one vol=60");
     let osd = appears(&mut session);
     goes(&mut session, &osd);
@@ -719,6 +751,7 @@ fn upower_is_asked_only_for_an_item_or_the_display() {
     let server = server(&mut fake);
     let mut session = start(fake, &config("", "show = [\"volume\"]\n"));
     subscribed(&mut session, &server, 1);
+    settled();
     assert_eq!(power.reads(), 0);
     let table = format!("show = [\"volume\", \"power\"]\n{STAYS}");
     session.save(&config("", &table));

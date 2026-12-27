@@ -1,7 +1,7 @@
 //! The keyboard of the seats. The bar has it only while a popup holds a grab: a menu, the
-//! calendar, the volume, a script's panel or the window of mistakes. So the keys that arrive here are meant for that
-//! popup: Escape for any, the calendar's keys, and all of them for the application menu and the
-//! volume panel, which read the keymap.
+//! calendar, the volume, a script's panel or the window of the mistakes. So the keys that arrive
+//! here are meant for that popup: Escape for any, the calendar's keys, and all of them for the
+//! application menu and the volume panel, which read the keymap.
 //!
 //! labwc and Wayfire hand the keyboard over with the grab. sway and niri do not while the bar's
 //! surface asks for none, so the bar of such a popup asks for it, exclusively, until the popup

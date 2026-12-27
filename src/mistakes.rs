@@ -249,10 +249,11 @@ impl Layout<'_> {
         let mut from = 0;
         for line in lines {
             // Where the line is in the whole, to colour what of it is the kind.
-            let start = full[from..].find(&line).map(|found| from + found);
+            let whole = line.strip_suffix('…').unwrap_or(&line);
+            let start = full[from..].find(whole).map(|found| from + found);
             let marked = start.map_or(0..0, |start| {
-                from = start + line.len();
-                let inside = |at: usize| at.clamp(start, start + line.len()) - start;
+                from = start + whole.len();
+                let inside = |at: usize| at.clamp(start, start + whole.len()) - start;
                 inside(kind.start)..inside(kind.end)
             });
             let color = self.looks.menu.color;
@@ -1003,6 +1004,15 @@ mod tests {
         assert!(rows.contains("size = \"wide\""), "{rows}");
         assert!(rows.contains('…') && rows.contains(COMMAND), "{rows}");
         assert!(!rows.contains("more mistake"), "{rows}");
+    }
+
+    #[test]
+    fn the_kind_keeps_its_colour_in_a_line_that_is_cut() {
+        let view = of(&report(5), (300, 60));
+        assert!(rows(&view)[0].ends_with('…'), "{:?}", rows(&view));
+        let alert = Config::default().alert_color;
+        let coloured = |op: &Op| matches!(op, Op::Text { text, color, .. } if text == "error:" && *color == alert);
+        assert!(view.scene.iter().any(coloured), "{:?}", rows(&view));
     }
 
     #[test]

@@ -71,3 +71,5 @@ failed_signal = "El script {name} terminó por la señal {signal}"
 mistake_kept = "La configuración tiene un error: la barra conserva sus ajustes"
 mistake_more = "Más errores: {count}"
 mistake_hint = "Para verlos todos: {command}"
+mistakes_left = { one = "y {count} error más", other = "y {count} errores más" }
+mistakes_left_least = { one = "y al menos {count} error más", other = "y al menos {count} errores más" }

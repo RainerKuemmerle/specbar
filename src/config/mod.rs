@@ -16,7 +16,7 @@ mod types;
 mod values;
 
 pub use read::{Checked, Invalid};
-pub use report::{Finding, Help, Paint, Report, Source, clean};
+pub use report::{Code, Finding, Help, Paint, Report, Source, clean};
 pub use shape::{Shape, shape};
 pub use types::*;
 

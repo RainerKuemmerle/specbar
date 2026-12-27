@@ -90,6 +90,8 @@ keys! {
     FailedSignal = "failed_signal",
     MistakeKept = "mistake_kept",
     MistakeMore = "mistake_more",
+    MistakesLeft = "mistakes_left",
+    MistakesLeftLeast = "mistakes_left_least",
     MistakeHint = "mistake_hint",
 }
 
@@ -648,6 +650,21 @@ impl Words {
     /// The text of `key` with each `{name}` replaced.
     pub fn fill(&self, key: Key, values: &[(&str, &str)]) -> String {
         fill(self.text(key), values)
+    }
+
+    /// The text of `key` for `count` of something, in the form that its language has for that
+    /// number.
+    pub fn counted(&self, key: Key, count: u64) -> String {
+        let text = match self.entry(key.name()) {
+            Some((Entry::Counted(forms), rule)) => {
+                let form = rule.form(count);
+                forms.iter().find(|(f, _)| *f == form).map(|(_, text)| text)
+            }
+            Some((Entry::Text(text), _)) => Some(text),
+            None => None,
+        };
+        let text = text.map_or(key.name(), String::as_str);
+        fill(text, &[("count", &count.to_string())])
     }
 
     /// What every script is told: the language, and in a translation how it counts and names

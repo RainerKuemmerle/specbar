@@ -71,3 +71,5 @@ failed_signal = "Le script {name} a été arrêté par le signal {signal}"
 mistake_kept = "La configuration contient une erreur : la barre garde ses réglages"
 mistake_more = "Autres erreurs : {count}"
 mistake_hint = "Pour les voir toutes : {command}"
+mistakes_left = { one = "et {count} autre erreur", other = "et {count} autres erreurs" }
+mistakes_left_least = { one = "et au moins {count} autre erreur", other = "et au moins {count} autres erreurs" }

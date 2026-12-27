@@ -71,3 +71,5 @@ failed_signal = "Skript {name} wurde durch Signal {signal} beendet"
 mistake_kept = "Die Konfiguration hat einen Fehler: die Leiste behält ihre Einstellungen"
 mistake_more = "Weitere Fehler: {count}"
 mistake_hint = "Alle anzeigen: {command}"
+mistakes_left = { one = "und {count} weiterer Fehler", other = "und {count} weitere Fehler" }
+mistakes_left_least = { one = "und mindestens {count} weiterer Fehler", other = "und mindestens {count} weitere Fehler" }

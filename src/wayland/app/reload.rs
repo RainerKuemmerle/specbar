@@ -11,6 +11,7 @@ use zruntime::{Runtime, Shared};
 use super::{App, battery, ipc_client, ipc_use, marks, power, sections, steps, volume};
 use crate::config::{Config, Item, OsdShow, Paint};
 use crate::icons::Icons;
+use crate::mistakes::List;
 use crate::pointer::{Pointer, Scroll};
 use crate::watch::Files;
 use crate::wayland::{toplevels, workspaces};
@@ -36,6 +37,8 @@ pub(super) struct Trouble {
     pub(super) first: String,
     /// How many more there are.
     pub(super) more: usize,
+    /// All of them, for their window.
+    pub(super) list: Rc<List>,
 }
 
 impl Source {
@@ -64,12 +67,14 @@ impl Source {
                 let message = report.render(Paint::for_stderr());
                 if self.broken.as_ref().map(|(m, _)| m) != Some(&message) {
                     eprintln!("specbar: {}", message.trim_end());
-                    let trouble = Trouble {
-                        first: report.first().unwrap_or_default(),
-                        more: report.mistakes.len().saturating_sub(1),
-                    };
-                    self.broken = Some((message, trouble));
                 }
+                // The message has not all of them: the window may differ where it does not.
+                let trouble = Trouble {
+                    first: report.first().unwrap_or_default(),
+                    more: report.mistakes.len().saturating_sub(1),
+                    list: Rc::new(List::new(&report)),
+                };
+                self.broken = Some((message, trouble));
             }
         }
     }
@@ -129,6 +134,7 @@ impl App {
         self.close_calendar();
         self.close_volume_panel();
         self.close_script_panel();
+        self.close_mistakes();
         self.close_osd();
         self.osd.drop_news();
         self.forget_tooltip();

@@ -21,7 +21,7 @@ use wayland_client::{
 };
 use zruntime::{Runtime, Shared};
 
-use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, output_size};
+use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, FALLBACK_OUTPUT, output_size};
 use crate::calendar::view::{self, Geometry, Hit, Page, View};
 use crate::calendar::{self, Month, Months};
 use crate::clipboard::Sends;
@@ -36,8 +36,6 @@ use crate::wayland::popup::{self, Kind, Parent, Place, Popup};
 const FIRST_ID: u32 = 1 << 30;
 /// How long the title shows what was copied.
 const COPIED: Duration = Duration::from_millis(1500);
-/// The size assumed of an output that has said no mode.
-const FALLBACK_OUTPUT: (i32, i32) = (1024, 600);
 /// Of the text that goes to the clipboard.
 const MAX_COPY: usize = 1024;
 /// What the copied date is offered as.
@@ -230,6 +228,7 @@ impl App {
         self.close_menu();
         self.close_volume_panel();
         self.close_script_panel();
+        self.close_mistakes();
         let Some(id) = self.pointer_bar else {
             return;
         };

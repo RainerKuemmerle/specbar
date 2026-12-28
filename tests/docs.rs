@@ -56,6 +56,10 @@ impl Files for Row {
             };
             return format!("[script.box]\nexec = \"c\"\n{interval}");
         }
+        if self.section == "group.NAME" {
+            // What every group must have.
+            return "[group.box]\nitems = [\"clock\"]\n".to_owned();
+        }
         if self.section == "calendar.clocks" {
             return "[[calendar.clocks]]\n".to_owned();
         }
@@ -80,6 +84,9 @@ impl Files for Row {
         let key = &self.key;
         if self.section == "monitor" && key == "name" {
             return format!("[[monitor]]\nname = {value}\n");
+        }
+        if self.section == "group.NAME" && key == "items" {
+            return format!("[group.box]\nitems = {value}\n");
         }
         if self.section == "script.NAME" && key == "exec" {
             return format!("[script.box]\nexec = {value}\n");

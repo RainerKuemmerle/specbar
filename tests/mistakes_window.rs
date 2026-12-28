@@ -36,9 +36,11 @@ const CLOCK: (u32, u32) = (21, 55);
 /// Longer than a change takes to be read.
 const SETTLED: Duration = Duration::from_millis(500);
 
-/// A button under the sign, which writes into `RAN`, and the clock at the end.
+/// A button under the sign, which writes into `RAN`, and the clock at the end, whose text never
+/// changes: a new minute would wake the bar while a test looks whether it sleeps.
 const GOOD: &str = "[panel]\nitems = [\"button:a\", \"clock\"]\n\
-    [button.a]\nglyph = \"a\"\ncommand = \"echo ran >> 'RAN'\"\n";
+    [button.a]\nglyph = \"a\"\ncommand = \"echo ran >> 'RAN'\"\n\
+    [clock]\nlines = [{ format = \"Mon 1\", font = \"monospace 8\" }, { format = \"12:34\", font = \"monospace 9\" }]\n";
 
 /// A file with `count` unknown keys, the one at `long` with a longer name.
 fn bad(count: usize, long: Option<usize>) -> String {

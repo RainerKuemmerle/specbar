@@ -778,8 +778,13 @@ impl App {
                     .as_deref()
                     .or(self.words.clock_names()),
             );
-            // Across a vertical bar of another thickness, what follows it is made to fit.
-            let room = (!horizontal && config.panel.size != sizes::REFERENCE).then(|| {
+            // Across a vertical bar of another thickness, or in a group, which leaves less
+            // room, what follows the bar is made to fit.
+            let grouped = config
+                .placed(&config.panel)
+                .any(|(item, group)| item == Item::Clock && group.is_some());
+            let narrowed = config.panel.size != sizes::REFERENCE || grouped;
+            let room = (!horizontal && narrowed).then(|| {
                 let panel = inset(config.panel.padding[0], config.panel.background);
                 // The least, should the clock be on the bar more than once.
                 let clock = config

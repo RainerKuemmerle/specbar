@@ -43,6 +43,10 @@ item.
 
 ## Sizes
 
+On a vertical bar a member has 2 px less across than the item outside (the group's padding and
+border, and its own padding, in place of its border and padding). A script's text is wrapped for
+that, and the lines of a clock in a group that follow the bar are made to fit, also on a bar of 42.
+
 The indicator gives way by what is too much, as before, also from inside a group: the group
 shrinks by what its member does.
 

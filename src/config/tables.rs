@@ -37,8 +37,18 @@ pub(super) struct File {
     pub(super) workspaces: FileIndicator,
     pub(super) button: BTreeMap<String, Spanned<FileButton>>,
     pub(super) script: BTreeMap<String, Spanned<FileScript>>,
+    pub(super) group: BTreeMap<String, Spanned<FileGroup>>,
     pub(super) background: BTreeMap<String, FileBackground>,
     pub(super) monitor: Vec<Spanned<FileMonitor>>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct FileGroup {
+    pub(super) items: Option<Vec<Spanned<String>>>,
+    pub(super) background: Option<Spanned<String>>,
+    pub(super) padding: Option<[Bounded<0, 1000>; 2]>,
+    pub(super) spacing: Option<Bounded<0, 1000>>,
 }
 
 #[derive(Default, Deserialize)]

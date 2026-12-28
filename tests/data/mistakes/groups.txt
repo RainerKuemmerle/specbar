@@ -1,0 +1,28 @@
+groups.toml:3:10: error: panel.items: no [group.statsu]
+  3 | items = ["group:statsu", "group:none", "group:bad name"]
+    |          ^^^^^^^^^^^^^^
+   = did you mean "group:status"?
+groups.toml:6:10: error: group.status.items: unknown item "clok"
+  6 | items = ["clok", "taskbar", "group:other"]
+    |          ^^^^^^
+   = did you mean "clock"?
+groups.toml:6:18: error: group.status.items: the taskbar cannot be in a group, as it fills the bar
+  6 | items = ["clok", "taskbar", "group:other"]
+    |                  ^^^^^^^^^
+groups.toml:6:29: error: group.status.items: a group cannot be in a group
+  6 | items = ["clok", "taskbar", "group:other"]
+    |                             ^^^^^^^^^^^^^
+groups.toml:7:14: error: group.status.background: no background "bxo"
+  7 | background = "bxo"
+    |              ^^^^^
+   = did you mean "box"?
+groups.toml:10:9: error: group.none.items: expected at least one item
+  10 | items = []
+     |         ^^
+groups.toml:13:11: error: group.missing.spacing: 2000 is not within 0 to 1000
+  13 | spacing = 2000
+     |           ^^^^
+groups.toml:15:8: error: group.bad name: a name is letters, digits, "-" and "_"
+  15 | [group."bad name"]
+     |        ^^^^^^^^^^
+specbar: groups.toml: 8 mistakes

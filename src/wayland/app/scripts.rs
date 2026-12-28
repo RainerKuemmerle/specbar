@@ -183,9 +183,9 @@ impl App {
             };
             let section = bar.section.and_then(|i| self.sections.get(i));
             let config = section.unwrap_or(&self.config);
-            for item in &config.panel.items {
+            for item in config.leaves(&config.panel) {
                 if let Item::Script(n) = item
-                    && let Some(name) = config.script_items.get(*n)
+                    && let Some(name) = config.script_items.get(n)
                     && let Some(table) = config.scripts.get(name)
                 {
                     let mut spec = table.spec.clone();

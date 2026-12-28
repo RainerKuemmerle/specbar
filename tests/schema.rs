@@ -107,11 +107,19 @@ fn value(section: &str, key: &str, shape: &Shape, kind: &str) -> Value {
         }
         Shape::List(of, length) => {
             let element = if key == "items" {
-                json!({ "anyOf": [
-                    { "enum": items() },
-                    { "type": "string", "pattern": "^button:" },
-                    { "type": "string", "pattern": "^script:" },
-                ] })
+                // In a group, neither the taskbar nor a group.
+                let grouped = section == "group.NAME";
+                let mut names = items();
+                names.retain(|name| !grouped || name != "taskbar");
+                let mut any = vec![
+                    json!({ "enum": names }),
+                    json!({ "type": "string", "pattern": "^button:" }),
+                    json!({ "type": "string", "pattern": "^script:" }),
+                ];
+                if !grouped {
+                    any.push(json!({ "type": "string", "pattern": "^group:" }));
+                }
+                json!({ "anyOf": any })
             } else {
                 value(section, key, of, kind)
             };
@@ -226,6 +234,10 @@ fn generate() -> Value {
                                 json!([one_of("icon", "glyph"), one_of("command", "menu")]);
                         }
                         "script" => entry["required"] = json!(["exec"]),
+                        "group" => {
+                            entry["required"] = json!(["items"]);
+                            entry["properties"]["items"]["minItems"] = 1.into();
+                        }
                         _ => {}
                     }
                     let mut map = json!({ "type": "object", "additionalProperties": entry });
@@ -307,6 +319,7 @@ fn the_bounds_are_the_programs() {
         let table = match row.section.as_str() {
             "script.NAME" => format!("[script.box]\nexec = \"c\"\n{extra}"),
             "monitor" => "[[monitor]]\nname = \"a\"\n".to_owned(),
+            "group.NAME" => "[group.box]\nitems = [\"clock\"]\n".to_owned(),
             section => format!("[{}]\n", section.replace("NAME", "box")),
         };
         let load = |n: i64| Config::parse(&format!("{table}{} = {n}\n", row.key));
@@ -343,6 +356,7 @@ fn matches(pattern: &str, text: &str) -> bool {
         }
         "^button:" => text.starts_with("button:"),
         "^script:" => text.starts_with("script:"),
+        "^group:" => text.starts_with("group:"),
         other => panic!("a pattern that the test does not know: {other}"),
     }
 }
@@ -454,6 +468,8 @@ fn good_files_fit_the_schema() {
             },
             "monitor" if row.key == "name" => "[[monitor]]\n".to_owned(),
             "monitor" => "[[monitor]]\nname = \"a\"\n".to_owned(),
+            "group.NAME" if row.key == "items" => "[group.a]\n".to_owned(),
+            "group.NAME" => "[group.a]\nitems = [\"clock\"]\n".to_owned(),
             "calendar.clocks" => "[[calendar.clocks]]\n".to_owned(),
             "clock.lines" => {
                 let mut table = "[[clock.lines]]\n".to_owned();

@@ -338,7 +338,10 @@ mod tests {
                 "keyboard-layout",
             ])
         });
-        assert_eq!(tables_with("items"), ["[panel]", "[[monitor]]"]);
+        assert_eq!(
+            tables_with("items"),
+            ["[panel]", "[group.NAME]", "[[monitor]]"]
+        );
         assert_eq!(tables_with("submenu_delay"), ["[menu]"]);
         assert!(tables_with("nothing").is_empty());
     }

@@ -1,0 +1,13 @@
+specbar: group-warnings.toml: no mistakes, 4 warnings
+group-warnings.toml:3:19: warning: panel.items: "clock" is on the bar twice
+  3 | items = ["clock", "group:a", "button:x,y", "group:b"]
+    |                   ^^^^^^^^^
+group-warnings.toml:3:44: warning: panel.items: "button:y" is on the bar twice
+  3 | items = ["clock", "group:a", "button:x,y", "group:b"]
+    |                                            ^^^^^^^^^
+group-warnings.toml:6:30: warning: group.a.items: "battery" is on the bar twice
+  6 | items = ["battery", "clock", "battery"]
+    |                              ^^^^^^^^^
+group-warnings.toml:11:8: warning: group.spare: is not used: no items names it
+  11 | [group.spare]
+     |        ^^^^^

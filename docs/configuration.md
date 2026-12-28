@@ -358,7 +358,7 @@ top to bottom then reads left to right.
 | `position` | `"left"`, `"right"`, `"top"` or `"bottom"` | `"left"` | `"bottom"` | The edge of the screen |
 | `size` | integer, 1 to 1000 | `42` | `48` | Thickness of the bar: its width at the left or right, its height at the top or bottom. Unset sizes on the bar [follow it](#sizes-that-follow-the-bar) |
 | `width` | integer, 1 to 1000 | `42` | `48` | The old name of `size`, still read. Setting both is an error |
-| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), [`"media"`](#media), `"button:NAME"` for a box of [buttons](#buttonname) and `"script:NAME"` for a [script](#scriptname). The taskbar fills the space the others leave |
+| `items` | list | `["launcher", "taskbar", "tray", "battery", "clock"]` | `["taskbar", "clock"]` | What the bar shows, from top to bottom or left to right: `"launcher"`, `"taskbar"`, `"tray"`, `"battery"`, `"volume"`, [`"microphone-in-use"`](#microphone_in_use), [`"workspaces"`](#workspaces), `"clock"`, `"brightness"`, `"keep-awake"`, [`"keyboard-layout"`](#keyboard_layout), [`"media"`](#media), `"button:NAME"` for a box of [buttons](#buttonname), `"script:NAME"` for a [script](#scriptname) and `"group:NAME"` for a [group](#groupname) of items in one box. The taskbar fills the space the others leave |
 | `padding` | `[x, y]`, 0 to 1000 | `[0, 0]` | `[2, 2]` | Space inside the bar's edges. Here and in every `padding`, `x` is left and right and `y` top and bottom on any edge |
 | `spacing` | integer, 0 to 1000 | `2` | `4` | Space between items, and between workspace boxes |
 | `background` | background name | `"none"` | `"box"` | Behind the whole bar; `"none"` leaves it transparent |
@@ -732,6 +732,47 @@ interval = 3600
 timeout = 60
 command = "true"    # a click counts again
 ```
+
+## `[group.NAME]`
+
+Several items in one box. Name the items in the group, and put `"group:NAME"` where the box is to
+be, in `panel.items` or in the `items` of a [`[[monitor]]`](#monitor):
+
+```toml
+[panel]
+items = ["launcher", "taskbar", "group:status"]
+
+[launcher]
+apps = ["/usr/share/applications/firefox.desktop"]
+
+[group.status]
+items = ["tray", "volume", "battery", "clock"]
+```
+
+A name is letters, digits, `-` and `_`. A group holds any item, also `"button:NAME"` and
+`"script:NAME"`, but not the taskbar, which fills the bar, and no other group.
+
+| Key | Type | Default | Example | Meaning |
+|---|---|---|---|---|
+| `items` | list | required | `["tray", "clock"]` | What is in the box, from top to bottom or left to right, named as in [`panel.items`](#panel) |
+| `background` | background name | `"box"` | `"none"` | Behind the group, with its [round corners](#round-corners) |
+| `padding` | `[x, y]`, 0 to 1000 | `[1, 1]` | `[2, 4]` | Space inside the background's border. Follows `size` |
+| `spacing` | integer, 0 to 1000 | `2` | `6` | Space between items. Follows `size` |
+
+**In a group**, an item has no box of its own, whatever its `background` says (also
+`keep_awake.active_background`: keep-awake that is on shows it by its glyph and colour). Its own
+`padding` stays and sets the room around it; the group's `padding` and `spacing` come on top. The
+boxes inside an item stay: each launcher, button and tray icon and each workspace.
+
+**Clicks, the wheel, tooltips and popups** work as outside a group, on the item under the pointer.
+A click in the group's padding or between two items does nothing. The item under the pointer or
+pressed is marked with the `hover` and `pressed` colours of the background
+[`item`](#backgroundname), which the launcher's icons use too; it has no key of its own. In a
+rounded group the mark is rounded. Items with cells are marked cell by cell, as outside a group:
+tray icons therefore not at all unless [`tray.icon_background`](#tray) says so.
+
+An item with nothing to show takes no room in a group, the tray without icons included, and a
+group with nothing to show is not drawn. A group that is larger than the bar is cut off.
 
 ## `[taskbar]`
 

@@ -3,7 +3,8 @@ form.toml:1:1: error: sise: unknown key "sise"
     | ^^^^
    = expected one of language, theme, accent, palette, panel, clock, calendar, launcher,
      taskbar, tooltip, tray, menu, app_menu, battery, volume, microphone_in_use, brightness,
-     keep_awake, keyboard_layout, media, osd, workspaces, button, script, background, monitor
+     keep_awake, keyboard_layout, media, osd, workspaces, button, script, group, background,
+     monitor
 form.toml:4:8: error: panel.size: expected a whole number, not a string
   4 | size = "wide"
     |        ^^^^^^

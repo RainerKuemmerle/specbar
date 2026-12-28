@@ -1,0 +1,24 @@
+# Nothing wrong, but odd.
+[panel]
+items = ["clock", "group:a", "button:x,y", "group:b"]
+
+[group.a]
+items = ["battery", "clock", "battery"]
+
+[group.b]
+items = ["button:y"]
+
+[group.spare]
+items = ["button:z"]
+
+[button.x]
+glyph = "x"
+command = "true"
+
+[button.y]
+glyph = "y"
+command = "true"
+
+[button.z]
+glyph = "z"
+command = "true"

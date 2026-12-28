@@ -88,7 +88,7 @@ use super::toplevels::Toplevels;
 use super::workspaces::ExtWorkspaces;
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Item, OsdShow};
+use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Group, Item, OsdShow};
 use crate::desktop::Entry;
 use crate::i18n::Words;
 use crate::icons::Icons;
@@ -323,6 +323,20 @@ struct Cursor {
     scale: u32,
     theme: CursorTheme,
     surface: wl_surface::WlSurface,
+}
+
+/// What a padding and a border take from each side across a vertical bar.
+fn inset(padding: u32, background: Option<Background>) -> i32 {
+    (padding + background.map_or(0, |b| b.border_width)) as i32
+}
+
+/// The same for what is in an item with these, which in a group has the group's in place of its
+/// own box.
+fn within(group: Option<&Group>, padding: [u32; 2], background: Option<Background>) -> i32 {
+    match group {
+        Some(group) => inset(group.padding[0], group.background) + inset(padding[0], None),
+        None => inset(padding[0], background),
+    }
 }
 
 /// Whether the workspace indicator is shown and marks the workspaces with windows.
@@ -630,7 +644,8 @@ impl App {
 
     /// The module that an item of a bar belongs to.
     fn item_of(&self, bar: u32, item: ItemId) -> Option<Item> {
-        self.bar_config(bar).panel.items.get(item.module).copied()
+        let config = self.bar_config(bar);
+        config.leaves(&config.panel).nth(item.module)
     }
 
     fn draw_bars(&mut self, queue: &QueueHandle<Self>) {
@@ -765,11 +780,14 @@ impl App {
             );
             // Across a vertical bar of another thickness, what follows it is made to fit.
             let room = (!horizontal && config.panel.size != sizes::REFERENCE).then(|| {
-                let inset = |padding: u32, background: Option<Background>| {
-                    (padding + background.map_or(0, |b| b.border_width)) as i32
-                };
                 let panel = inset(config.panel.padding[0], config.panel.background);
-                let clock = inset(config.clock.padding[0], config.clock.background);
+                // The least, should the clock be on the bar more than once.
+                let clock = config
+                    .placed(&config.panel)
+                    .filter(|(item, _)| *item == Item::Clock)
+                    .map(|(_, group)| within(group, config.clock.padding, config.clock.background))
+                    .max()
+                    .unwrap_or(0);
                 size.0 - 2 * (panel + clock)
             });
             let (lines, fonts): (Vec<String>, Vec<Font>) = formatted
@@ -863,12 +881,12 @@ impl App {
                 .iter()
                 .enumerate()
                 .map(|(n, name)| {
-                    if !config.panel.items.contains(&Item::Script(n)) {
-                        return None;
-                    }
+                    let (_, group) = config
+                        .placed(&config.panel)
+                        .find(|(item, _)| *item == Item::Script(n))?;
                     let table = config.scripts.get(name)?;
-                    let inset = table.padding[0] + table.background.map_or(0, |b| b.border_width);
-                    let width = across.map(|across| (across - 2 * inset as i32).max(0));
+                    let inset = within(group, table.padding, table.background);
+                    let width = across.map(|across| (across - 2 * inset).max(0));
                     let state = self.scripts.state(name);
                     scripts::face(table, state, width, scale, &mut self.text)
                 })
@@ -957,7 +975,7 @@ impl App {
             .filter(|b| {
                 let section = b.section.and_then(|i| self.sections.get(i));
                 let panel = &section.unwrap_or(&self.config).panel;
-                panel.items.contains(&Item::Clock)
+                self.config.leaves(panel).any(|i| i == Item::Clock)
             })
             .map(|b| self.steps[usize::from(b.edge.horizontal())])
             .min();

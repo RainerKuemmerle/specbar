@@ -53,7 +53,7 @@ fn every_file_is_told_of_as_written_down() {
             fs::write(&expected, &said).unwrap();
         }
         assert_eq!(said, fs::read_to_string(&expected).unwrap(), "{name}");
-        let good = name == "warnings.toml";
+        let good = name.ends_with("warnings.toml");
         assert_eq!(status, i32::from(!good), "{name}");
         // What is fine is said on standard output, a mistake on standard error.
         assert_eq!(out.is_empty(), !good, "{name}: {out}{err}");

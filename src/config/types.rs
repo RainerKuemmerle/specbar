@@ -16,6 +16,8 @@ use crate::style::{Background, Color};
 pub const BUTTON: &str = "button:";
 /// What refers to a script in `panel.items` begins with.
 pub const SCRIPT: &str = "script:";
+/// What refers to a group in `panel.items` begins with.
+pub const GROUP: &str = "group:";
 
 /// A panel item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,8 @@ pub enum Item {
     Buttons(usize),
     /// What a command says: an index into [`Config::script_items`].
     Script(usize),
+    /// Several items in one box: an index into [`Config::groups`].
+    Group(usize),
 }
 
 /// The names of the items in the file.
@@ -63,6 +67,21 @@ pub(super) const ITEMS: [(&str, Item); 12] = [
     ("workspaces", Item::Workspaces),
     ("clock", Item::Clock),
 ];
+
+/// A `[group.NAME]`: items that share one box. Among its `items` there is no taskbar and no
+/// group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    pub name: String,
+    pub items: Vec<Item>,
+    pub background: Option<Background>,
+    /// `[x, y]`, inside the border.
+    pub padding: [u32; 2],
+    /// Between items.
+    pub spacing: u32,
+    /// Behind a member under the pointer or pressed: the background `item`, no key.
+    pub mark: Option<Background>,
+}
 
 /// A button of the user's own.
 #[derive(Clone, Debug, PartialEq)]
@@ -177,6 +196,8 @@ pub struct Config {
     pub buttons: BTreeMap<String, Button>,
     /// `[script.NAME]`, by name.
     pub scripts: BTreeMap<String, Script>,
+    /// `[group.NAME]`, in the order of the names.
+    pub groups: Vec<Group>,
     /// The script of each `script:` item of `panel.items` and of the monitors' `items`.
     pub script_items: Vec<String>,
     /// The buttons of each box of `panel.items` and of the monitors' `items`.
@@ -723,9 +744,32 @@ impl Config {
         std::iter::once(&self.panel).chain(own)
     }
 
-    /// Whether some bar shows `item`.
+    /// The items that `panel` shows, in its order, with the members of a group in its place,
+    /// each with that group. The place in this list is what names an item of a bar.
+    pub fn placed<'a>(
+        &'a self,
+        panel: &'a Panel,
+    ) -> impl Iterator<Item = (Item, Option<&'a Group>)> {
+        panel.items.iter().flat_map(|item| {
+            let group = match item {
+                Item::Group(n) => self.groups.get(*n),
+                _ => None,
+            };
+            let own = (!matches!(item, Item::Group(_))).then_some((*item, None));
+            let members = group.into_iter();
+            let members = members.flat_map(|g| g.items.iter().map(move |i| (*i, Some(g))));
+            own.into_iter().chain(members)
+        })
+    }
+
+    /// [`Self::placed`] without the groups.
+    pub fn leaves<'a>(&'a self, panel: &'a Panel) -> impl Iterator<Item = Item> + 'a {
+        self.placed(panel).map(|(item, _)| item)
+    }
+
+    /// Whether some bar shows `item`, in a group or not.
     pub fn shows(&self, item: Item) -> bool {
-        self.panels().any(|p| p.items.contains(&item))
+        self.panels().any(|p| self.leaves(p).any(|i| i == item))
     }
 
     /// The configuration as the bar of the section `monitor` sees it: with its panel.

@@ -8,7 +8,7 @@ use super::Reader;
 use crate::config::report::Help;
 use crate::config::suggest::nearest;
 use crate::config::tables::{FileMonitor, FilePanel};
-use crate::config::{BUTTON, Config, ITEMS, Item, Monitor, Panel, SCRIPT};
+use crate::config::{BUTTON, Config, GROUP, ITEMS, Item, Monitor, Panel, SCRIPT};
 use crate::sizes::Sizes;
 
 /// What the `items` keys read so far have listed besides the items themselves.
@@ -37,7 +37,7 @@ impl Reader<'_> {
             config.panel.size = size.0;
         }
         if let Some(names) = panel.items {
-            config.panel.items = self.items("panel.items", names, config, listed);
+            config.panel.items = self.items("panel.items", names, config, listed, false);
         }
         if let Some(padding) = panel.padding {
             config.panel.padding = padding.map(|p| p.0);
@@ -93,7 +93,7 @@ impl Reader<'_> {
             panel.position = monitor.position.unwrap_or(panel.position);
             panel.size = monitor.size.map_or(panel.size, |s| s.0);
             if let Some(names) = monitor.items {
-                panel.items = self.items("monitor.items", names, config, listed);
+                panel.items = self.items("monitor.items", names, config, listed, false);
             }
             let own = Sizes {
                 size: panel.size,
@@ -124,17 +124,38 @@ impl Reader<'_> {
     }
 
     /// What an `items` key lists; its boxes of buttons and its scripts are added to `listed`.
-    fn items(
+    /// Inside a `group`, neither the taskbar nor a group can be listed.
+    pub(super) fn items(
         &self,
         key: &str,
         names: Vec<Spanned<String>>,
         config: &Config,
         listed: &mut Listed,
+        group: bool,
     ) -> Vec<Item> {
         let mut items = Vec::new();
         for item in names {
             let (at, name) = (item.span(), item.into_inner());
-            if let Some(list) = name.strip_prefix(BUTTON) {
+            if group && (name == "taskbar" || name.starts_with(GROUP)) {
+                let what = if name == "taskbar" {
+                    "the taskbar cannot be in a group, as it fills the bar"
+                } else {
+                    "a group cannot be in a group"
+                };
+                self.mistake(at, key, what.into());
+            } else if let Some(wanted) = name.strip_prefix(GROUP) {
+                match config.groups.iter().position(|g| g.name == wanted) {
+                    Some(n) => items.push(Item::Group(n)),
+                    // One that is wrong has had its message.
+                    None if self.defined("group", wanted) => {}
+                    None => {
+                        let known = self.names("group");
+                        let help = nearest(wanted, known.iter().map(String::as_str))
+                            .map(|meant| Help::Meant(format!("{GROUP}{meant}")));
+                        self.mistake_with(at, key, format!("no [group.{wanted}]"), help);
+                    }
+                }
+            } else if let Some(list) = name.strip_prefix(BUTTON) {
                 let boxed = self.button_names(key, at, list, &config.buttons);
                 listed.boxes.push(boxed);
                 items.push(Item::Buttons(listed.boxes.len() - 1));
@@ -155,14 +176,20 @@ impl Reader<'_> {
                 let buttons = buttons.map(|b| format!("{BUTTON}{b}"));
                 let scripts = self.names("script").into_iter();
                 let scripts = scripts.map(|s| format!("{SCRIPT}{s}"));
-                let own: Vec<String> = buttons.chain(scripts).collect();
+                let groups = self.names("group").into_iter();
+                let groups = groups.map(|g| format!("{GROUP}{g}")).filter(|_| !group);
+                let any_group = !group && !self.names("group").is_empty();
+                let own: Vec<String> = buttons.chain(scripts).chain(groups).collect();
                 let known = ITEMS.iter().map(|i| i.0);
+                let known = known.filter(|name| !group || *name != "taskbar");
                 let help = nearest(&name, known.clone().chain(own.iter().map(String::as_str)))
                     .map(|meant| Help::Meant(meant.to_owned()));
                 let help = help.unwrap_or_else(|| {
                     let other = ["\"button:NAME\"", "\"script:NAME\""];
                     let known = known.map(|name| format!("{name:?}"));
-                    Help::Expected(known.chain(other.map(str::to_owned)).collect())
+                    let other = other.map(str::to_owned).into_iter();
+                    let other = other.chain(any_group.then(|| "\"group:NAME\"".to_owned()));
+                    Help::Expected(known.chain(other).collect())
                 });
                 self.mistake_with(at, key, format!("unknown item {name:?}"), Some(help));
             }

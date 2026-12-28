@@ -2,7 +2,7 @@
 //! exist on this machine, and a setting that has no effect beside another. Only asked by a
 //! check, as looking for fonts and icon themes takes time.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
@@ -15,7 +15,7 @@ use crate::config::defaults::builtin_backgrounds;
 use crate::config::form::{self, Step};
 use crate::config::report::{Finding, Source};
 use crate::config::values::FontSpec;
-use crate::config::{BUTTON, ClockClick, Label, SCRIPT};
+use crate::config::{BUTTON, ClockClick, GROUP, Label, SCRIPT};
 use crate::theme::Palette;
 
 struct Warnings<'a> {
@@ -56,6 +56,15 @@ fn monitors<'t, 'a>(table: &'t DeTable<'a>) -> impl Iterator<Item = &'t DeTable<
     let list = get(table, "monitor").and_then(|v| v.get_ref().as_array());
     let list = list.into_iter().flat_map(|a| a.iter());
     list.filter_map(|v| v.get_ref().as_table())
+}
+
+/// The things that the item `entry` puts on a bar, to compare: each button of a box.
+fn each(entry: &str) -> impl Iterator<Item = String> {
+    let buttons = entry.strip_prefix(BUTTON);
+    let own = buttons.is_none().then(|| entry.to_owned());
+    let buttons = buttons.into_iter().flat_map(|list| list.split(','));
+    own.into_iter()
+        .chain(buttons.map(|b| format!("{BUTTON}{}", b.trim())))
 }
 
 /// Every key at any depth, with its dotted name and its value.
@@ -103,9 +112,73 @@ impl Warnings<'_> {
         form::spans(&self.tree, &steps).map(|(key, _)| key)
     }
 
-    /// Buttons, scripts and backgrounds that nothing names.
+    /// The `items` of each `[group.NAME]`, with its name.
+    fn groups(&self) -> impl Iterator<Item = (&str, Vec<(&str, Range<usize>)>)> {
+        entries(&self.tree, "group").map(|(name, _, table)| {
+            let items = strings(table.get_ref().as_table(), "items");
+            (name, items.collect())
+        })
+    }
+
+    /// What is on a bar twice, where a group is involved; without one it is not remarked on.
+    fn twice(&mut self) {
+        let groups: BTreeMap<&str, Vec<(&str, Range<usize>)>> = self.groups().collect();
+        let mut lists = vec![(
+            "panel.items",
+            strings(sub(&self.tree, "panel"), "items").collect::<Vec<_>>(),
+        )];
+        for monitor in monitors(&self.tree) {
+            lists.push(("monitor.items", strings(Some(monitor), "items").collect()));
+        }
+        let mut found: Vec<(Range<usize>, String, String)> = Vec::new();
+        let mut listed = BTreeSet::new();
+        for (key, list) in &lists {
+            // What an earlier entry has put on this bar, and whether through a group.
+            let mut seen: BTreeMap<String, bool> = BTreeMap::new();
+            for (entry, at) in list {
+                let group = entry.strip_prefix(GROUP);
+                let names: BTreeSet<String> = match group {
+                    Some(name) => {
+                        listed.insert(name);
+                        let members = groups.get(name).into_iter().flatten();
+                        members.flat_map(|(item, _)| each(item)).collect()
+                    }
+                    None => each(entry).collect(),
+                };
+                let again = names.iter().find(|n| {
+                    seen.get(*n)
+                        .is_some_and(|before| *before || group.is_some())
+                });
+                if let Some(name) = again {
+                    let what = format!("{name:?} is on the bar twice");
+                    found.push((at.clone(), (*key).to_owned(), what));
+                }
+                for name in names {
+                    *seen.entry(name).or_default() |= group.is_some();
+                }
+            }
+        }
+        // Within one group, said once however often the group is listed.
+        for name in listed {
+            let mut seen = BTreeSet::new();
+            for (entry, at) in groups.get(name).into_iter().flatten() {
+                let again: Vec<String> = each(entry).filter(|n| !seen.insert(n.clone())).collect();
+                if let Some(item) = again.first() {
+                    let what = format!("{item:?} is on the bar twice");
+                    found.push((at.clone(), format!("group.{name}.items"), what));
+                }
+            }
+        }
+        for (at, key, what) in found {
+            self.warn(at, &key, what);
+        }
+    }
+
+    /// Buttons, scripts, groups and backgrounds that nothing names.
     fn unused(&mut self) {
         let lists = [
+            // Also those of a group that is not used, of which that alone is said.
+            self.groups().flat_map(|(_, items)| items).collect(),
             strings(sub(&self.tree, "panel"), "items").collect::<Vec<_>>(),
             strings(sub(&self.tree, "launcher"), "apps").collect(),
             monitors(&self.tree)
@@ -114,11 +187,14 @@ impl Warnings<'_> {
         ];
         let mut buttons = BTreeSet::new();
         let mut scripts = BTreeSet::new();
+        let mut groups = BTreeSet::new();
         for (name, _) in lists.iter().flatten() {
             if let Some(list) = name.strip_prefix(BUTTON) {
                 buttons.extend(list.split(',').map(str::trim));
             } else if let Some(script) = name.strip_prefix(SCRIPT) {
                 scripts.insert(script);
+            } else if let Some(group) = name.strip_prefix(GROUP) {
+                groups.insert(group);
             }
         }
         let mut backgrounds = BTreeSet::new();
@@ -131,7 +207,11 @@ impl Warnings<'_> {
         });
         let built_in = builtin_backgrounds(&Palette::default());
         let mut unused = Vec::new();
-        for (table, used) in [("button", &buttons), ("script", &scripts)] {
+        for (table, used) in [
+            ("button", &buttons),
+            ("script", &scripts),
+            ("group", &groups),
+        ] {
             for (name, at, _) in entries(&self.tree, table) {
                 if !used.contains(name) {
                     let how = match table {
@@ -314,6 +394,7 @@ pub(super) fn warnings(source: &Rc<Source>, config: &Config, defaults: &Config) 
         found: Vec::new(),
     };
     warnings.unused();
+    warnings.twice();
     warnings.missing(config, defaults);
     warnings.without_effect(config, defaults);
     warnings.found

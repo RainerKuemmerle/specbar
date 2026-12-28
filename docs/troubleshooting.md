@@ -56,6 +56,12 @@ In the table is what follows `error: `.
 | `button.NAME: font and color are for a glyph, not an icon` | Remove them, or use `glyph` |
 | `button.NAME: a name is letters, digits, "-" and "_"` | Rename the button |
 | `panel.items: unknown item "X", …` | The message lists the items there are |
+| `panel.items: no [group.NAME]` | A `"group:…"` names a [group](configuration.md#groupname) that has no table |
+| `group.NAME.items: expected at least one item` | A group needs `items` |
+| `group.NAME.items: the taskbar cannot be in a group, …`, `a group cannot be in a group` | Put them in `panel.items` themselves |
+| `group.NAME: a name is letters, digits, "-" and "_"` | Rename the group |
+| Warning `group.NAME: is not used: no items names it` | Put `"group:NAME"` in `panel.items`, or remove the table |
+| Warning `…: "X" is on the bar twice` | An item is listed again, in a [group](configuration.md#groupname) or beside one. It is shown twice; remove one |
 | `theme: unknown theme "X": …` | Use a built-in name, or put `themes/X.toml` beside the configuration file |
 | `KEY: unknown colour "X"` | No theme or `[palette]` entry has that name. `accent = "mauve"` needs a Catppuccin theme |
 | `palette.X: the names refer to each other in a circle` | A name, through others, stands for itself |

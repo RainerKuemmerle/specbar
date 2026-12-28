@@ -31,6 +31,7 @@ mod background;
 mod button;
 mod check;
 mod clock;
+mod group;
 mod panel;
 mod popups;
 mod script;
@@ -400,6 +401,8 @@ impl Config {
         reader.buttons(file.button, &mut config.buttons);
         reader.scripts(file.script, &mut config.scripts);
         let mut listed = Listed::default();
+        // Before the panels, which name them.
+        reader.groups(file.group, &mut config, &mut listed);
         reader.panel(file.panel, &mut config, &mut listed);
         // After the general panel, which a section starts from.
         reader.monitors(

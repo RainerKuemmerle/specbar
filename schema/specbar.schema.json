@@ -769,6 +769,89 @@
       },
       "type": "object"
     },
+    "group": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "box",
+                  "active",
+                  "task-active",
+                  "item",
+                  "cell",
+                  "tooltip"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Behind the group, with its round corners\n\nDefault: \"box\""
+          },
+          "items": {
+            "description": "What is in the box, from top to bottom or left to right, named as in panel.items",
+            "items": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "launcher",
+                    "tray",
+                    "battery",
+                    "volume",
+                    "microphone-in-use",
+                    "brightness",
+                    "keep-awake",
+                    "keyboard-layout",
+                    "media",
+                    "workspaces",
+                    "clock"
+                  ]
+                },
+                {
+                  "pattern": "^button:",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^script:",
+                  "type": "string"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "padding": {
+            "description": "Space inside the background's border. Follows size\n\nDefault: [1, 1]",
+            "items": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "spacing": {
+            "description": "Space between items. Follows size\n\nDefault: 2",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "type": "object"
+    },
     "keep_awake": {
       "additionalProperties": false,
       "properties": {
@@ -1287,6 +1370,10 @@
                 {
                   "pattern": "^script:",
                   "type": "string"
+                },
+                {
+                  "pattern": "^group:",
+                  "type": "string"
                 }
               ]
             },
@@ -1473,7 +1560,7 @@
           "type": "string"
         },
         "items": {
-          "description": "What the bar shows, from top to bottom or left to right: \"launcher\", \"taskbar\", \"tray\", \"battery\", \"volume\", \"microphone-in-use\", \"workspaces\", \"clock\", \"brightness\", \"keep-awake\", \"keyboard-layout\", \"media\", \"button:NAME\" for a box of buttons and \"script:NAME\" for a script. The taskbar fills the space the others leave\n\nDefault: [\"launcher\", \"taskbar\", \"tray\", \"battery\", \"clock\"]",
+          "description": "What the bar shows, from top to bottom or left to right: \"launcher\", \"taskbar\", \"tray\", \"battery\", \"volume\", \"microphone-in-use\", \"workspaces\", \"clock\", \"brightness\", \"keep-awake\", \"keyboard-layout\", \"media\", \"button:NAME\" for a box of buttons, \"script:NAME\" for a script and \"group:NAME\" for a group of items in one box. The taskbar fills the space the others leave\n\nDefault: [\"launcher\", \"taskbar\", \"tray\", \"battery\", \"clock\"]",
           "items": {
             "anyOf": [
               {
@@ -1498,6 +1585,10 @@
               },
               {
                 "pattern": "^script:",
+                "type": "string"
+              },
+              {
+                "pattern": "^group:",
                 "type": "string"
               }
             ]

@@ -95,6 +95,18 @@ pub(super) fn button_glyph(palette: &Palette, sizes: Sizes) -> (Font, Color) {
     (mono(sizes.points(20.0)), palette.role("text"))
 }
 
+/// A `[group.NAME]` of which only `items` are said; `named` are the backgrounds.
+pub(super) fn group(name: &str, sizes: Sizes, named: &BTreeMap<String, Background>) -> Group {
+    Group {
+        name: name.to_owned(),
+        items: Vec::new(),
+        background: named.get("box").copied(),
+        padding: [sizes.length(1); 2],
+        spacing: sizes.length(2),
+        mark: named.get("item").copied(),
+    }
+}
+
 /// A `[script.NAME]` of which only `exec` is said. There is none without a table, so it is not
 /// part of [`Config::themed`]; `named` are the backgrounds, as for the others.
 pub(super) fn script(
@@ -174,6 +186,7 @@ impl Config {
             button_boxes: Vec::new(),
             scripts: BTreeMap::new(),
             script_items: Vec::new(),
+            groups: Vec::new(),
             monitors: Vec::new(),
             alert_color: role("alert"),
             panel: Panel {

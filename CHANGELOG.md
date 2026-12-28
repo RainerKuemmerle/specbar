@@ -4,6 +4,9 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+- Several items can share one box: `[group.NAME]` with a list of `items`, placed with
+  `"group:NAME"`. Clicks, the wheel, tooltips and popups work as before, and the item under the
+  pointer is marked.
 - The calendar's grid no longer shows square corners behind round labels: with a `radius` there it
   has lines between the cells only.
 

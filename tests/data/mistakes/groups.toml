@@ -1,0 +1,16 @@
+# Mistakes of groups.
+[panel]
+items = ["group:statsu", "group:none", "group:bad name"]
+
+[group.status]
+items = ["clok", "taskbar", "group:other"]
+background = "bxo"
+
+[group.none]
+items = []
+
+[group.missing]
+spacing = 2000
+
+[group."bad name"]
+items = ["clock"]

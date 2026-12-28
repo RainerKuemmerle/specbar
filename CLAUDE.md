@@ -196,7 +196,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   lists them, so a new one is a file. `tests/data/theme-colours.txt` holds the colours of the
   first five: change it only with a colour that is meant to change
 - `src/layout.rs`: panel items and their click targets (`ItemId`), along and across the bar;
-  `Axis::turn` makes screen rectangles of them
+  `Axis::turn` makes screen rectangles of them. A `[group.NAME]` is one box with its members,
+  which are drawn with `Frame::Member`: no box of their own, a mark under the pointer
 - `src/scene.rs`, `src/paint.rs`, `src/text.rs`: what a bar shows, and rasterizing it
 - `src/pointer.rs`: hover, press and click
 - `src/tooltip.rs`: which item's tooltip is up, and how one looks; text from outside is bounded
@@ -321,8 +322,12 @@ the default, and none for the examples or the guides (`tests/check.rs`). New mes
 example in `tests/data/mistakes/` (`CHECK_WRITE=1` writes the expected output) if they look new, a
 row in `docs/troubleshooting.md`, and the schema is written again.
 
-A target is named by `ItemId`: the module, its box (`group`, a workspace's identity or 0) and a
-`Part`. Name things that can
+A new item with a box of its own takes and draws it through `Frame` (`own`, `push`), so that it
+has none in a group. What asks which items a bar shows uses `Config::leaves`, `placed` or `shows`,
+never `panel.items`, which has groups in it.
+
+A target is named by `ItemId`: the module (the item's place in `Config::placed`), its box (`group`,
+a workspace's identity or 0) and a `Part`. Name things that can
 move, such as windows, by identity and never by position.
 
 A tooltip for the items of a module is an arm in `App::tip_text`

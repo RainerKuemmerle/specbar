@@ -749,6 +749,8 @@ apps = ["/usr/share/applications/firefox.desktop"]
 items = ["tray", "volume", "battery", "clock"]
 ```
 
+![The end of a vertical bar: a button, tray icons, battery, volume and clock in one box, the volume marked under the pointer, with its tooltip](images/group.png)
+
 A name is letters, digits, `-` and `_`. A group holds any item, also `"button:NAME"` and
 `"script:NAME"`, but not the taskbar, which fills the bar, and no other group.
 

@@ -268,6 +268,20 @@ WRONG
     wait "$mistaken" || true
 }
 
+# Several items in one box: the end of the bar, with the volume under the pointer.
+group_shot() {
+    {
+        sed 's/"button:screenshot", "tray", "battery", "volume", "clock"/"group:status"/' \
+            "$SHOTS/plain.toml"
+        printf '\n[group.status]\nitems = ["button:screenshot", "tray", "battery", "volume", "clock"]\n'
+    } >"$config"
+    # The tray items registered with the last bar, which stays.
+    sleep 1.5
+    hover_shot group 21 746 250x230+0+570
+    cp "$SHOTS/plain.toml" "$config"
+    sleep 1.5
+}
+
 # The round corners of the guide: its backgrounds, on a bar along the top with the calendar open.
 rounded_shot() {
     {
@@ -589,6 +603,7 @@ SCRIPTS
     # Before the media picture, whose bar has no tray: its items would not come back.
     sizes_shot
     rounded_shot
+    group_shot
     drawn_battery_shot
     weather_shot
     media_shot
@@ -915,7 +930,7 @@ for name in desktop workspaces launcher tooltip battery volume volume-panel butt
     calendar-three calendar-year \
     horizontal indicator theme-default theme-latte theme-frappe theme-macchiato \
     theme-mocha scripts weather media power app-menu keyboard-layout forecast sizes \
-    battery-drawn battery-horizontal translated osd osd-power osd-layout rounded mistakes; do
+    battery-drawn battery-horizontal translated osd osd-power osd-layout rounded group mistakes; do
     cp "$home/shots/$name.png" "$repo/docs/images/$name.png"
 done
 # The picture beside tint2, where that is installed.

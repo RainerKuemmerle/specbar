@@ -59,6 +59,11 @@ in your own file, so translate by use:
 Colours are written the same way: tint2's `#000000 60` is `"#000000 60"`. A background you do not
 translate keeps specbar's dark default. `rounded = 6` is `radius = 6`. Gradients have no counterpart.
 
+tint2 puts a background behind each of its items and none around several. In specbar a
+[`[group.NAME]`](configuration.md#groupname) can: for a tray, battery and clock in one box, write
+`panel.items = ["launcher", "taskbar", "group:status"]` and `[group.status]` with
+`items = ["tray", "battery", "clock"]`.
+
 ### 4. Launcher
 
 Each `launcher_item_app` is one entry of `launcher.apps`. specbar wants the full path of each

@@ -109,6 +109,8 @@ also be named once in a [`[palette]`](docs/configuration.md#theme-and-palette).
 - **Themes** and a palette of named colours, see above.
 - **Round corners**, if you like them: a `radius` for each background, also of the bar itself
   and of every popup ([round corners](docs/configuration.md#round-corners)).
+- **Several items in one box**, such as the tray, the volume and the clock
+  ([`[group.NAME]`](docs/configuration.md#groupname)).
 - Sizes, colours, fonts, formats and task mouse actions are set in one TOML file. Save it and
   the bar follows; no restart.
 - **One number for a thicker or thinner bar:** icons, text, cells and spacing
@@ -142,6 +144,7 @@ screenshots, on one machine:
 - `--check`, and the sign for a mistake in the configuration with its window; the window not yet
   seen on a real screen
 - Round corners, on every edge at scales 1 to 2; not yet seen on a real screen
+- Items in one box, on every edge at scales 1 to 2, in labwc only; not yet seen on a real screen
 - Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
   growth ([numbers](docs/performance.md))
 - sway 1.12, niri 26.04 and Wayfire 0.10.1 run it

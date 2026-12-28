@@ -45,3 +45,25 @@ item.
 
 The indicator gives way by what is too much, as before, also from inside a group: the group
 shrinks by what its member does.
+
+## Verified
+
+Pictures of the release binary before and after, without a group, on the four edges at scales 1,
+1.25, 1.5 and 2, with a tooltip and with a hovered launcher icon, also with round corners and other
+sizes: equal to the pixel. With a group, in the headless labwc: themes dark and light, radius 0
+and 8, both directions at the four scales; tooltip, calendar, volume panel, script panel, tray
+menu and application menu beside their member on every edge; two monitors; reloads with a popup
+open. Not on a real screen, nor in sway, niri or Wayfire.
+
+## Cost
+
+Release builds in turn, medians of 7 runs on a machine busy with other work:
+
+| | before | now, no group | with a group |
+|---|---|---|---|
+| Time to the first frame | 121 ms | 127 ms | 114 ms |
+| CPU time of the start | 60 ms | 70 ms | 60 ms |
+| RSS / PSS | 16.6 / 12.7 MB | 16.8 / 12.8 MB | 16.7 / 12.8 MB |
+| 500 redraws by the pointer | 0.33 s | 0.33 s | 0.33 s |
+
+The differences are within the runs' spread. The release binary grew by 100 KB (9.82 to 9.92 MB).

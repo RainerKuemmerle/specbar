@@ -3115,4 +3115,200 @@ mod tests {
         assert_eq!(at(round(100), (800, 20)), corner(4, 14));
         assert_eq!(at(round(30), (42, 800)), corner(7, 14));
     }
+
+    /// A bar whose items are those of a file.
+    fn grouped(file: &str) -> Config {
+        Config::parse(file).unwrap()
+    }
+
+    /// A clock of two lines and a battery, as a vertical bar measures them.
+    fn group_content<'a>(clock: &'a [String]) -> Content<'a> {
+        Content {
+            clock,
+            clock_metrics: &METRICS,
+            battery: Some((Mark::Glyph("b".to_owned()), Color::default())),
+            battery_metrics: METRICS[1],
+            ..empty()
+        }
+    }
+
+    fn lines() -> Vec<String> {
+        vec!["23 Dec".to_owned(), "18:42".to_owned()]
+    }
+
+    fn boxes(scene: &Scene) -> Vec<Rect> {
+        scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Box { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .collect()
+    }
+
+    const TWO: &str = "[panel]\nitems = [\"group:a\"]\n\
+                       [group.a]\nitems = [\"clock\", \"battery\"]\n\
+                       [clock]\nbackground = \"box\"\n";
+
+    #[test]
+    fn a_group_is_one_box_with_its_members_along_it() {
+        let config = grouped(TWO);
+        let clock = lines();
+        let content = group_content(&clock);
+        let (scene, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
+        // the group's border and padding, the clock's lines and padding, the spacing and the
+        // battery's glyph and padding; no box of a member, whatever its table says
+        assert_eq!(boxes(&scene), [rect(0, 2 * 2 + 28 + 2 + 17)]);
+        let found: Vec<_> = targets.iter().map(|t| (t.id.module, t.rect)).collect();
+        assert_eq!(found, [(0, rect(2, 28)), (1, rect(32, 17))]);
+        // what is between and around them is of none
+        for y in [0.0, 1.0, 30.0, 31.0, 49.0, 50.0] {
+            assert_eq!(target_at(&targets, 20.0, y), None, "{y}");
+        }
+        assert_eq!(target_at(&targets, 0.0, 2.0).map(|i| i.module), Some(0));
+        assert_eq!(target_at(&targets, 41.0, 48.0).map(|i| i.module), Some(1));
+        // only what the pointer is on is marked, inside the group's box
+        let over = |id: ItemId| {
+            if id.module == 1 {
+                State::Hover
+            } else {
+                State::Normal
+            }
+        };
+        let (scene, _) = layout(&config, &content, (42, 800), over);
+        let mark = Rect {
+            x: 2,
+            y: 32,
+            width: 38,
+            height: 17,
+        };
+        assert_eq!(boxes(&scene)[1..], [mark]);
+    }
+
+    #[test]
+    fn a_group_on_a_horizontal_bar_runs_along_it() {
+        let config = grouped(TWO);
+        let clock = lines();
+        let content = Content {
+            edge: Edge::Top,
+            advances: Advances {
+                clock: 40,
+                battery: 10,
+                ..Advances::default()
+            },
+            ..group_content(&clock[..1])
+        };
+        let (scene, targets) = layout(&config, &content, (800, 42), |_| State::Normal);
+        // the clock: 40 of text, padding 1 and the margin 4 at each end; the battery's slot is
+        // as wide as its line is high
+        let (clock, battery) = (50, 25);
+        let width = 2 * 2 + clock + 2 + battery;
+        assert_eq!(
+            boxes(&scene),
+            [Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 42
+            }]
+        );
+        let found: Vec<_> = targets
+            .iter()
+            .map(|t| (t.rect.x, t.rect.width, t.rect.y, t.rect.height))
+            .collect();
+        assert_eq!(found, [(2, clock, 0, 42), (4 + clock, battery, 0, 42)]);
+    }
+
+    #[test]
+    fn an_empty_member_takes_nothing_and_an_empty_group_is_not_drawn() {
+        let file = "[panel]\nitems = [\"group:a\", \"clock\"]\n\
+                    [group.a]\nitems = [\"tray\", \"volume\", \"battery\"]\n";
+        let config = grouped(file);
+        let clock = lines();
+        let none: [TrayIcon; 0] = [];
+        // a tray without icons, which alone would keep its box, and no sound server
+        let content = Content {
+            tray: Some(&none),
+            ..group_content(&clock)
+        };
+        let (scene, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
+        assert_eq!(boxes(&scene)[0], rect(0, 4 + 17));
+        // the members keep their places in the list: the battery is the third
+        let modules: Vec<_> = targets.iter().map(|t| t.id.module).collect();
+        assert_eq!(modules, [2, 3]);
+        assert_eq!(targets[1].rect.y, 4 + 17 + 2);
+        // nothing left: no box, no spacing
+        let content = Content {
+            tray: Some(&none),
+            battery: None,
+            ..group_content(&clock)
+        };
+        let (scene, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
+        assert_eq!(boxes(&scene).len(), 1);
+        assert_eq!(targets.len(), 1);
+        assert_eq!((targets[0].id.module, targets[0].rect.y), (3, 0));
+    }
+
+    #[test]
+    fn an_indicator_in_a_group_gives_way() {
+        let file = "[panel]\nitems = [\"group:a\", \"clock\"]\n\
+                    [group.a]\nitems = [\"workspaces\", \"battery\"]\npadding = [3, 5]\n";
+        let config = grouped(file);
+        let cells = cells(20, 0);
+        let clock = lines();
+        let content = Content {
+            workspaces: &cells,
+            ..group_content(&clock)
+        };
+        let (_, targets) = layout(&config, &content, (42, 800), |_| State::Normal);
+        let end = |t: &[Target]| t.iter().map(|t| t.rect.y + t.rect.height).max().unwrap();
+        let free = end(&targets);
+        // where the others leave too little, all of it still ends within the bar
+        let (_, targets) = layout(&config, &content, (42, 200), |_| State::Normal);
+        assert!(free > 200, "{free}");
+        assert!((150..=200).contains(&end(&targets)), "{targets:?}");
+        let last = targets.last().unwrap();
+        assert_eq!(last.id.module, 2);
+    }
+
+    #[test]
+    fn hostile_groups_do_not_fail() {
+        let many = "\"clock\", \"battery\", \"tray\", \"workspaces\", ".repeat(500);
+        let file = format!(
+            "[panel]\nitems = [\"group:a\", \"taskbar\", \"group:a\"]\n\
+             [group.a]\nitems = [{many}]\npadding = [1000, 1000]\nspacing = 1000\n"
+        );
+        let config = grouped(&file);
+        let clock = lines();
+        let cells = cells(100, 7);
+        let content = Content {
+            workspaces: &cells,
+            tray: Some(&[]),
+            ..group_content(&clock)
+        };
+        for size in [(1, 1), (42, 800), (1000, 20)] {
+            let (_, targets) = layout(&config, &content, size, |_| State::Hover);
+            for t in targets {
+                t.rect.contains(1.0, 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn the_mark_is_rounded_as_the_group_is() {
+        let file = format!("{TWO}[background.box]\nfill = \"#000000\"\nradius = 10\n");
+        let config = grouped(&file);
+        let clock = lines();
+        let content = group_content(&clock);
+        let (scene, _) = layout(&config, &content, (42, 800), |_| State::Pressed);
+        let radii: Vec<_> = scene
+            .iter()
+            .filter_map(|op| match op {
+                Op::Box { radius, .. } => Some(*radius),
+                _ => None,
+            })
+            .collect();
+        // the group's, and two marks 2 px inside it
+        assert_eq!(radii, [10, 8, 8]);
+    }
 }

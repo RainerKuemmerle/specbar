@@ -1,3 +1,13 @@
+specbar (0.3.0) unstable; urgency=medium
+
+  * Several items can share one box: [group.NAME] with a list of items, placed
+    with "group:NAME". Clicks, the wheel, tooltips and popups work as before,
+    and the item under the pointer is marked.
+  * The calendar's grid no longer shows square corners behind round labels:
+    with a radius there it has lines between the cells only.
+
+ -- Rainer Kuemmerle <rainer.kuemmerle@gmail.com>  Sat, 02 Jan 2027 14:04:44 +0100
+
 specbar (0.2.0) unstable; urgency=medium
 
   * Round corners: radius in [background.NAME], for boxes, cells, the bar,

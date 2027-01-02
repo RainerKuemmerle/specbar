@@ -4,6 +4,8 @@ What changes for users, newest first. [Releasing](docs/releasing.md) says how a 
 
 ## Unreleased
 
+## 0.3.0 (2027-01-02)
+
 - Several items can share one box: `[group.NAME]` with a list of `items`, placed with
   `"group:NAME"`. Clicks, the wheel, tooltips and popups work as before, and the item under the
   pointer is marked.

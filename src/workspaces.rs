@@ -64,11 +64,7 @@ impl Workspaces {
 
     pub fn set_name(&mut self, id: u64, mut name: String) {
         if let Some(workspace) = self.next(id) {
-            let mut end = MAX_NAME.min(name.len());
-            while !name.is_char_boundary(end) {
-                end -= 1;
-            }
-            name.truncate(end);
+            name.truncate(crate::floor_boundary(&name, MAX_NAME));
             workspace.name = name;
         }
     }

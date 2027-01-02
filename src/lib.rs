@@ -68,6 +68,15 @@ use zruntime::signal::{Signal, Signals};
 pub use config::Config;
 pub use error::Error;
 
+/// Where `text` can be cut so that at most `max` bytes are left: between characters.
+fn floor_boundary(text: &str, max: usize) -> usize {
+    let mut end = max.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
 /// Runs the bar until SIGTERM or SIGINT, or until the Wayland connection fails. `explicit` is the
 /// configuration file that was named, if one was; it or the default file is watched for changes.
 pub fn run(config: Config, explicit: Option<PathBuf>) -> Result<(), Error> {

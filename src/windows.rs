@@ -88,11 +88,7 @@ pub struct Windows {
 
 /// At most `max` bytes, cut between characters.
 fn bounded(mut text: String, max: usize) -> String {
-    let mut end = max.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.truncate(end);
+    text.truncate(crate::floor_boundary(&text, max));
     text
 }
 

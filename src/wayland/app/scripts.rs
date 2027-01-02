@@ -145,25 +145,16 @@ pub(super) fn face(
         state.copied().unwrap_or(table.color)
     };
     let metrics = [&table.glyph_font, &table.font].map(|font| fonts.line_metrics(font));
-    let advances = if width.is_some() {
-        [
-            match &mark {
-                Some(ScriptMark::Glyph(glyph)) => fonts.advance(glyph, &table.glyph_font, scale),
-                _ => 0,
-            },
-            0,
-        ]
-    } else {
-        let glyph = match &mark {
-            Some(ScriptMark::Glyph(glyph)) => fonts.advance(glyph, &table.glyph_font, scale),
-            _ => 0,
-        };
-        let widest = lines
-            .iter()
-            .map(|line| fonts.advance(line, &table.font, scale))
-            .max();
-        [glyph, widest.unwrap_or(0)]
+    let glyph = match &mark {
+        Some(ScriptMark::Glyph(glyph)) => fonts.advance(glyph, &table.glyph_font, scale),
+        _ => 0,
     };
+    // A vertical bar's lines are wrapped to its width; only a horizontal one makes room.
+    let widest = lines.iter().filter(|_| width.is_none());
+    let widest = widest
+        .map(|line| fonts.advance(line, &table.font, scale))
+        .max();
+    let advances = [glyph, widest.unwrap_or(0)];
     Some(ScriptFace {
         mark,
         lines,

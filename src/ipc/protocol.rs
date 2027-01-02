@@ -182,11 +182,7 @@ impl Input {
 
 /// `name` in no more than [`MAX_LAYOUT_NAME`] bytes.
 fn bounded(mut name: String) -> String {
-    let mut end = name.len().min(MAX_LAYOUT_NAME);
-    while !name.is_char_boundary(end) {
-        end -= 1;
-    }
-    name.truncate(end);
+    name.truncate(crate::floor_boundary(&name, MAX_LAYOUT_NAME));
     name
 }
 

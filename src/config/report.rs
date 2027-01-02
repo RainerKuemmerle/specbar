@@ -6,6 +6,8 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crate::floor_boundary;
+
 /// More mistakes than this are counted, not shown; the same for warnings.
 const SHOWN: usize = 20;
 /// Columns of the line of a mistake, and how many of them come before the mark in a long one.
@@ -64,7 +66,7 @@ impl Finding {
     pub fn position(&self) -> Option<(usize, usize)> {
         let (source, span) = (self.source.as_ref()?, self.span.as_ref()?);
         let (line, start) = line_of(&source.text, span.start);
-        let column = source.text[start..floor(&source.text, span.start)]
+        let column = source.text[start..floor_boundary(&source.text, span.start)]
             .chars()
             .count();
         Some((line, column + 1))
@@ -293,18 +295,9 @@ impl fmt::Display for Report {
     }
 }
 
-/// The last character boundary at or before `at`.
-fn floor(text: &str, at: usize) -> usize {
-    let mut at = at.min(text.len());
-    while !text.is_char_boundary(at) {
-        at -= 1;
-    }
-    at
-}
-
 /// The number of the line of the byte `at`, from 1, and where it starts.
 fn line_of(text: &str, at: usize) -> (usize, usize) {
-    let before = &text.as_bytes()[..floor(text, at)];
+    let before = &text.as_bytes()[..floor_boundary(text, at)];
     let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
     let start = before
         .iter()
@@ -403,8 +396,10 @@ fn excerpt(text: &str, span: &Range<usize>) -> (String, Range<usize>, Range<usiz
     let rest = &text[start..];
     let line = rest.split('\n').next().unwrap_or(rest);
     let line = line.strip_suffix('\r').unwrap_or(line);
-    let from = floor(text, span.start) - start;
-    let to = floor(text, span.end).saturating_sub(start).max(from);
+    let from = floor_boundary(text, span.start) - start;
+    let to = floor_boundary(text, span.end)
+        .saturating_sub(start)
+        .max(from);
     // Each character as shown, its column and width, and whether it is marked.
     let mut cells: Vec<(char, usize, usize, bool)> = Vec::new();
     let mut column = 0;

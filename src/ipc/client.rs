@@ -197,21 +197,11 @@ pub(crate) fn connect(path: &Path) -> io::Result<UnixStream> {
 impl Client {
     /// Connects to `path`; without one the client does nothing, ever.
     pub fn new(runtime: &Runtime<Shared>, path: Option<PathBuf>, timing: Timing) -> Self {
-        Self::with_loss(runtime, path, timing, "showing one list of windows")
-    }
-
-    /// The same, `loss` saying what a lost connection means for the bar.
-    pub fn with_loss(
-        runtime: &Runtime<Shared>,
-        path: Option<PathBuf>,
-        timing: Timing,
-        loss: &'static str,
-    ) -> Self {
         let wants = Wants {
             windows: true,
             layouts: false,
         };
-        Self::wanting(runtime, path, timing, loss, wants)
+        Self::wanting(runtime, path, timing, "showing one list of windows", wants)
     }
 
     /// The same, for what `wants` says.

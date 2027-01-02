@@ -131,8 +131,7 @@ pub(super) fn face(config: &config::Volume, sink: &Device) -> VolumeFace {
     } else if sink.bluetooth && !config.bluetooth_icon.is_empty() {
         &config.bluetooth_icon
     } else {
-        let count = config.icons.len();
-        let step = (percent as usize * count / 100).min(count.saturating_sub(1));
+        let step = super::icon_step(percent, config.icons.len());
         config.icons.get(step).map_or("", String::as_str)
     };
     VolumeFace {

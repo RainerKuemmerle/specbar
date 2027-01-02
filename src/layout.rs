@@ -647,18 +647,11 @@ impl Frames<'_> {
                 }
             }
             Item::Launcher | Item::Buttons(_) => {
-                let (cells, grid) = match slot.item {
-                    Item::Buttons(n) => {
-                        let cells = faces(content, n);
-                        let grid = Grid::launcher(config, axis, cells.len(), frame, slot.width);
-                        (cells, grid)
-                    }
-                    _ => {
-                        let cells = content.launcher;
-                        let grid = Grid::launcher(config, axis, cells.len(), frame, slot.width);
-                        (cells, grid)
-                    }
+                let cells = match slot.item {
+                    Item::Buttons(n) => faces(content, n),
+                    _ => content.launcher,
                 };
+                let grid = Grid::launcher(config, axis, cells.len(), frame, slot.width);
                 draw_cells(scene, config, axis, cells, (&grid, frame), rect, |index| {
                     state(id(Part::Entry(index)))
                 });
@@ -1522,7 +1515,6 @@ fn draw_battery(
     ));
 }
 
-/// The number stands under the glyph in a vertical bar, and beside it in a horizontal one.
 /// A glyph with a number under it, or beside it in a horizontal bar, and how its table draws it.
 struct Level<'a> {
     face: &'a VolumeFace,
@@ -1540,7 +1532,7 @@ fn level<'a>(
     item: Item,
     frame: Frame,
 ) -> Option<Level<'a>> {
-    let level = match item {
+    Some(match item {
         Item::Volume => Level {
             face: content.volume?,
             frame,
@@ -1585,8 +1577,7 @@ fn level<'a>(
             }
         }
         _ => return None,
-    };
-    Some(Level { frame, ..level })
+    })
 }
 
 impl Level<'_> {

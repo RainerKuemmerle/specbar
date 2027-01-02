@@ -102,8 +102,7 @@ fn glyph(config: &config::Battery, reading: Reading) -> (Option<&str>, Color) {
         Status::Charging => (config.charging_icon.as_deref(), config.color),
         Status::Plugged => (config.plugged_icon.as_deref(), config.color),
         Status::Discharging | Status::Full => {
-            let count = config.icons.len();
-            let step = (percent as usize * count / 100).min(count.saturating_sub(1));
+            let step = super::icon_step(percent, config.icons.len());
             let color = if reading.status == Status::Full {
                 config.color
             } else if percent <= config.critical {

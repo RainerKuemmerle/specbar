@@ -42,8 +42,7 @@ impl BrightnessState {
     /// `None` without a backlight.
     pub(super) fn face(&self, config: &config::Brightness) -> Option<VolumeFace> {
         let percent = self.percent()?;
-        let count = config.icons.len();
-        let step = (percent as usize * count / 100).min(count.saturating_sub(1));
+        let step = super::icon_step(percent, config.icons.len());
         Some(VolumeFace {
             mark: Mark::Glyph(config.icons.get(step).cloned().unwrap_or_default()),
             color: config.color,

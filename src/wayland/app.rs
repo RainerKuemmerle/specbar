@@ -319,6 +319,11 @@ struct Globals {
     workspaces: Option<(u32, u32)>,
 }
 
+/// Which of `count` icons, from empty to full, shows `percent`.
+fn icon_step(percent: u32, count: usize) -> usize {
+    (percent as usize * count / 100).min(count.saturating_sub(1))
+}
+
 /// The face as a bar with these fonts, of the glyph and of the number, measures it.
 fn measured(
     face: &VolumeFace,

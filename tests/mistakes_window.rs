@@ -5,7 +5,7 @@
 mod common;
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use common::session::{LEFT, MIDDLE, Popups, RIGHT, Request, Session};
 use common::{Fake, event, global, threads_and_sleeps};
@@ -37,7 +37,7 @@ const CLOCK: (u32, u32) = (21, 55);
 const SETTLED: Duration = Duration::from_millis(500);
 
 /// A button under the sign, which writes into `RAN`, and the clock at the end, whose text never
-/// changes: a new minute would wake the bar while a test looks whether it sleeps.
+/// changes.
 const GOOD: &str = "[panel]\nitems = [\"button:a\", \"clock\"]\n\
     [button.a]\nglyph = \"a\"\ncommand = \"echo ran >> 'RAN'\"\n\
     [clock]\nlines = [{ format = \"Mon 1\", font = \"monospace 8\" }, { format = \"12:34\", font = \"monospace 9\" }]\n";
@@ -440,6 +440,12 @@ fn no_tooltip_over_it_and_nothing_to_do_while_nothing_changes() {
     let window = test.open();
     assert!(!tooltip(&mut test), "a tooltip over the window");
 
+    // A new minute wakes the bar for its clock.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let second = now.as_secs() % 60;
+    if second >= 55 {
+        std::thread::sleep(Duration::from_secs(61 - second));
+    }
     test.session.drain();
     let before = threads_and_sleeps(test.session.bar.pid());
     std::thread::sleep(Duration::from_secs(2));

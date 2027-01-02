@@ -694,27 +694,6 @@ impl Frames<'_> {
                     targets.push(Target { id, rect });
                 }
             }
-            Item::Battery => {
-                if length > 0 {
-                    let id = id(Part::Entry(0));
-                    let target = hit(rect);
-                    let rect = axis.turn(rect);
-                    let across = (slot.width, frame);
-                    draw_battery(scene, config, axis, content, across, rect, state(id));
-                    targets.push(Target { id, rect: target });
-                }
-            }
-            Item::Volume | Item::MicrophoneInUse | Item::Brightness | Item::KeepAwake => {
-                if let Some(level) = level(config, content, slot.item, frame)
-                    && length > 0
-                {
-                    let id = id(Part::Entry(0));
-                    let target = hit(rect);
-                    let rect = axis.turn(rect);
-                    level.draw(scene, axis, rect, state(id));
-                    targets.push(Target { id, rect: target });
-                }
-            }
             Item::Workspaces => {
                 let from = (config, content);
                 if let Some(indicator) = &slot.indicator
@@ -724,46 +703,50 @@ impl Frames<'_> {
                     indicator.draw(scene, targets, from, at, state);
                 }
             }
-            Item::KeyboardLayout => {
-                if length > 0 {
-                    let id = id(Part::Entry(0));
-                    let target = hit(rect);
-                    let rect = axis.turn(rect);
-                    draw_keyboard_layout(scene, config, axis, content, frame, rect, state(id));
-                    targets.push(Target { id, rect: target });
-                }
-            }
-            Item::Script(n) => {
-                if length > 0 {
-                    let id = id(Part::Entry(0));
-                    let target = hit(rect);
-                    let rect = axis.turn(rect);
-                    let script = (frame, n);
-                    draw_script(scene, config, axis, content, script, rect, state(id));
-                    targets.push(Target { id, rect: target });
-                }
-            }
-            Item::Media => {
-                if let Some(face) = content.media
-                    && length > 0
-                {
-                    let id = id(Part::Entry(0));
-                    let target = hit(rect);
-                    let rect = axis.turn(rect);
-                    let style = media_style(config, frame);
-                    let look = effect(config, state(id));
-                    draw_caption(scene, &style, axis, face, rect, (state(id), look));
-                    targets.push(Target { id, rect: target });
-                }
-            }
-            Item::Clock => {
-                if frame.grouped() && length == 0 {
+            // One box with one target, which an empty one has not: but a clock outside a group.
+            Item::Battery
+            | Item::Volume
+            | Item::MicrophoneInUse
+            | Item::Brightness
+            | Item::KeepAwake
+            | Item::KeyboardLayout
+            | Item::Script(_)
+            | Item::Media
+            | Item::Clock => {
+                if length == 0 && (slot.item != Item::Clock || frame.grouped()) {
                     return;
                 }
                 let id = id(Part::Entry(0));
                 let target = hit(rect);
                 let rect = axis.turn(rect);
-                draw_clock(scene, config, axis, content, frame, rect, state(id));
+                let state = state(id);
+                match slot.item {
+                    Item::Battery => {
+                        let across = (slot.width, frame);
+                        draw_battery(scene, config, axis, content, across, rect, state);
+                    }
+                    Item::KeyboardLayout => {
+                        draw_keyboard_layout(scene, config, axis, content, frame, rect, state);
+                    }
+                    Item::Script(n) => {
+                        draw_script(scene, config, axis, content, (frame, n), rect, state);
+                    }
+                    Item::Media => {
+                        if let Some(face) = content.media {
+                            let style = media_style(config, frame);
+                            let look = effect(config, state);
+                            draw_caption(scene, &style, axis, face, rect, (state, look));
+                        }
+                    }
+                    Item::Clock => {
+                        draw_clock(scene, config, axis, content, frame, rect, state);
+                    }
+                    _ => {
+                        if let Some(level) = level(config, content, slot.item, frame) {
+                            level.draw(scene, axis, rect, state);
+                        }
+                    }
+                }
                 targets.push(Target { id, rect: target });
             }
             // Its members are drawn in its place.
@@ -1360,11 +1343,29 @@ fn across_text(content: i32, padding: [u32; 2], background: Option<Background>) 
     content + 2 * (padding[0] as i32 + border_of(background) + TEXT_MARGIN)
 }
 
-/// The inside of a text item of a horizontal bar.
-fn text_inner(rect: Rect, padding: [u32; 2], background: Option<Background>) -> Rect {
-    let border = border_of(background);
+/// What the box of a text item leaves inside: in a horizontal bar without the margins at its
+/// ends too.
+fn inside(axis: Axis, rect: Rect, padding: [u32; 2], background: Option<Background>) -> Rect {
+    let margin = if axis.horizontal { TEXT_MARGIN } else { 0 };
     let [x, y] = padding.map(|p| p as i32);
-    rect.inset(border + x + TEXT_MARGIN, border + y)
+    let border = border_of(background);
+    rect.inset(border + x + margin, border + y)
+}
+
+/// The same for a line of `height`, which a horizontal bar has in its middle.
+fn inside_line(
+    axis: Axis,
+    rect: Rect,
+    padding: [u32; 2],
+    background: Option<Background>,
+    height: i32,
+) -> Rect {
+    let inner = inside(axis, rect, padding, background);
+    if axis.horizontal {
+        middle(inner, height)
+    } else {
+        inner
+    }
 }
 
 /// A line of `height` in the middle of the height of `rect`.
@@ -1482,13 +1483,7 @@ fn draw_keyboard_layout(
     };
     let metrics = content.keyboard_layout_metrics;
     frame.push(scene, table.background, rect, state);
-    let inner = if axis.horizontal {
-        middle(text_inner(rect, table.padding, background), metrics.height)
-    } else {
-        let border = border_of(background);
-        let [x, y] = table.padding.map(|p| p as i32);
-        rect.inset(border + x, border + y)
-    };
+    let inner = inside_line(axis, rect, table.padding, background, metrics.height);
     scene.push(Op::Text {
         rect: inner,
         text: text.to_owned(),
@@ -1515,15 +1510,9 @@ fn draw_battery(
         return;
     };
     frame.push(scene, battery.background, rect, state);
-    let inner = if axis.horizontal {
-        let inner = text_inner(rect, battery.padding, background);
-        let line = content.battery_metrics.height;
-        middle(inner, lying.map_or(line, |(_, height)| height))
-    } else {
-        let border = border_of(background);
-        let [x, y] = battery.padding.map(|p| p as i32);
-        rect.inset(border + x, border + y)
-    };
+    let line = content.battery_metrics.height;
+    let height = lying.map_or(line, |(_, height)| height);
+    let inner = inside_line(axis, rect, battery.padding, background, height);
     scene.push(mark_op(
         &mark,
         inner,
@@ -1620,8 +1609,8 @@ impl Level<'_> {
     fn draw(&self, scene: &mut Scene, axis: Axis, rect: Rect, state: State) {
         self.frame.push(scene, self.background, rect, state);
         let [glyph, percentage] = self.face.metrics;
+        let inner = inside(axis, rect, self.padding, self.own());
         let (top, below) = if axis.horizontal {
-            let inner = text_inner(rect, self.padding, self.own());
             let width = slot(self.face.advances[0], glyph);
             let top = Rect {
                 width,
@@ -1634,9 +1623,6 @@ impl Level<'_> {
             };
             (top, beside)
         } else {
-            let border = border_of(self.own());
-            let [x, y] = self.padding.map(|p| p as i32);
-            let inner = rect.inset(border + x, border + y);
             let top = Rect {
                 height: glyph.height,
                 ..inner
@@ -1777,8 +1763,8 @@ fn draw_caption(
     style.frame.push(scene, style.background, rect, state);
     let [width, height] = mark_size(face, style);
     let text = face.metrics[1];
+    let inner = inside(axis, rect, style.padding, style.own());
     let (picture, mut line) = if axis.horizontal {
-        let inner = text_inner(rect, style.padding, style.own());
         let picture = Rect {
             width,
             ..middle(inner, height)
@@ -1791,9 +1777,6 @@ fn draw_caption(
         };
         (picture, beside)
     } else {
-        let border = border_of(style.own());
-        let [x, y] = style.padding.map(|p| p as i32);
-        let inner = rect.inset(border + x, border + y);
         let picture = Rect {
             x: inner.x + (inner.width - width) / 2,
             y: inner.y,
@@ -1888,14 +1871,8 @@ fn draw_clock(
     let clock = &config.clock;
     let background = frame.own(clock.background);
     frame.push(scene, clock.background, rect, state);
-    let inner = if axis.horizontal {
-        let inner = text_inner(rect, clock.padding, background);
-        middle(inner, clock_height(config, content))
-    } else {
-        let border = border_of(background);
-        let [x, y] = clock.padding.map(|p| p as i32);
-        rect.inset(border + x, border + y)
-    };
+    let height = clock_height(config, content);
+    let inner = inside_line(axis, rect, clock.padding, background, height);
     let mut top = inner.y;
     let configured = clock.lines_for(content.edge);
     for (n, (text, metrics)) in content.clock.iter().zip(content.clock_metrics).enumerate() {

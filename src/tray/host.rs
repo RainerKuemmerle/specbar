@@ -5,7 +5,6 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
 use std::future::{Future, poll_fn};
-use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -15,18 +14,17 @@ use std::time::{Duration, Instant};
 use zbus::export::futures_core::Stream;
 use zbus::message::{Flags, Type};
 use zbus::wire::{Variant, as_variant};
-use zbus::{Connection, Message, MessageStream, connection};
+use zbus::{Connection, Message, connection};
 use zruntime::{Runtime, Shared};
 
 use super::menu::{Layout, MAX_DEPTH};
 use super::props::{self, Unreadable};
 use super::watcher::{self, Address, Registry, Watcher};
 use super::{Command, Item, MenuEvent, Notice, Props, State, Status, sort};
+use crate::dbus::{self, Backoff, DBUS, bus, failure};
 
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
-const DBUS: &str = "org.freedesktop.DBus";
-const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// Further items are refused.
 const MAX_ITEMS: usize = 64;
@@ -72,8 +70,7 @@ pub(super) async fn run(
     timing: Timing,
     state: Rc<RefCell<State>>,
 ) {
-    let mut delay = timing.first;
-    let mut said = false;
+    let mut backoff = Backoff::new(timing.first, timing.longest, timing.settled);
     let mut keys = 0;
     loop {
         let since = Instant::now();
@@ -86,16 +83,11 @@ pub(super) async fn run(
             state.commands.clear();
             was
         };
-        if since.elapsed() >= timing.settled {
-            delay = timing.first;
-            said = false;
-        }
-        if was_present || !said {
+        // Asked first, so that it is noted also after a tray that was there.
+        if backoff.lost(since) || was_present {
             eprintln!("specbar: session bus: {error}; running without a tray");
-            said = true;
         }
-        runtime.sleep(delay).await;
-        delay = (delay * 2).min(timing.longest);
+        backoff.wait(&runtime).await;
     }
 }
 
@@ -151,20 +143,6 @@ struct Session<'a> {
     watched: Option<(u64, String)>,
 }
 
-fn failure(what: &str) -> zbus::Error {
-    zbus::Error::Failure(what.to_owned())
-}
-
-/// A call to the bus daemon.
-async fn bus<B>(connection: &Connection, method: &str, body: &B) -> zbus::Result<Message>
-where
-    B: serde::Serialize + zbus::wire::DynamicType,
-{
-    connection
-        .call_method(Some(DBUS), DBUS_PATH, Some(DBUS), method, body)
-        .await
-}
-
 async fn owner(connection: &Connection, name: &str) -> Option<String> {
     let reply = bus(connection, "GetNameOwner", &name).await.ok()?;
     reply.body().deserialize::<String>().ok()
@@ -213,16 +191,10 @@ async fn serve(
     keys: &mut u64,
 ) -> Result<Infallible, zbus::Error> {
     let registry = Arc::<Mutex<Registry>>::default();
-    let build = connection::Builder::address(address)
-        .method_timeout(timing.call)
-        .serve_at(watcher::PATH, Watcher(Arc::clone(&registry)))
-        .build();
-    let connection = runtime
-        .timeout(timing.call, build)
-        .await
-        .map_err(|_| failure("no answer"))??;
-    let mut stream = MessageStream::from(&connection);
-    stream.set_max_queued(NonZeroUsize::new(QUEUE).unwrap_or(NonZeroUsize::MIN));
+    let builder = connection::Builder::address(address)
+        .serve_at(watcher::PATH, Watcher(Arc::clone(&registry)));
+    let connection = dbus::connect(runtime, builder, timing.call).await?;
+    let mut stream = dbus::messages(&connection, QUEUE);
     let unique = connection
         .unique_name()
         .ok_or_else(|| failure("not a message bus"))?

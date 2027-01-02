@@ -7,7 +7,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::future::{Future, poll_fn};
-use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::Poll;
@@ -16,17 +15,16 @@ use std::time::{Duration, Instant};
 use zbus::export::futures_core::Stream;
 use zbus::message::{Flags, Type};
 use zbus::wire::{OwnedVariant, Variant};
-use zbus::{Connection, Message, MessageStream, connection};
+use zbus::{Connection, Message, connection};
 use zruntime::{Runtime, Shared};
 
 use super::{Action, MAX_IDENTITY, MAX_TEXT, PREFIX, Player, State, Status, choose, wanted};
+use crate::dbus::{self, Backoff, DBUS, Timing, bus, failure};
 use crate::tooltip;
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const ROOT_INTERFACE: &str = "org.mpris.MediaPlayer2";
 const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
-const DBUS: &str = "org.freedesktop.DBus";
-const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// Further players are not looked at.
 const MAX_PLAYERS: usize = 16;
@@ -51,31 +49,6 @@ const RELEVANT: [&str; 7] = [
     "Identity",
 ];
 
-#[derive(Clone, Copy, Debug)]
-pub struct Timing {
-    /// How long a call may take.
-    pub call: Duration,
-    /// The delay before the first reconnect, which doubles up to `longest`.
-    pub first: Duration,
-    pub longest: Duration,
-    /// A connection that worked for this long was good: the next delay is the first again.
-    pub settled: Duration,
-    /// The least time between two reads of a player, so that a flood costs little.
-    pub reread: Duration,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            call: Duration::from_secs(5),
-            first: Duration::from_millis(500),
-            longest: Duration::from_secs(30),
-            settled: Duration::from_secs(30),
-            reread: Duration::from_millis(100),
-        }
-    }
-}
-
 /// Watches the players, and connects again when the bus goes.
 pub(super) async fn run(
     runtime: Runtime<Shared>,
@@ -84,8 +57,7 @@ pub(super) async fn run(
     timing: Timing,
     state: Rc<RefCell<State>>,
 ) {
-    let mut delay = timing.first;
-    let mut said = false;
+    let mut backoff = Backoff::new(timing.first, timing.longest, timing.settled);
     let mut ids = 0;
     loop {
         let since = Instant::now();
@@ -95,16 +67,10 @@ pub(super) async fn run(
             state.changed |= state.shown.take().is_some();
             state.commands.clear();
         }
-        if since.elapsed() >= timing.settled {
-            delay = timing.first;
-            said = false;
-        }
-        if !said {
+        if backoff.lost(since) {
             eprintln!("specbar: session bus: {error}; running without media");
-            said = true;
         }
-        runtime.sleep(delay).await;
-        delay = (delay * 2).min(timing.longest);
+        backoff.wait(&runtime).await;
     }
 }
 
@@ -156,20 +122,6 @@ struct Session<'a> {
     full: bool,
 }
 
-fn failure(what: &str) -> zbus::Error {
-    zbus::Error::Failure(what.to_owned())
-}
-
-/// A call to the bus daemon.
-async fn bus<B>(connection: &Connection, method: &str, body: &B) -> zbus::Result<Message>
-where
-    B: serde::Serialize + zbus::wire::DynamicType,
-{
-    connection
-        .call_method(Some(DBUS), DBUS_PATH, Some(DBUS), method, body)
-        .await
-}
-
 /// One connection, until it is lost.
 async fn serve(
     runtime: &Runtime<Shared>,
@@ -179,15 +131,9 @@ async fn serve(
     state: &RefCell<State>,
     ids: &mut u64,
 ) -> Result<Infallible, zbus::Error> {
-    let build = connection::Builder::address(address)
-        .method_timeout(timing.call)
-        .build();
-    let connection = runtime
-        .timeout(timing.call, build)
-        .await
-        .map_err(|_| failure("no answer"))??;
-    let mut stream = MessageStream::from(&connection);
-    stream.set_max_queued(NonZeroUsize::new(QUEUE).unwrap_or(NonZeroUsize::MIN));
+    let builder = connection::Builder::address(address);
+    let connection = dbus::connect(runtime, builder, timing.call).await?;
+    let mut stream = dbus::messages(&connection, QUEUE);
 
     let rules = [
         format!(

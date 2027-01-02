@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Waker};
 
 use zruntime::{Runtime, Shared};
 
-pub use self::bus::Timing;
+pub use crate::dbus::Timing;
 
 /// What every player's bus name begins with.
 pub const PREFIX: &str = "org.mpris.MediaPlayer2.";

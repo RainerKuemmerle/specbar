@@ -214,6 +214,8 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   never changed to fit
 - `src/locale.rs`: names and first weekday of locales (`pure-rust-locales`, glibc's data)
 - `src/clipboard.rs`: writing what was copied to each receiver, non-blocking and bounded
+- `src/dbus.rs`: what the clients of D-Bus share: a call to the bus daemon, the connection, the
+  delays between reconnects and the `Timing` of media and battery
 - `src/tray/`: StatusNotifierItem over the session bus, no Wayland or drawing. `host.rs` is one
   future (watcher and host roles, items, actions, reconnect), `props.rs` reads and bounds what an
   item says, `watcher.rs` the interface served, `themed.rs` the item's own icon directory.

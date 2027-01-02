@@ -14,7 +14,7 @@ use zruntime::{Runtime, Shared};
 
 use crate::i18n::{Key, Words};
 
-pub use self::upower::Timing;
+pub use crate::dbus::Timing;
 
 /// Laptop batteries beyond this many are ignored.
 pub const MAX_BATTERIES: usize = 8;

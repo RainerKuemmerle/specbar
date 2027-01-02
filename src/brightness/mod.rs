@@ -18,6 +18,8 @@ use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use zbus::{Connection, connection};
 use zruntime::{AsyncIo, Runtime, Shared};
 
+use crate::dbus;
+
 const LOGIND: &str = "org.freedesktop.login1";
 /// The session of whoever calls.
 const SESSION: &str = "/org/freedesktop/login1/session/auto";
@@ -126,13 +128,8 @@ async fn set(
     let bus = match existing {
         Some(bus) => bus,
         None => {
-            let build = connection::Builder::address(address.as_str())
-                .method_timeout(CALL)
-                .build();
-            let bus = runtime
-                .timeout(CALL, build)
-                .await
-                .map_err(|_| zbus::Error::Failure("no answer".to_owned()))??;
+            let builder = connection::Builder::address(address.as_str());
+            let bus = dbus::connect(&runtime, builder, CALL).await?;
             *connection.borrow_mut() = Some(bus.clone());
             bus
         }

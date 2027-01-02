@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::future::{Future, poll_fn};
-use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::Poll;
@@ -15,16 +14,15 @@ use std::time::{Duration, Instant};
 use zbus::export::futures_core::Stream;
 use zbus::message::Type;
 use zbus::wire::{DeserializeDict, OwnedObjectPath, OwnedVariant, Type as WireType, as_variant};
-use zbus::{Connection, Message, MessageStream, connection};
+use zbus::{Connection, Message, connection};
 use zruntime::{Runtime, Shared};
 
 use super::{Device, MAX_BATTERIES, Snapshot, State};
+use crate::dbus::{self, Backoff, DBUS, Timing, bus, failure};
 
 const UPOWER: &str = "org.freedesktop.UPower";
 const PATH: &str = "/org/freedesktop/UPower";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
-const DBUS: &str = "org.freedesktop.DBus";
-const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// Devices of any kind that are looked at.
 const MAX_DEVICES: usize = 32;
@@ -45,31 +43,6 @@ const RELEVANT: [&str; 11] = [
     "EnergyRate",
 ];
 
-#[derive(Clone, Copy, Debug)]
-pub struct Timing {
-    /// How long a call may take.
-    pub call: Duration,
-    /// The delay before the first retry, which doubles up to `longest`.
-    pub first: Duration,
-    pub longest: Duration,
-    /// A connection that worked for this long was good: the next delay is the first again.
-    pub settled: Duration,
-    /// The least time between two reads, so that a flood of signals costs little.
-    pub reread: Duration,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            call: Duration::from_secs(5),
-            first: Duration::from_millis(500),
-            longest: Duration::from_secs(30),
-            settled: Duration::from_secs(30),
-            reread: Duration::from_millis(100),
-        }
-    }
-}
-
 fn publish(state: &RefCell<State>, snapshot: Option<Snapshot>) {
     let mut state = state.borrow_mut();
     if state.snapshot != snapshot {
@@ -85,39 +58,18 @@ pub(super) async fn run(
     timing: Timing,
     state: Rc<RefCell<State>>,
 ) {
-    let mut delay = timing.first;
-    let mut said = false;
+    let mut backoff = Backoff::new(timing.first, timing.longest, timing.settled);
     // UPower is asked to start once, not after it has been stopped.
     let mut start = true;
     loop {
         let since = Instant::now();
         let Err(error) = serve(&runtime, &address, timing, &state, &mut start).await;
         publish(&state, None);
-        if since.elapsed() >= timing.settled {
-            delay = timing.first;
-            said = false;
-        }
-        if !said {
+        if backoff.lost(since) {
             eprintln!("specbar: system bus: {error}; running without a battery");
-            said = true;
         }
-        runtime.sleep(delay).await;
-        delay = (delay * 2).min(timing.longest);
+        backoff.wait(&runtime).await;
     }
-}
-
-fn failure(what: &str) -> zbus::Error {
-    zbus::Error::Failure(what.to_owned())
-}
-
-/// A call to the bus daemon.
-async fn bus<B>(connection: &Connection, method: &str, body: &B) -> zbus::Result<Message>
-where
-    B: serde::Serialize + zbus::wire::DynamicType,
-{
-    connection
-        .call_method(Some(DBUS), DBUS_PATH, Some(DBUS), method, body)
-        .await
 }
 
 type Job = Pin<Box<dyn Future<Output = Option<Snapshot>>>>;
@@ -136,15 +88,9 @@ async fn serve(
     state: &RefCell<State>,
     start: &mut bool,
 ) -> Result<Infallible, zbus::Error> {
-    let build = connection::Builder::address(address)
-        .method_timeout(timing.call)
-        .build();
-    let connection = runtime
-        .timeout(timing.call, build)
-        .await
-        .map_err(|_| failure("no answer"))??;
-    let mut stream = MessageStream::from(&connection);
-    stream.set_max_queued(NonZeroUsize::new(QUEUE).unwrap_or(NonZeroUsize::MIN));
+    let builder = connection::Builder::address(address);
+    let connection = dbus::connect(runtime, builder, timing.call).await?;
+    let mut stream = dbus::messages(&connection, QUEUE);
 
     let rules = [
         format!(

@@ -137,6 +137,10 @@ pub struct VolumeFace {
     pub color: Color,
     /// The number under the glyph, if it is shown.
     pub percentage: Option<String>,
+    /// Of the glyph's font and of the number's, on the bar that is laid out.
+    pub metrics: [LineMetrics; 2],
+    /// Of the glyph, and the widest that the number gets, in a horizontal bar.
+    pub advances: [i32; 2],
 }
 
 /// A picture and lines of text, as a script or the media item shows them, and how they measure.
@@ -173,13 +177,6 @@ pub struct Advances {
     pub clock: i32,
     /// The battery's glyph.
     pub battery: i32,
-    /// The volume's glyph, and the widest that its number gets.
-    pub volume: [i32; 2],
-    /// The same for the microphone in use, the brightness and keep-awake; only the brightness
-    /// has a number.
-    pub microphone: [i32; 2],
-    pub brightness: [i32; 2],
-    pub keep_awake: [i32; 2],
     /// The keyboard layout's short name.
     pub keyboard_layout: i32,
     /// One digit in the font of the count of tasks not shown.
@@ -245,16 +242,11 @@ pub struct Content<'a> {
     pub battery_metrics: LineMetrics,
     /// `None` without a sound server or an output.
     pub volume: Option<&'a VolumeFace>,
-    /// Of the volume's two fonts.
-    pub volume_metrics: [LineMetrics; 2],
     /// `None` while nothing records.
     pub microphone: Option<&'a VolumeFace>,
-    pub microphone_metrics: [LineMetrics; 2],
     pub brightness: Option<&'a VolumeFace>,
-    pub brightness_metrics: [LineMetrics; 2],
     /// The button, and whether it is on.
     pub keep_awake: Option<(&'a VolumeFace, bool)>,
-    pub keep_awake_metrics: [LineMetrics; 2],
     /// The short name of the active keyboard layout; `None` for no item.
     pub keyboard_layout: Option<&'a str>,
     /// Of the keyboard layout's font.
@@ -1545,8 +1537,6 @@ fn draw_battery(
 /// A glyph with a number under it, or beside it in a horizontal bar, and how its table draws it.
 struct Level<'a> {
     face: &'a VolumeFace,
-    metrics: [LineMetrics; 2],
-    advances: [i32; 2],
     frame: Frame,
     /// Of its table; [`Level::own`] is what it has.
     background: Option<Background>,
@@ -1564,8 +1554,6 @@ fn level<'a>(
     let level = match item {
         Item::Volume => Level {
             face: content.volume?,
-            metrics: content.volume_metrics,
-            advances: content.advances.volume,
             frame,
             background: config.volume.background,
             padding: config.volume.padding,
@@ -1576,8 +1564,6 @@ fn level<'a>(
             let table = &config.microphone_in_use;
             Level {
                 face: content.microphone?,
-                metrics: content.microphone_metrics,
-                advances: content.advances.microphone,
                 frame,
                 background: table.background,
                 padding: table.padding,
@@ -1587,8 +1573,6 @@ fn level<'a>(
         }
         Item::Brightness => Level {
             face: content.brightness?,
-            metrics: content.brightness_metrics,
-            advances: content.advances.brightness,
             frame,
             background: config.brightness.background,
             padding: config.brightness.padding,
@@ -1600,8 +1584,6 @@ fn level<'a>(
             let table = &config.keep_awake;
             Level {
                 face,
-                metrics: content.keep_awake_metrics,
-                advances: content.advances.keep_awake,
                 frame,
                 background: if on {
                     table.active_background
@@ -1624,11 +1606,11 @@ impl Level<'_> {
     }
 
     fn length(&self, axis: Axis) -> i32 {
-        let [glyph, percentage] = self.metrics;
+        let [glyph, percentage] = self.face.metrics;
         let number = self.face.percentage.as_ref();
         if axis.horizontal {
-            let text = number.map_or(0, |_| self.advances[1]);
-            let glyph = slot(self.advances[0], glyph);
+            let text = number.map_or(0, |_| self.face.advances[1]);
+            let glyph = slot(self.face.advances[0], glyph);
             return across_text(glyph + text, self.padding, self.own());
         }
         let text = number.map_or(0, |_| percentage.height);
@@ -1637,10 +1619,10 @@ impl Level<'_> {
 
     fn draw(&self, scene: &mut Scene, axis: Axis, rect: Rect, state: State) {
         self.frame.push(scene, self.background, rect, state);
-        let [glyph, percentage] = self.metrics;
+        let [glyph, percentage] = self.face.metrics;
         let (top, below) = if axis.horizontal {
             let inner = text_inner(rect, self.padding, self.own());
-            let width = slot(self.advances[0], glyph);
+            let width = slot(self.face.advances[0], glyph);
             let top = Rect {
                 width,
                 ..middle(inner, glyph.height)
@@ -1969,13 +1951,9 @@ mod tests {
             battery: None,
             battery_metrics: METRICS[1],
             volume: None,
-            volume_metrics: Default::default(),
             microphone: None,
-            microphone_metrics: Default::default(),
             brightness: None,
-            brightness_metrics: Default::default(),
             keep_awake: None,
-            keep_awake_metrics: Default::default(),
             keyboard_layout: None,
             keyboard_layout_metrics: Default::default(),
             workspaces: &[],
@@ -2946,6 +2924,8 @@ mod tests {
             mark: Mark::Glyph("V".into()),
             color: Color::rgb(0x00ff00, 100),
             percentage: percentage.then(|| "45%".into()),
+            metrics: [METRICS[1], METRICS[0]],
+            advances: [12, 28],
         };
         let lines = ["23 Dec 18:42".to_owned()];
         let content = Content {
@@ -2953,7 +2933,6 @@ mod tests {
             advances: Advances {
                 clock: 70,
                 battery: 9,
-                volume: [12, 28],
                 digit: 6,
                 ..Advances::default()
             },
@@ -2962,7 +2941,6 @@ mod tests {
             battery: Some((Mark::Glyph("B".into()), Color::rgb(0x00ff00, 100))),
             battery_metrics: METRICS[1],
             volume: Some(&face),
-            volume_metrics: [METRICS[1], METRICS[0]],
             ..empty()
         };
         layout(&config, &content, (300, 42), |_| State::Normal)

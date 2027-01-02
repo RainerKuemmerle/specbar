@@ -48,6 +48,8 @@ impl BrightnessState {
             mark: Mark::Glyph(config.icons.get(step).cloned().unwrap_or_default()),
             color: config.color,
             percentage: config.percentage.then(|| format!("{percent}%")),
+            metrics: Default::default(),
+            advances: [0; 2],
         })
     }
 }
@@ -69,6 +71,8 @@ pub(super) fn keep_awake_face(config: &config::KeepAwake, on: bool) -> VolumeFac
         mark: Mark::Glyph(glyph.clone()),
         color,
         percentage: None,
+        metrics: Default::default(),
+        advances: [0; 2],
     }
 }
 

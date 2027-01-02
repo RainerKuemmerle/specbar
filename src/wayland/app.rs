@@ -96,7 +96,7 @@ use crate::icons::Icons;
 use crate::indicator::{self, Asked};
 use crate::ipc::client::{Client, Step, Timing, Update, Wants};
 use crate::launcher;
-use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part, SIGN};
+use crate::layout::{self, Advances, Content, Face, ItemId, Mark, Part, SIGN, VolumeFace};
 use crate::paint::UNSCALED;
 use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
@@ -317,6 +317,32 @@ struct Globals {
     registry: Option<wl_registry::WlRegistry>,
     toplevels: Option<(u32, u32)>,
     workspaces: Option<(u32, u32)>,
+}
+
+/// The face as a bar with these fonts, of the glyph and of the number, measures it.
+fn measured(
+    face: &VolumeFace,
+    fonts: [&Font; 2],
+    horizontal: bool,
+    scale: u32,
+    text: &mut Text,
+) -> VolumeFace {
+    let mut face = face.clone();
+    face.metrics = fonts.map(|font| text.line_metrics(font));
+    if horizontal {
+        let [font, number_font] = fonts;
+        let glyph = match &face.mark {
+            Mark::Glyph(glyph) => text.advance(glyph, font, scale),
+            Mark::Symbol(_) => 0,
+        };
+        // Room for three digits, so that a change moves nothing.
+        let number = face.percentage.as_ref().map_or(0, |number| {
+            let number = text.advance(number, number_font, scale);
+            number.max(text.advance("100%", number_font, scale))
+        });
+        face.advances = [glyph, number];
+    }
+    face
 }
 
 /// Cursor images, for compositors without `wp_cursor_shape_v1`.
@@ -736,15 +762,21 @@ impl App {
                 }
             };
             let battery_metrics = one(battery.is_some(), &config.battery.font);
-            let volume_metrics = [&config.volume.font, &config.volume.percentage_font]
-                .map(|f| one(volume.is_some(), f));
-            let microphone_metrics = [one(microphone.is_some(), &config.microphone_in_use.font); 2];
-            let brightness_metrics = [&config.brightness.font, &config.brightness.percentage_font]
-                .map(|f| one(brightness.is_some(), f));
-            let keep_awake_metrics = [one(keep_awake.is_some(), &config.keep_awake.font); 2];
             let keyboard_layout_metrics =
                 one(keyboard_layout.is_some(), &config.keyboard_layout.font);
             let workspace_metrics = one(!self.indicator.is_empty(), &config.workspaces.font);
+            // The faces are for all bars; how they measure is each bar's own.
+            let mut sized = |face: &Option<VolumeFace>, fonts| {
+                let face = face.as_ref()?;
+                Some(measured(face, fonts, horizontal, scale, text))
+            };
+            let table = &config.volume;
+            let volume_face = sized(&volume, [&table.font, &table.percentage_font]);
+            let table = &config.microphone_in_use;
+            let microphone_face = sized(&microphone, [&table.font; 2]);
+            let table = &config.brightness;
+            let brightness_face = sized(&brightness, [&table.font, &table.percentage_font]);
+            let keep_awake_face = sized(&keep_awake, [&config.keep_awake.font; 2]);
             // The count of hidden tasks is in the font of the first line of `clock.lines`, on
             // every edge.
             let more_font = config.clock.lines.first().filter(|_| shown);
@@ -810,41 +842,6 @@ impl App {
                         Some((Mark::Glyph(glyph), _)) => advance(glyph, &config.battery.font),
                         _ => 0,
                     },
-                    volume: volume.as_ref().map_or([0; 2], |face| {
-                        let table = &config.volume;
-                        let glyph = match &face.mark {
-                            Mark::Glyph(glyph) => advance(glyph, &table.font),
-                            Mark::Symbol(_) => 0,
-                        };
-                        // Room for three digits, so that a change moves nothing.
-                        let number = face.percentage.as_ref().map_or(0, |number| {
-                            let font = &table.percentage_font;
-                            advance(number, font).max(advance("100%", font))
-                        });
-                        [glyph, number]
-                    }),
-                    microphone: match microphone.as_ref().map(|face| &face.mark) {
-                        Some(Mark::Glyph(glyph)) => {
-                            [advance(glyph, &config.microphone_in_use.font), 0]
-                        }
-                        _ => [0; 2],
-                    },
-                    brightness: brightness.as_ref().map_or([0; 2], |face| {
-                        let table = &config.brightness;
-                        let glyph = match &face.mark {
-                            Mark::Glyph(glyph) => advance(glyph, &table.font),
-                            Mark::Symbol(_) => 0,
-                        };
-                        let number = face.percentage.as_ref().map_or(0, |number| {
-                            let font = &table.percentage_font;
-                            advance(number, font).max(advance("100%", font))
-                        });
-                        [glyph, number]
-                    }),
-                    keep_awake: match keep_awake.as_ref().map(|face| &face.mark) {
-                        Some(Mark::Glyph(glyph)) => [advance(glyph, &config.keep_awake.font), 0],
-                        _ => [0; 2],
-                    },
                     keyboard_layout: keyboard_layout
                         .as_ref()
                         .map_or(0, |name| advance(name, &config.keyboard_layout.font)),
@@ -894,14 +891,10 @@ impl App {
                 advances,
                 battery: battery.clone(),
                 battery_metrics,
-                volume: volume.as_ref(),
-                volume_metrics,
-                microphone: microphone.as_ref(),
-                microphone_metrics,
-                brightness: brightness.as_ref(),
-                brightness_metrics,
-                keep_awake: keep_awake.as_ref().map(|face| (face, on)),
-                keep_awake_metrics,
+                volume: volume_face.as_ref(),
+                microphone: microphone_face.as_ref(),
+                brightness: brightness_face.as_ref(),
+                keep_awake: keep_awake_face.as_ref().map(|face| (face, on)),
                 keyboard_layout: keyboard_layout.as_deref(),
                 keyboard_layout_metrics,
                 workspaces: &self.indicator,

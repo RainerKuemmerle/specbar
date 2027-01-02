@@ -143,6 +143,8 @@ pub(super) fn face(config: &config::Volume, sink: &Device) -> VolumeFace {
             config.color
         },
         percentage: config.percentage.then(|| format!("{percent}%")),
+        metrics: Default::default(),
+        advances: [0; 2],
     }
 }
 
@@ -177,6 +179,8 @@ impl App {
                 mark: Mark::Glyph(glyph.clone()),
                 color,
                 percentage: None,
+                metrics: Default::default(),
+                advances: [0; 2],
             };
             (face, Symbol::Microphone(muted))
         });

@@ -204,13 +204,12 @@ and starts the program there.
 
 **Workspace boxes are optional and need a patched labwc.** Which window is on which workspace
 comes from an IPC that exists only in the
-[`rainer/ipc` branch of a labwc fork](https://github.com/RainerKuemmerle/labwc/tree/rainer/ipc)
-(commit `a9bbdff8` or later). Upstream labwc does not have it. There, and on other compositors,
-specbar shows one list of all windows. The workspace indicator works without it, except for its
-marks on workspaces with windows.
+[`rainer/ipc` branch of a labwc fork](https://github.com/RainerKuemmerle/labwc/tree/rainer/ipc),
+which is labwc 0.20.4 with the IPC added. Upstream labwc does not have it. There, and on other
+compositors, specbar shows one list of all windows. The workspace indicator works without it,
+except for its marks on workspaces with windows.
 
-**The keyboard layout item needs more of that IPC**: its requests for input devices, which are
-in the same branch from commit `f9a2afa4` on. Everywhere else the item is not shown.
+**The keyboard layout item needs the same branch.** Everywhere else the item is not shown.
 
 ## Build and install
 

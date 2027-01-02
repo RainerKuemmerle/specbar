@@ -26,10 +26,13 @@ What is worth knowing:
   After a click on the empty desktop no window has it, with or without the bar. In sway the same
   happens if the window that had the keyboard closes while a popup is open: click a window to
   go on.
+- **niri 26.12** was tried with the popups only: opening and closing them and the keys in them
+  work as in 26.04.
 - **Keep-awake** asks for an idle inhibitor in all four; whether an idle daemon then waits was
   not tried outside labwc.
-- In **Wayfire** a click on the empty desktop does not close the calendar or the window of the
-  mistakes; Escape or a click on the clock, or on the sign, does.
+- In **Wayfire** a click on the empty desktop closes none of the popups (menus, calendar, panels,
+  the window of the mistakes), and the bar keeps the keyboard. Escape, a click on a window or on
+  the bar closes them.
 - **Wayfire** 0.10.1 has no `ext-workspace-v1`, so there is no workspace indicator, and no
   `xdg_activation_v1`, so what the bar starts may not get the focus. Without a wallpaper
   program, parts of the bar's old picture stayed on the empty desktop after it moved to another

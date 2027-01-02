@@ -127,6 +127,8 @@ else
     socket=
     for _ in $(seq 60); do
         for found in "$XDG_RUNTIME_DIR"/wayland-*; do
+            # niri has a second one since 26.12, without layer shell.
+            [[ $found == *-restricted ]] && continue
             [ -S "$found" ] && socket=${found##*/}
         done
         [ -n "$socket" ] && break

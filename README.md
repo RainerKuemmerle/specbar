@@ -147,7 +147,7 @@ screenshots, on one machine:
 - Items in one box, on every edge at scales 1 to 2, in labwc only; not yet seen on a real screen
 - Hundreds of windows and some minutes of random input, with the left bar only: no crash, no
   growth ([numbers](docs/performance.md))
-- sway 1.12, niri 26.04 and Wayfire 0.10.1 run it
+- sway 1.12, niri 26.04 (26.12: popups only) and Wayfire 0.10.1 run it
   ([what works in each](docs/compositors.md))
 
 **Tried only with made-up counterparts**, never the real thing:

@@ -89,7 +89,9 @@ use super::toplevels::Toplevels;
 use super::workspaces::ExtWorkspaces;
 use crate::apps::Apps;
 use crate::clock::{self, Zone};
-use crate::config::{self, Action, ButtonFace, ClockClick, Config, Font, Group, Item, OsdShow};
+use crate::config::{
+    self, Action, ButtonFace, ClockClick, Config, Edge, Font, Group, Item, OsdShow,
+};
 use crate::desktop::Entry;
 use crate::i18n::Words;
 use crate::icons::Icons;
@@ -102,7 +104,8 @@ use crate::placement::{self, Placement, Stamp, TaskBox};
 use crate::pointer::{Pointer, Scroll};
 use crate::script::Scripts;
 use crate::spawn::Children;
-use crate::style::Background;
+use crate::style::{Background, Color};
+use crate::symbols::Symbol;
 use crate::text::{LineMetrics, Text};
 use crate::timer::{Alarm, Watch};
 use crate::windows::{Task, TaskState, Windows};
@@ -348,6 +351,50 @@ fn measured(
         face.advances = [glyph, number];
     }
     face
+}
+
+/// What the items show that have a glyph of their own, before a bar measures it.
+struct Faces {
+    battery: Option<(Mark, Color)>,
+    volume: Option<VolumeFace>,
+    microphone: Option<VolumeFace>,
+    brightness: Option<VolumeFace>,
+    keep_awake: Option<VolumeFace>,
+}
+
+/// The clock's lines, `formatted`, and their fonts, on a bar of this edge and width. Across a
+/// vertical bar of another thickness, or in a group, which leaves less room, what follows the bar
+/// is made to fit.
+fn fitted_clock(
+    config: &Config,
+    edge: Edge,
+    width: i32,
+    formatted: Vec<String>,
+    scale: u32,
+    text: &mut Text,
+) -> (Vec<String>, Vec<Font>) {
+    let clock = &config.clock;
+    let groups = || {
+        let placed = config.placed(&config.panel);
+        placed.filter_map(|(item, group)| (item == Item::Clock).then_some(group))
+    };
+    let narrowed = config.panel.size != sizes::REFERENCE || groups().any(|g| g.is_some());
+    let room = (!edge.horizontal() && narrowed).then(|| {
+        let panel = inset(config.panel.padding[0], config.panel.background);
+        // The least, should the clock be on the bar more than once.
+        let clock = groups().map(|group| within(group, clock.padding, clock.background));
+        width - 2 * (panel + clock.max().unwrap_or(0))
+    });
+    formatted
+        .into_iter()
+        .zip(clock.lines_for(edge))
+        .flat_map(|(words, line)| match room {
+            Some(room) if line.fit => sizes::fit(&words, &line.font, room, |words, font| {
+                text.advance(words, font, scale)
+            }),
+            _ => vec![(words, line.font.clone())],
+        })
+        .unzip()
 }
 
 /// Cursor images, for compositors without `wp_cursor_shape_v1`.
@@ -666,8 +713,50 @@ impl App {
         config.leaves(&config.panel).nth(item.module)
     }
 
+    /// What the items with a glyph of their own show, on every bar.
+    fn faces(&mut self) -> Faces {
+        let (config, text) = (&self.config, &mut self.text);
+        // The configured glyph, unless no installed font has it.
+        let mut mark = |glyph: &str, font, symbol| {
+            if text.covers(glyph, font) {
+                Mark::Glyph(glyph.to_owned())
+            } else {
+                Mark::Symbol(symbol)
+            }
+        };
+        let battery = self.battery.shown(&config.battery);
+        let battery = battery.map(|(glyph, symbol, color)| {
+            let font = &config.battery.font;
+            let mark = glyph.map_or(Mark::Symbol(symbol), |glyph| mark(glyph, font, symbol));
+            (mark, color)
+        });
+        let mut marked = |mut face: VolumeFace, font, symbol| {
+            if let Mark::Glyph(glyph) = &face.mark {
+                face.mark = mark(glyph, font, symbol);
+            }
+            face
+        };
+        let volume = self.volume.shown();
+        let microphone = self.volume.microphone();
+        let brightness = self.brightness.face(&config.brightness);
+        // A button that the compositor could not honour is not shown.
+        let keep_awake = self.globals.idle_inhibit.is_some() && config.shows(Item::KeepAwake);
+        let on = self.keep_awake.on;
+        Faces {
+            battery,
+            volume: volume.map(|(face, symbol)| marked(face, &config.volume.font, symbol)),
+            microphone: microphone
+                .map(|(face, symbol)| marked(face, &config.microphone_in_use.font, symbol)),
+            brightness: brightness.map(|face| marked(face, &config.brightness.font, Symbol::Sun)),
+            keep_awake: keep_awake.then(|| {
+                let face = power::keep_awake_face(&config.keep_awake, on);
+                marked(face, &config.keep_awake.font, Symbol::Cup(on))
+            }),
+        }
+    }
+
     fn draw_bars(&mut self, queue: &QueueHandle<Self>) {
-        let Some(shm) = &self.globals.shm else {
+        let Some(shm) = self.globals.shm.clone() else {
             return;
         };
         if !self
@@ -679,62 +768,14 @@ impl App {
         }
         // No font is read if nothing shows text: the clock, or a count of hidden tasks.
         let shown = self.config.shows(Item::Clock) || self.config.shows(Item::Taskbar);
-        // The configured glyph, unless no installed font has it.
-        let mut mark = |glyph: &str, font, symbol| {
-            if self.text.covers(glyph, font) {
-                Mark::Glyph(glyph.to_owned())
-            } else {
-                Mark::Symbol(symbol)
-            }
-        };
-        let battery = self
-            .battery
-            .shown(&self.config.battery)
-            .map(|(glyph, symbol, color)| {
-                let font = &self.config.battery.font;
-                let mark = glyph.map_or(Mark::Symbol(symbol), |glyph| mark(glyph, font, symbol));
-                (mark, color)
-            });
-        let volume = self.volume.shown().map(|(mut face, symbol)| {
-            if let Mark::Glyph(glyph) = &face.mark {
-                face.mark = mark(glyph, &self.config.volume.font, symbol);
-            }
-            face
-        });
-        let microphone = self.volume.microphone().map(|(mut face, symbol)| {
-            if let Mark::Glyph(glyph) = &face.mark {
-                face.mark = mark(glyph, &self.config.microphone_in_use.font, symbol);
-            }
-            face
-        });
-        let brightness = self
-            .brightness
-            .face(&self.config.brightness)
-            .map(|mut face| {
-                if let Mark::Glyph(glyph) = &face.mark {
-                    face.mark = mark(
-                        glyph,
-                        &self.config.brightness.font,
-                        crate::symbols::Symbol::Sun,
-                    );
-                }
-                face
-            });
+        let Faces {
+            battery,
+            volume,
+            microphone,
+            brightness,
+            keep_awake,
+        } = self.faces();
         let on = self.keep_awake.on;
-        // A button that the compositor could not honour is not shown.
-        let keep_awake = self
-            .globals
-            .idle_inhibit
-            .is_some()
-            .then(|| {
-                let table = &self.config.keep_awake;
-                let mut face = power::keep_awake_face(table, on);
-                if let Mark::Glyph(glyph) = &face.mark {
-                    face.mark = mark(glyph, &table.font, crate::symbols::Symbol::Cup(on));
-                }
-                face
-            })
-            .filter(|_| self.config.shows(Item::KeepAwake));
         let keyboard_layout = self.keyboard.text(&self.config.keyboard_layout);
         let entries = self.entries.get_or_insert_with(|| {
             Entries::load(
@@ -802,35 +843,8 @@ impl App {
                     .as_deref()
                     .or(self.words.clock_names()),
             );
-            // Across a vertical bar of another thickness, or in a group, which leaves less
-            // room, what follows the bar is made to fit.
-            let grouped = config
-                .placed(&config.panel)
-                .any(|(item, group)| item == Item::Clock && group.is_some());
-            let narrowed = config.panel.size != sizes::REFERENCE || grouped;
-            let room = (!horizontal && narrowed).then(|| {
-                let panel = inset(config.panel.padding[0], config.panel.background);
-                // The least, should the clock be on the bar more than once.
-                let clock = config
-                    .placed(&config.panel)
-                    .filter(|(item, _)| *item == Item::Clock)
-                    .map(|(_, group)| within(group, config.clock.padding, config.clock.background))
-                    .max()
-                    .unwrap_or(0);
-                size.0 - 2 * (panel + clock)
-            });
-            let (lines, fonts): (Vec<String>, Vec<Font>) = formatted
-                .into_iter()
-                .zip(config_lines)
-                .flat_map(|(words, line)| match room {
-                    Some(room) if line.fit => {
-                        sizes::fit(&words, &line.font, room, |words, font| {
-                            self.text.advance(words, font, scale)
-                        })
-                    }
-                    _ => vec![(words, line.font.clone())],
-                })
-                .unzip();
+            let (lines, fonts) =
+                fitted_clock(config, bar.edge, size.0, formatted, scale, &mut self.text);
             let metrics: Vec<LineMetrics> =
                 fonts.iter().map(|f| self.text.line_metrics(f)).collect();
             let mut advances = if horizontal {
@@ -946,7 +960,7 @@ impl App {
                 scale,
                 &mut self.text,
                 &mut self.icons,
-                shm,
+                &shm,
                 queue,
             );
         }

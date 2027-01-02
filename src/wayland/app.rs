@@ -54,6 +54,7 @@ mod media;
 mod menu;
 mod mistakes;
 mod osd;
+mod panel;
 mod power;
 mod reload;
 mod script_panel;
@@ -611,21 +612,7 @@ impl App {
         }
         for (bar, name) in gone {
             // Popups before the surface they hang on.
-            if self.menus.on(bar) {
-                self.close_menu();
-            }
-            if self.calendar.on(bar) {
-                self.close_calendar();
-            }
-            if self.panel.on(bar) {
-                self.close_volume_panel();
-            }
-            if self.script_panel.on(bar) {
-                self.close_script_panel();
-            }
-            if self.mistakes.on(bar) {
-                self.close_mistakes();
-            }
+            self.close_popups_on(bar);
             if let Some(output) = self.outputs.iter_mut().find(|o| o.name == name) {
                 output.bar = None;
             }
@@ -1611,34 +1598,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
             }
             wl_registry::Event::GlobalRemove { name } => {
                 // Popups before the surface they hang on.
-                if app
-                    .outputs
-                    .iter()
-                    .any(|o| o.name == name && o.bar.as_ref().is_some_and(|b| app.menus.on(b.id)))
-                {
-                    app.close_menu();
-                }
-                if app.outputs.iter().any(|o| {
-                    o.name == name && o.bar.as_ref().is_some_and(|b| app.calendar.on(b.id))
-                }) {
-                    app.close_calendar();
-                }
-                if app
-                    .outputs
-                    .iter()
-                    .any(|o| o.name == name && o.bar.as_ref().is_some_and(|b| app.panel.on(b.id)))
-                {
-                    app.close_volume_panel();
-                }
-                if app.outputs.iter().any(|o| {
-                    o.name == name && o.bar.as_ref().is_some_and(|b| app.script_panel.on(b.id))
-                }) {
-                    app.close_script_panel();
-                }
-                if app.outputs.iter().any(|o| {
-                    o.name == name && o.bar.as_ref().is_some_and(|b| app.mistakes.on(b.id))
-                }) {
-                    app.close_mistakes();
+                let mut outputs = app.outputs.iter();
+                let bar = outputs
+                    .find(|o| o.name == name)
+                    .and_then(|o| o.bar.as_ref());
+                if let Some(bar) = bar.map(|b| b.id) {
+                    app.close_popups_on(bar);
                 }
                 app.osd_output_gone(name);
                 app.outputs.retain(|o| o.name != name);
@@ -1785,21 +1750,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for App {
                 if app.osd_closed(*id) {
                     return;
                 }
-                if app.menus.on(*id) {
-                    app.close_menu();
-                }
-                if app.calendar.on(*id) {
-                    app.close_calendar();
-                }
-                if app.panel.on(*id) {
-                    app.close_volume_panel();
-                }
-                if app.script_panel.on(*id) {
-                    app.close_script_panel();
-                }
-                if app.mistakes.on(*id) {
-                    app.close_mistakes();
-                }
+                app.close_popups_on(*id);
                 let Some(output) = app
                     .outputs
                     .iter_mut()
@@ -1936,28 +1887,22 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                 surface_x,
                 surface_y,
             } => {
-                if app.menu_enter(&surface, surface_x, surface_y) {
-                    let scale = app.menus.scale().div_ceil(crate::paint::UNSCALED);
-                    app.set_cursor(pointer, serial, scale, queue);
-                    return;
-                }
-                if app.calendar_enter(&surface, surface_x, surface_y) {
-                    let scale = app.calendar.scale().div_ceil(crate::paint::UNSCALED);
-                    app.set_cursor(pointer, serial, scale, queue);
-                    return;
-                }
-                if app.script_panel_enter(&surface) {
-                    let scale = app.script_panel.scale().div_ceil(crate::paint::UNSCALED);
-                    app.set_cursor(pointer, serial, scale, queue);
-                    return;
-                }
-                if app.mistakes_enter(&surface) {
-                    let scale = app.mistakes.scale().div_ceil(crate::paint::UNSCALED);
-                    app.set_cursor(pointer, serial, scale, queue);
-                    return;
-                }
-                if app.panel_enter(&surface, surface_x, surface_y) {
-                    let scale = app.panel.scale().div_ceil(crate::paint::UNSCALED);
+                // The scale of the popup that the pointer is now on.
+                let popup = if app.menu_enter(&surface, surface_x, surface_y) {
+                    Some(app.menus.scale())
+                } else if app.calendar_enter(&surface, surface_x, surface_y) {
+                    Some(app.calendar.win.scale())
+                } else if app.script_panel_enter(&surface) {
+                    Some(app.script_panel.scale())
+                } else if app.mistakes_enter(&surface) {
+                    Some(app.mistakes.scale())
+                } else if app.panel_enter(&surface, surface_x, surface_y) {
+                    Some(app.panel.win.scale())
+                } else {
+                    None
+                };
+                if let Some(scale) = popup {
+                    let scale = scale.div_ceil(crate::paint::UNSCALED);
                     app.set_cursor(pointer, serial, scale, queue);
                     return;
                 }
@@ -1985,9 +1930,9 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
             } => {
                 if app.menus.under.is_some() {
                     app.menu_motion(surface_x, surface_y);
-                } else if app.calendar.under {
+                } else if app.calendar.win.under {
                     app.calendar_motion(surface_x, surface_y);
-                } else if app.panel.under {
+                } else if app.panel.win.under {
                     app.panel_motion(surface_x, surface_y);
                 } else if app.panel.away() {
                     app.panel_motion_on_bar(surface_x, surface_y);
@@ -2018,7 +1963,7 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     // A press on the bar ends a menu, and does nothing else.
                     if app.menus.under.is_none() && app.menus.busy() {
                         app.close_menu();
-                    } else if !app.calendar.under && app.calendar.is_open() {
+                    } else if !app.calendar.win.under && app.calendar.win.is_open() {
                         // As with a menu: it closes, and nothing else. But the clock's button
                         // of another view goes on to its click, which replaces this one.
                         if app.calendar_switches(button) {
@@ -2033,18 +1978,18 @@ impl Dispatch<wl_pointer::WlPointer, u32> for App {
                     } else if app.mistakes.is_open() {
                         // Also on the sign, which so closes what it has opened.
                         app.close_mistakes();
-                    } else if app.panel.under {
+                    } else if app.panel.win.under {
                         app.panel_button(button, true, (serial, *seat), queue);
-                    } else if app.panel.is_open() {
+                    } else if app.panel.win.is_open() {
                         app.close_volume_panel();
                     } else {
                         app.pointer.pressed(button);
                     }
                 } else if app.menus.under.is_some() {
                     app.menu_click((serial, *seat), queue);
-                } else if app.panel.under || app.panel.away() {
+                } else if app.panel.win.under || app.panel.away() {
                     app.panel_button(button, false, (serial, *seat), queue);
-                } else if app.calendar.under {
+                } else if app.calendar.win.under {
                     if button == BTN_LEFT {
                         app.calendar_click((serial, *seat), queue);
                     }
@@ -2122,15 +2067,12 @@ impl Dispatch<XdgWmBase, ()> for App {
 impl App {
     /// The popup of this id, if it still exists.
     fn popup_mut(&mut self, id: u32) -> Option<&mut Popup> {
-        self.outputs
-            .iter_mut()
-            .filter_map(|o| o.bar.as_mut()?.popup.as_mut())
-            .chain(self.menus.popups())
-            .chain(self.calendar.popup())
-            .chain(self.panel.popup())
-            .chain(self.script_panel.popup())
-            .chain(self.mistakes.popup())
-            .find(|p| p.id == id)
+        // Asked twice, as the borrow of the first answer would last.
+        if self.grab_popups().any(|p| p.id == id) {
+            return self.grab_popups().find(|p| p.id == id);
+        }
+        let bars = self.outputs.iter_mut().filter_map(|o| o.bar.as_mut());
+        bars.filter_map(|b| b.popup.as_mut()).find(|p| p.id == id)
     }
 }
 
@@ -2172,8 +2114,8 @@ impl Dispatch<XdgPopup, u32> for App {
                 }
             }
             xdg_popup::Event::PopupDone if app.menus.has(*id) => app.close_menu(),
-            xdg_popup::Event::PopupDone if app.calendar.has(*id) => app.close_calendar(),
-            xdg_popup::Event::PopupDone if app.panel.has(*id) => app.close_volume_panel(),
+            xdg_popup::Event::PopupDone if app.calendar.win.has(*id) => app.close_calendar(),
+            xdg_popup::Event::PopupDone if app.panel.win.has(*id) => app.close_volume_panel(),
             xdg_popup::Event::PopupDone if app.script_panel.has(*id) => app.close_script_panel(),
             xdg_popup::Event::PopupDone if app.mistakes.has(*id) => app.close_mistakes(),
             xdg_popup::Event::PopupDone if app.popup_mut(*id).is_some() => {

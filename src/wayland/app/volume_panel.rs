@@ -4,14 +4,14 @@
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_surface;
 
-use super::{App, BTN_LEFT, FALLBACK_HEIGHT, output_size};
+use super::panel::{self, Panel};
+use super::{App, BTN_LEFT};
 use crate::keymap::Key;
 use crate::layout::{ItemId, Mark};
 use crate::pointer::Scroll;
 use crate::symbols::Symbol;
 use crate::volume::Kind;
 use crate::volume::view::{self, Hit, Looks, Page, Section, View};
-use crate::wayland::popup::{self, Kind as PopupKind, Parent, Place, Popup};
 
 /// Popup ids of the panel are apart from those of menus, the calendar and tooltips.
 const FIRST_ID: u32 = 1 << 29;
@@ -28,10 +28,9 @@ const KEY_END: u32 = 107;
 const KEY_DOWN: u32 = 108;
 const KEY_KPENTER: u32 = 96;
 
-struct Open {
-    bar: u32,
-    popup: Popup,
-    scale: u32,
+type Open = panel::Open<Shown>;
+
+pub(super) struct Shown {
     /// The height the panel may take.
     room: i32,
     /// As last drawn, which is what the pointer is over.
@@ -51,45 +50,19 @@ struct Open {
 
 #[derive(Default)]
 pub(super) struct PanelState {
-    open: Option<Open>,
-    /// The pointer is on it, here.
-    pub(super) under: bool,
+    pub(super) win: Panel<Shown>,
     /// The pointer is on the bar with a slider held.
     on_bar: bool,
     at: (f64, f64),
     pub(super) scroll: Scroll<()>,
-    popups: u32,
     /// The sound server has said something new.
     pub(super) changed: bool,
 }
 
 impl PanelState {
-    pub(super) fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
-    /// Open on the bar `bar`.
-    pub(super) fn on(&self, bar: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.bar == bar)
-    }
-
     /// Whether a held slider follows the pointer over the bar.
     pub(super) fn away(&self) -> bool {
-        self.on_bar && self.open.as_ref().is_some_and(|o| o.drag.is_some())
-    }
-
-    pub(super) fn has(&self, popup: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.popup.id == popup)
-    }
-
-    pub(super) fn popup(&mut self) -> Option<&mut Popup> {
-        self.open.as_mut().map(|o| &mut o.popup)
-    }
-
-    pub(super) fn scale(&self) -> u32 {
-        self.open
-            .as_ref()
-            .map_or(crate::paint::UNSCALED, |o| o.scale)
+        self.on_bar && self.win.open.as_ref().is_some_and(|o| o.drag.is_some())
     }
 }
 
@@ -99,86 +72,29 @@ impl App {
     pub(super) fn open_volume_panel(
         &mut self,
         item: ItemId,
-        (serial, seat): (u32, u32),
+        input: (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
-        self.close_volume_panel();
-        self.close_calendar();
-        self.close_menu();
-        self.close_script_panel();
-        self.close_mistakes();
+        self.close_popups();
         let Some(id) = self.pointer_bar else {
             return;
         };
         if self.volume.client.sink().is_none() {
             return;
         }
-        let Some((scale, edge, anchor, room)) = self.outputs.iter().find_map(|o| {
-            let bar = o.bar.as_ref().filter(|b| b.id == id)?;
-            let target = bar.targets.iter().find(|t| t.id == item)?;
-            let size = bar.size?;
-            let anchor = popup::beside(bar.edge, size, target.rect)?;
-            // Beside a horizontal bar, what it leaves of the output.
-            let room = if bar.edge.horizontal() {
-                let height = output_size(o).map_or(FALLBACK_HEIGHT, |(_, height)| height);
-                (height - size.1).max(1)
-            } else {
-                size.1
-            };
-            Some((bar.scale(o.scale), bar.edge, anchor, room))
-        }) else {
+        let (Some((scale, room)), Some(anchor)) =
+            (self.height_beside(id), self.anchor_of(id, |t| t == item))
+        else {
             return;
         };
         // All devices are wanted from now on.
         self.want_of_sound(true);
         let view = self.volume_panel_view(scale, room, [0; 2], None, None);
-        let globals = &self.globals;
-        let (Some(compositor), Some(wm_base)) = (&globals.compositor, &globals.wm_base) else {
+        let popup_id = self.panel.win.next_id(FIRST_ID);
+        let Some(popup) = self.grab_popup(id, anchor, view.size, input, popup_id, queue) else {
             return;
         };
-        let globals = popup::Globals {
-            compositor,
-            wm_base,
-            viewporter: globals.viewporter.as_ref(),
-        };
-        let Some(bar) = self
-            .outputs
-            .iter()
-            .filter_map(|o| o.bar.as_ref())
-            .find(|b| b.id == id)
-        else {
-            return;
-        };
-        let place = Place {
-            anchor,
-            size: view.size,
-            kind: PopupKind::Menu,
-            edge,
-        };
-        let grab = self
-            .seats
-            .iter()
-            .find(|s| s.name == seat)
-            .map(|s| (&s.proxy, serial));
-        self.panel.popups = self.panel.popups.wrapping_add(1) % FIRST_ID;
-        let popup = Popup::new(
-            FIRST_ID | self.panel.popups,
-            place,
-            &Parent::Bar(bar.layer()),
-            grab,
-            &globals,
-            queue,
-        );
-        // No tooltip over or under it.
-        self.tooltips.dismissed = true;
-        self.close_tooltip();
-        for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
-            bar.popup = None;
-        }
-        self.panel.open = Some(Open {
-            bar: id,
-            popup,
-            scale,
+        let own = Shown {
             room,
             view: View::default(),
             first: [0; 2],
@@ -187,14 +103,20 @@ impl App {
             pressed: None,
             drag: None,
             stale: true,
+        };
+        self.panel.win.open = Some(Open {
+            bar: id,
+            popup,
+            scale,
+            own,
         });
     }
 
     pub(super) fn close_volume_panel(&mut self) {
-        self.panel.under = false;
+        self.panel.win.under = false;
         self.panel.on_bar = false;
         self.panel.scroll.stop();
-        if self.panel.open.take().is_some() {
+        if self.panel.win.open.take().is_some() {
             self.app_menu.keymap.release();
             self.repeat.stop();
             self.want_of_sound(false);
@@ -276,7 +198,7 @@ impl App {
     /// Lays the panel out again if anything may have changed, and draws it.
     pub(super) fn update_volume_panel(&mut self, queue: &QueueHandle<Self>) {
         let changed = std::mem::take(&mut self.panel.changed);
-        let Some(open) = &mut self.panel.open else {
+        let Some(open) = &mut self.panel.win.open else {
             return;
         };
         open.stale |= changed;
@@ -305,21 +227,14 @@ impl App {
         let (hover, focus) = (open.hover, open.focus);
         let view = self.volume_panel_view(scale, room, first, hover, focus);
         let (Some(open), Some(shm), Some(wm_base)) = (
-            &mut self.panel.open,
+            &mut self.panel.win.open,
             &self.globals.shm,
             &self.globals.wm_base,
         ) else {
             return;
         };
-        if view.size != open.popup.place.size {
-            let place = Place {
-                size: view.size,
-                ..open.popup.place
-            };
-            if !open.popup.reposition(place, wm_base, queue) {
-                // Too old a compositor to resize it.
-                return self.close_volume_panel();
-            }
+        if !open.resize(view.size, wm_base, queue) {
+            return self.close_volume_panel();
         }
         if open.popup.ready() {
             open.first = view.first;
@@ -346,10 +261,10 @@ impl App {
     /// Whether `surface` is the panel's, which then has the pointer.
     pub(super) fn panel_enter(&mut self, surface: &wl_surface::WlSurface, x: f64, y: f64) -> bool {
         let ours = |open: &Open| open.popup.surface() == surface;
-        if !self.panel.open.as_ref().is_some_and(ours) {
+        if !self.panel.win.open.as_ref().is_some_and(ours) {
             return false;
         }
-        self.panel.under = true;
+        self.panel.win.under = true;
         self.panel.on_bar = false;
         self.panel.scroll.stop();
         self.pointer_bar = None;
@@ -362,6 +277,7 @@ impl App {
     pub(super) fn panel_enter_bar(&mut self, bar: u32, x: f64, y: f64) -> bool {
         let ours = self
             .panel
+            .win
             .open
             .as_ref()
             .is_some_and(|o| o.bar == bar && o.drag.is_some());
@@ -374,7 +290,7 @@ impl App {
 
     /// The pointer at `x` and `y` of the bar, told to the panel in its own terms.
     pub(super) fn panel_motion_on_bar(&mut self, x: f64, y: f64) {
-        if let Some(open) = &self.panel.open {
+        if let Some(open) = &self.panel.win.open {
             let (left, top) = open.popup.at;
             self.panel_motion(x - f64::from(left), y - f64::from(top));
         }
@@ -382,7 +298,7 @@ impl App {
 
     pub(super) fn panel_motion(&mut self, x: f64, y: f64) {
         self.panel.at = (x, y);
-        let Some(open) = &mut self.panel.open else {
+        let Some(open) = &mut self.panel.win.open else {
             return;
         };
         let hover = open.view.hit(x, y);
@@ -395,7 +311,7 @@ impl App {
 
     /// Sets the held slider to where the pointer is.
     fn panel_drag(&mut self, kind: Kind) {
-        let Some(open) = &self.panel.open else {
+        let Some(open) = &self.panel.win.open else {
             return;
         };
         let max = self.config.volume.max;
@@ -412,8 +328,8 @@ impl App {
     /// The pointer left a surface. A held slider stays held until the button is let go.
     pub(super) fn panel_leave(&mut self) {
         self.panel.on_bar = false;
-        if std::mem::take(&mut self.panel.under)
-            && let Some(open) = &mut self.panel.open
+        if std::mem::take(&mut self.panel.win.under)
+            && let Some(open) = &mut self.panel.win.open
         {
             open.stale |= open.hover.take().is_some();
             if open.drag.is_none() {
@@ -434,7 +350,7 @@ impl App {
             return;
         }
         let (x, y) = self.panel.at;
-        let Some(open) = &mut self.panel.open else {
+        let Some(open) = &mut self.panel.win.open else {
             return;
         };
         let hit = open.view.hit(x, y);
@@ -482,7 +398,7 @@ impl App {
 
     /// Scrolls a list by `by` devices.
     fn panel_list(&mut self, kind: Kind, by: i32) {
-        if let Some(open) = &mut self.panel.open {
+        if let Some(open) = &mut self.panel.win.open {
             let first = &mut open.first[kind as usize];
             *first = first.saturating_add_signed(by as isize);
             open.stale = true;
@@ -502,11 +418,11 @@ impl App {
 
     /// The end of a pointer frame: the wheel changes a volume, or scrolls a list.
     pub(super) fn panel_scrolled(&mut self) {
-        let notches = self.panel.scroll.frame(self.panel.under.then_some(()));
-        if !self.panel.under || notches == 0 {
+        let notches = self.panel.scroll.frame(self.panel.win.under.then_some(()));
+        if !self.panel.win.under || notches == 0 {
             return;
         }
-        let Some(open) = &self.panel.open else {
+        let Some(open) = &self.panel.win.open else {
             return;
         };
         let (x, y) = self.panel.at;
@@ -543,7 +459,7 @@ impl App {
                 _ => return None,
             })
         });
-        let Some(open) = &self.panel.open else {
+        let Some(open) = &self.panel.win.open else {
             return false;
         };
         // What is not there any more leaves the keyboard on the output's slider.
@@ -561,7 +477,7 @@ impl App {
         };
         // The mark is seen once the keyboard is used.
         if key.is_some()
-            && let Some(open) = &mut self.panel.open
+            && let Some(open) = &mut self.panel.win.open
             && open.focus != at
         {
             open.focus = at;
@@ -606,9 +522,11 @@ impl App {
 
     /// Moves the keyboard's mark by one control, and a list to where it is.
     fn panel_focus(&mut self, from: Option<Hit>, by: i32) {
-        let Some(open) = &mut self.panel.open else {
+        let Some(open) = &mut self.panel.win.open else {
             return;
         };
+        // The fields of its own, borrowed apart from each other.
+        let open = &mut open.own;
         let order = &open.view.order;
         let at = from.and_then(|hit| order.iter().position(|h| *h == hit));
         let next = at.map_or(0, |at| {
@@ -652,7 +570,12 @@ impl App {
         let mut shell = std::process::Command::new("sh");
         shell.arg("-c").arg(command);
         crate::launcher::set_token(&mut shell, None);
-        let surface = self.panel.open.as_ref().map(|o| o.popup.surface().clone());
+        let surface = self
+            .panel
+            .win
+            .open
+            .as_ref()
+            .map(|o| o.popup.surface().clone());
         let seat = self.seats.iter().find(|s| s.name == seat);
         let click =
             surface

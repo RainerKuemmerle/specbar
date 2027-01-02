@@ -21,7 +21,8 @@ use wayland_client::{
 };
 use zruntime::{Runtime, Shared};
 
-use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, FALLBACK_OUTPUT, output_size};
+use super::panel::{self, Panel};
+use super::{App, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 use crate::calendar::view::{self, Geometry, Hit, Page, View};
 use crate::calendar::{self, Month, Months};
 use crate::clipboard::Sends;
@@ -30,7 +31,6 @@ use crate::config::{ClockClick, Item};
 use crate::layout::ItemId;
 use crate::locale::Names;
 use crate::pointer::Scroll;
-use crate::wayland::popup::{self, Kind, Parent, Place, Popup};
 
 /// Popup ids of the calendar are apart from those of menus and tooltips.
 const FIRST_ID: u32 = 1 << 30;
@@ -56,13 +56,12 @@ const KEY_RIGHT: u32 = 106;
 const KEY_DOWN: u32 = 108;
 const KEY_PAGEDOWN: u32 = 109;
 
-struct Open {
-    bar: u32,
+type Open = panel::Open<Shown>;
+
+pub(super) struct Shown {
     /// What was clicked for; fewer may be shown where there is no room.
     asked: Months,
-    popup: Popup,
     geometry: Geometry,
-    scale: u32,
     /// The month chosen, the middle one of three or any of a year; `None` for today's, also
     /// after midnight.
     month: Option<Month>,
@@ -77,14 +76,12 @@ struct Open {
 }
 
 pub(super) struct CalendarState {
-    open: Option<Open>,
+    pub(super) win: Panel<Shown>,
     /// The calendar's names, read when it is first opened.
     names: Option<Names>,
-    /// The pointer is on it, here.
-    pub(super) under: bool,
+    /// Where on it the pointer is.
     at: (f64, f64),
     pub(super) scroll: Scroll<()>,
-    popups: u32,
     pub(super) manager: Option<WlDataDeviceManager>,
     /// What is on the clipboard while it is ours.
     source: Option<WlDataSource>,
@@ -94,12 +91,10 @@ pub(super) struct CalendarState {
 impl CalendarState {
     pub(super) fn new(runtime: &Runtime<Shared>) -> Self {
         Self {
-            open: None,
+            win: Panel::default(),
             names: None,
-            under: false,
             at: (0.0, 0.0),
             scroll: Scroll::default(),
-            popups: 0,
             manager: None,
             source: None,
             sends: Sends::new(runtime),
@@ -114,7 +109,7 @@ impl CalendarState {
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         // What the writes end with changes nothing that is shown.
         while self.sends.poll(cx).is_ready() {}
-        let Some(open) = &mut self.open else {
+        let Some(open) = &mut self.win.open else {
             return Poll::Pending;
         };
         let Some(fade) = &mut open.fade else {
@@ -123,29 +118,6 @@ impl CalendarState {
         std::task::ready!(fade.as_mut().poll(cx));
         (open.fade, open.copied, open.stale) = (None, None, true);
         Poll::Ready(())
-    }
-
-    pub(super) fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
-    /// Open on the bar `bar`.
-    pub(super) fn on(&self, bar: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.bar == bar)
-    }
-
-    pub(super) fn has(&self, popup: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.popup.id == popup)
-    }
-
-    pub(super) fn popup(&mut self) -> Option<&mut Popup> {
-        self.open.as_mut().map(|o| &mut o.popup)
-    }
-
-    pub(super) fn scale(&self) -> u32 {
-        self.open
-            .as_ref()
-            .map_or(crate::paint::UNSCALED, |o| o.scale)
     }
 }
 
@@ -185,7 +157,7 @@ impl App {
 
     /// How often the further clocks of an open calendar change.
     pub(super) fn calendar_step(&self) -> Option<i64> {
-        self.calendar.open.as_ref()?;
+        self.calendar.win.open.as_ref()?;
         let clocks = self.config.calendar.clocks.iter();
         clocks.map(|c| clock::step_of(&c.format)).min()
     }
@@ -204,7 +176,7 @@ impl App {
     /// Whether `button`, down on the bar while the calendar is open, asks for another view of
     /// it: on the clock of its bar, with other months than were asked for.
     pub(super) fn calendar_switches(&self, button: u32) -> bool {
-        let (Some(open), Some((bar, item))) = (&self.calendar.open, self.pointer.over()) else {
+        let (Some(open), Some((bar, item))) = (&self.calendar.win.open, self.pointer.over()) else {
             return false;
         };
         bar == open.bar
@@ -221,31 +193,16 @@ impl App {
         &mut self,
         item: ItemId,
         months: Months,
-        (serial, seat): (u32, u32),
+        input: (u32, u32),
         queue: &QueueHandle<Self>,
     ) {
-        self.close_calendar();
-        self.close_menu();
-        self.close_volume_panel();
-        self.close_script_panel();
-        self.close_mistakes();
+        self.close_popups();
         let Some(id) = self.pointer_bar else {
             return;
         };
-        let Some((scale, edge, anchor, room)) = self.outputs.iter().find_map(|o| {
-            let bar = o.bar.as_ref().filter(|b| b.id == id)?;
-            let target = bar.targets.iter().find(|t| t.id == item)?;
-            let size = bar.size?;
-            let anchor = popup::beside(bar.edge, size, target.rect)?;
-            // What the bar leaves of the output; along the bar, as much as it has itself.
-            let output = output_size(o).unwrap_or(FALLBACK_OUTPUT);
-            let room = if bar.edge.horizontal() {
-                (size.0, output.1 - size.1)
-            } else {
-                (output.0 - size.0, size.1)
-            };
-            Some((bar.scale(o.scale), bar.edge, anchor, room))
-        }) else {
+        let (Some((scale, _, room)), Some(anchor)) =
+            (self.room_beside(id), self.anchor_of(id, |t| t == item))
+        else {
             return;
         };
         let names = self.calendar_names();
@@ -269,55 +226,13 @@ impl App {
             months,
             room,
         );
-        let globals = &self.globals;
-        let (Some(compositor), Some(wm_base)) = (&globals.compositor, &globals.wm_base) else {
+        let popup_id = self.calendar.win.next_id(FIRST_ID);
+        let Some(popup) = self.grab_popup(id, anchor, geometry.size, input, popup_id, queue) else {
             return;
         };
-        let globals = popup::Globals {
-            compositor,
-            wm_base,
-            viewporter: globals.viewporter.as_ref(),
-        };
-        let Some(bar) = self
-            .outputs
-            .iter()
-            .filter_map(|o| o.bar.as_ref())
-            .find(|b| b.id == id)
-        else {
-            return;
-        };
-        let place = Place {
-            anchor,
-            size: geometry.size,
-            kind: Kind::Menu,
-            edge,
-        };
-        let grab = self
-            .seats
-            .iter()
-            .find(|s| s.name == seat)
-            .map(|s| (&s.proxy, serial));
-        self.calendar.popups = self.calendar.popups.wrapping_add(1) % FIRST_ID;
-        let popup = Popup::new(
-            FIRST_ID | self.calendar.popups,
-            place,
-            &Parent::Bar(bar.layer()),
-            grab,
-            &globals,
-            queue,
-        );
-        // No tooltip over or under it.
-        self.tooltips.dismissed = true;
-        self.close_tooltip();
-        for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
-            bar.popup = None;
-        }
-        self.calendar.open = Some(Open {
-            bar: id,
+        let own = Shown {
             asked: months,
-            popup,
             geometry,
-            scale,
             month: None,
             view: View {
                 scene: Vec::new(),
@@ -327,26 +242,32 @@ impl App {
             copied: None,
             fade: None,
             stale: true,
+        };
+        self.calendar.win.open = Some(Open {
+            bar: id,
+            popup,
+            scale,
+            own,
         });
     }
 
     pub(super) fn close_calendar(&mut self) {
-        self.calendar.under = false;
+        self.calendar.win.under = false;
         self.calendar.scroll.stop();
-        if self.calendar.open.take().is_some() {
+        if self.calendar.win.open.take().is_some() {
             self.text.trim();
         }
     }
 
     /// Lays the calendar out again if it or the time may have changed, and draws it.
     pub(super) fn update_calendar(&mut self, changed: bool, queue: &QueueHandle<Self>) {
-        if !self.calendar.is_open() {
+        if !self.calendar.win.is_open() {
             return;
         }
         let names = self.calendar_names();
         let zone = self.calendar_zone();
         let now = Timestamp::now();
-        let (Some(open), Some(shm)) = (&mut self.calendar.open, &self.globals.shm) else {
+        let (Some(open), Some(shm)) = (&mut self.calendar.win.open, &self.globals.shm) else {
             return;
         };
         if std::mem::take(&mut open.stale) || changed {
@@ -386,7 +307,7 @@ impl App {
     /// Shows the months `by` months from the shown ones, or today's for 0.
     fn turn(&mut self, by: i32) {
         let today = calendar::today(Timestamp::now(), &self.calendar_zone());
-        let Some(open) = &mut self.calendar.open else {
+        let Some(open) = &mut self.calendar.win.open else {
             return;
         };
         let months = open.geometry.months;
@@ -399,7 +320,7 @@ impl App {
 
     /// How many months one step of the open calendar is.
     fn calendar_step_months(&self) -> i32 {
-        let open = self.calendar.open.as_ref();
+        let open = self.calendar.win.open.as_ref();
         open.map_or(1, |o| o.geometry.months.step())
     }
 
@@ -411,10 +332,10 @@ impl App {
         y: f64,
     ) -> bool {
         let ours = |open: &Open| open.popup.surface() == surface;
-        if !self.calendar.open.as_ref().is_some_and(ours) {
+        if !self.calendar.win.open.as_ref().is_some_and(ours) {
             return false;
         }
-        self.calendar.under = true;
+        self.calendar.win.under = true;
         self.calendar.scroll.stop();
         self.pointer_bar = None;
         self.pointer.left();
@@ -424,7 +345,7 @@ impl App {
 
     pub(super) fn calendar_motion(&mut self, x: f64, y: f64) {
         self.calendar.at = (x, y);
-        if let Some(open) = &mut self.calendar.open {
+        if let Some(open) = &mut self.calendar.win.open {
             let hover = open.view.hit(x, y);
             open.stale |= hover != open.hover;
             open.hover = hover;
@@ -432,8 +353,8 @@ impl App {
     }
 
     pub(super) fn calendar_leave(&mut self) {
-        if std::mem::take(&mut self.calendar.under)
-            && let Some(open) = &mut self.calendar.open
+        if std::mem::take(&mut self.calendar.win.under)
+            && let Some(open) = &mut self.calendar.win.open
         {
             open.stale |= open.hover.take().is_some();
         }
@@ -442,7 +363,13 @@ impl App {
     /// A left button went up on the calendar.
     pub(super) fn calendar_click(&mut self, (serial, seat): (u32, u32), queue: &QueueHandle<Self>) {
         let (x, y) = self.calendar.at;
-        let Some(hit) = self.calendar.open.as_ref().and_then(|o| o.view.hit(x, y)) else {
+        let Some(hit) = self
+            .calendar
+            .win
+            .open
+            .as_ref()
+            .and_then(|o| o.view.hit(x, y))
+        else {
             return;
         };
         match hit {
@@ -458,8 +385,8 @@ impl App {
         let notches = self
             .calendar
             .scroll
-            .frame(self.calendar.under.then_some(()));
-        if self.calendar.under && notches != 0 {
+            .frame(self.calendar.win.under.then_some(()));
+        if self.calendar.win.under && notches != 0 {
             self.turn(notches.saturating_mul(self.calendar_step_months()));
         }
     }
@@ -508,7 +435,7 @@ impl App {
         if let Some(old) = self.calendar.source.replace(source) {
             old.destroy();
         }
-        if let Some(open) = &mut self.calendar.open {
+        if let Some(open) = &mut self.calendar.win.open {
             open.copied = Some((day, text));
             open.fade = Some(Box::pin(self.runtime.sleep(COPIED)));
             open.stale = true;

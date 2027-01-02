@@ -162,8 +162,8 @@ impl App {
             self.tooltips.delay = None;
         } else {
             let menu = self.menus.busy()
-                || self.calendar.is_open()
-                || self.panel.is_open()
+                || self.calendar.win.is_open()
+                || self.panel.win.is_open()
                 || self.script_panel.is_open()
                 || self.mistakes.is_open();
             let wanted = self.pointer.over().filter(|_| !menu).filter(|(bar, item)| {

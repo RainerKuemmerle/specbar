@@ -130,11 +130,7 @@ impl App {
             return;
         }
         // Nothing that is open or under the pointer need exist in the new one.
-        self.close_menu();
-        self.close_calendar();
-        self.close_volume_panel();
-        self.close_script_panel();
-        self.close_mistakes();
+        self.close_popups();
         self.close_osd();
         self.osd.drop_news();
         self.forget_tooltip();

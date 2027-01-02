@@ -7,18 +7,17 @@ use std::rc::Rc;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::wl_surface;
 
-use super::{App, FALLBACK_OUTPUT, output_size};
+use super::App;
+use super::panel;
 use crate::layout::SIGN;
 use crate::mistakes::{self, List, Looks, View};
-use crate::wayland::popup::{self, Kind, Parent, Place, Popup};
 
 /// Popup ids of this window are apart from those of menus, panels and tooltips.
 const FIRST_ID: u32 = 1 << 27;
 
-struct Open {
-    bar: u32,
-    popup: Popup,
-    scale: u32,
+type Open = panel::Open<Shown>;
+
+pub(super) struct Shown {
     /// What it may take of the output.
     room: (i32, i32),
     /// What it shows, and as laid out.
@@ -28,56 +27,9 @@ struct Open {
     stale: bool,
 }
 
-#[derive(Default)]
-pub(super) struct MistakesState {
-    open: Option<Open>,
-    /// The pointer is on it.
-    pub(super) under: bool,
-    popups: u32,
-}
-
-impl MistakesState {
-    pub(super) fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
-    /// Open on the bar `bar`.
-    pub(super) fn on(&self, bar: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.bar == bar)
-    }
-
-    pub(super) fn has(&self, popup: u32) -> bool {
-        self.open.as_ref().is_some_and(|o| o.popup.id == popup)
-    }
-
-    pub(super) fn popup(&mut self) -> Option<&mut Popup> {
-        self.open.as_mut().map(|o| &mut o.popup)
-    }
-
-    pub(super) fn scale(&self) -> u32 {
-        self.open
-            .as_ref()
-            .map_or(crate::paint::UNSCALED, |o| o.scale)
-    }
-}
+pub(super) type MistakesState = panel::Panel<Shown>;
 
 impl App {
-    /// The scale of the bar `bar` and what a popup beside it may take of its output: what the
-    /// bar leaves of it, and along the bar as much as that has itself.
-    fn mistakes_room(&self, bar: u32) -> Option<(u32, (i32, i32))> {
-        self.outputs.iter().find_map(|o| {
-            let bar = o.bar.as_ref().filter(|b| b.id == bar)?;
-            let size = bar.size?;
-            let output = output_size(o).unwrap_or(FALLBACK_OUTPUT);
-            let room = if bar.edge.horizontal() {
-                (size.0, output.1 - size.1)
-            } else {
-                (output.0 - size.0, size.1)
-            };
-            Some((bar.scale(o.scale), room))
-        })
-    }
-
     fn mistakes_view(&mut self, list: &List, room: (i32, i32), scale: u32) -> View {
         let looks = Looks {
             menu: &self.config.menu,
@@ -96,82 +48,33 @@ impl App {
     }
 
     /// Opens the window beside the sign of the bar `id`, for the click of `serial` and `seat`.
-    pub(super) fn open_mistakes(
-        &mut self,
-        id: u32,
-        (serial, seat): (u32, u32),
-        queue: &QueueHandle<Self>,
-    ) {
-        self.close_mistakes();
-        self.close_calendar();
-        self.close_volume_panel();
-        self.close_script_panel();
-        self.close_menu();
+    pub(super) fn open_mistakes(&mut self, id: u32, input: (u32, u32), queue: &QueueHandle<Self>) {
+        self.close_popups();
         let Some(list) = self.trouble.as_ref().map(|t| t.list.clone()) else {
             return;
         };
-        let Some((scale, room)) = self.mistakes_room(id) else {
+        let Some((scale, _, room)) = self.room_beside(id) else {
             return;
         };
         let view = self.mistakes_view(&list, room, scale);
-        let globals = &self.globals;
-        let (Some(compositor), Some(wm_base)) = (&globals.compositor, &globals.wm_base) else {
+        let Some(anchor) = self.anchor_of(id, |t| t == SIGN) else {
             return;
         };
-        let globals = popup::Globals {
-            compositor,
-            wm_base,
-            viewporter: globals.viewporter.as_ref(),
-        };
-        let Some(bar) = self
-            .outputs
-            .iter()
-            .filter_map(|o| o.bar.as_ref())
-            .find(|b| b.id == id)
-        else {
+        let popup_id = self.mistakes.next_id(FIRST_ID);
+        let Some(popup) = self.grab_popup(id, anchor, view.size, input, popup_id, queue) else {
             return;
         };
-        let sign = bar.targets.iter().find(|t| t.id == SIGN);
-        let anchor = sign
-            .zip(bar.size)
-            .and_then(|(sign, size)| popup::beside(bar.edge, size, sign.rect));
-        let Some(anchor) = anchor else {
-            return;
-        };
-        let place = Place {
-            anchor,
-            size: view.size,
-            kind: Kind::Menu,
-            edge: bar.edge,
-        };
-        let grab = self
-            .seats
-            .iter()
-            .find(|s| s.name == seat)
-            .map(|s| (&s.proxy, serial));
-        self.mistakes.popups = self.mistakes.popups.wrapping_add(1) % FIRST_ID;
-        let popup = Popup::new(
-            FIRST_ID | self.mistakes.popups,
-            place,
-            &Parent::Bar(bar.layer()),
-            grab,
-            &globals,
-            queue,
-        );
-        // No tooltip over or under it.
-        self.tooltips.dismissed = true;
-        self.close_tooltip();
-        for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
-            bar.popup = None;
-        }
-        self.mistakes.open = Some(Open {
-            bar: id,
-            popup,
-            scale,
+        let own = Shown {
             room,
             list,
             view,
             stale: true,
+        };
+        self.mistakes.open = Some(Open {
+            bar: id,
+            popup,
+            scale,
+            own,
         });
     }
 
@@ -191,8 +94,8 @@ impl App {
         let Some(trouble) = &self.trouble else {
             return self.close_mistakes();
         };
-        let now = self.mistakes_room(open.bar);
-        let (scale, room) = now.unwrap_or((open.scale, open.room));
+        let now = self.room_beside(open.bar);
+        let (scale, room) = now.map_or((open.scale, open.room), |(scale, _, room)| (scale, room));
         if trouble.list != open.list || (scale, room) != (open.scale, open.room) {
             let list = trouble.list.clone();
             let view = self.mistakes_view(&list, room, scale);
@@ -213,15 +116,8 @@ impl App {
         if !open.popup.placed() || !open.stale {
             return;
         }
-        if open.view.size != open.popup.place.size {
-            let place = Place {
-                size: open.view.size,
-                ..open.popup.place
-            };
-            if !open.popup.reposition(place, wm_base, queue) {
-                // Too old a compositor to resize it.
-                return self.close_mistakes();
-            }
+        if !open.resize(open.view.size, wm_base, queue) {
+            return self.close_mistakes();
         }
         if open.popup.ready() {
             open.stale = false;

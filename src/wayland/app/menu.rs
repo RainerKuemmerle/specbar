@@ -13,7 +13,7 @@ use std::time::Duration;
 use wayland_client::QueueHandle;
 use wayland_client::protocol::{wl_seat, wl_surface};
 
-use super::{App, FALLBACK_HEIGHT, output_size};
+use super::App;
 use crate::config::Edge;
 use crate::i18n::{Key, Words};
 use crate::layout::{ItemId, Part};
@@ -333,33 +333,17 @@ impl App {
         item: impl Fn(ItemId) -> bool,
         queue: &QueueHandle<Self>,
     ) {
-        let Some((scale, edge, size, room, target)) = self.outputs.iter().find_map(|o| {
-            let bar = o.bar.as_ref().filter(|b| b.id == request.bar)?;
-            let target = bar.targets.iter().find(|t| item(t.id))?;
-            let size = bar.size?;
-            // Beside a horizontal bar, what it leaves of the output.
-            let room = if bar.edge.horizontal() {
-                let height = output_size(o).map_or(FALLBACK_HEIGHT, |(_, height)| height);
-                (height - size.1).max(1)
-            } else {
-                size.1
-            };
-            Some((bar.scale(o.scale), bar.edge, size, room, target.rect))
-        }) else {
+        let (Some((scale, room)), Some(anchor)) = (
+            self.height_beside(request.bar),
+            self.anchor_of(request.bar, item),
+        ) else {
             return;
         };
-        let Some(anchor) = popup::beside(edge, size, target) else {
+        let Some((_, edge, _)) = self.room_beside(request.bar) else {
             return;
         };
-        self.close_calendar();
-        self.close_volume_panel();
-        self.close_script_panel();
-        self.close_mistakes();
-        self.tooltips.dismissed = true;
-        self.close_tooltip();
-        for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
-            bar.popup = None;
-        }
+        self.close_panels();
+        self.dismiss_tooltip();
         let search =
             (request.source == Source::Apps).then(|| self.app_search_size(&node, room, scale));
         let open = Open {

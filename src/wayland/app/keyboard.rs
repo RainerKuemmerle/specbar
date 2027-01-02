@@ -70,8 +70,8 @@ impl App {
     pub(super) fn grab_popups(&mut self) -> impl Iterator<Item = &mut Popup> {
         self.menus
             .popups()
-            .chain(self.calendar.popup())
-            .chain(self.panel.popup())
+            .chain(self.calendar.win.popup())
+            .chain(self.panel.win.popup())
             .chain(self.script_panel.popup())
             .chain(self.mistakes.popup())
     }
@@ -83,8 +83,8 @@ impl App {
         let ask = self
             .grab_popups()
             .fold(false, |ask, popup| popup.ask() | ask);
-        let (menus, calendar) = (&self.menus, &self.calendar);
-        let (panel, script_panel) = (&self.panel, &self.script_panel);
+        let (menus, calendar) = (&self.menus, &self.calendar.win);
+        let (panel, script_panel) = (&self.panel.win, &self.script_panel);
         let mistakes = &self.mistakes;
         for bar in self.outputs.iter_mut().filter_map(|o| o.bar.as_mut()) {
             bar.set_keyboard(
@@ -106,9 +106,9 @@ impl App {
             self.close_mistakes();
         } else if self.script_panel.is_open() {
             self.close_script_panel();
-        } else if self.panel.is_open() {
+        } else if self.panel.win.is_open() {
             self.close_volume_panel();
-        } else if self.calendar.is_open() {
+        } else if self.calendar.win.is_open() {
             self.close_calendar();
         } else {
             self.menu_escape();
@@ -117,7 +117,7 @@ impl App {
 
     fn key_pressed(&mut self, code: u32, serial: u32, seat: u32, queue: &QueueHandle<Self>) {
         self.repeat.stop();
-        if self.panel.is_open() {
+        if self.panel.win.is_open() {
             let (rate, delay) = self.repeat.info;
             if self.panel_key(code, (serial, seat), queue) && rate > 0 {
                 let delay = Duration::from_millis(delay.max(0).unsigned_abs().into());
@@ -174,7 +174,7 @@ impl App {
         };
         held.wait = Duration::from_secs(1) / rate.unsigned_abs();
         let (code, input) = (held.code, (held.serial, held.seat));
-        if self.panel.is_open() {
+        if self.panel.win.is_open() {
             self.panel_key(code, input, queue);
             return;
         }

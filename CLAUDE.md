@@ -204,6 +204,9 @@ and drive them with `wlrctl keyboard type KEY modifiers SUPER`; `labwc --reconfi
   and cleaned here. `src/wayland/app/tooltips.rs` gives each item its text and drives the popup
 - `src/wayland/popup.rs`: popups of a bar and where they go, by its edge (tooltips and menus);
   `canvas.rs`: a surface with its buffers
+- `src/wayland/app/panel.rs`: what the calendar, the volume's and a script's panel and the
+  window of the mistakes share (opening, grabbing, closing). A new one goes into
+  `close_panels` and `close_popups_on` too
 - `src/clock.rs`, `src/timer.rs`: zone, ticks, real-time timer, zone file watch
 - `src/calendar/`: dates, week numbers and which months a view has (`mod.rs`), and the scene,
   size and hit areas, also how several months fit beside the bar (`view.rs`); no Wayland.

@@ -1,7 +1,7 @@
 //! The tables of what shows the machine's state: `[battery]`, `[volume]`, `[microphone_in_use]`,
 //! `[brightness]`, `[keep_awake]`, `[keyboard_layout]` and `[media]`.
 
-use super::{Reader, set_given};
+use super::{Reader, set_given, set_glyph, set_padding};
 use crate::config::defaults::PANEL_POINTS;
 use crate::config::tables::{
     FileBattery, FileBrightness, FileKeepAwake, FileKeyboardLayout, FileMedia, FileMicrophone,
@@ -11,14 +11,12 @@ use crate::config::{Battery, Brightness, KeepAwake, KeyboardLayout, Media, Micro
 
 impl Reader<'_> {
     pub(super) fn battery(&self, battery: FileBattery, target: &mut Battery) {
-        if let Some(name) = battery.background
-            && let Some(found) = self.background("battery.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = battery.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "battery.background",
+            battery.background,
+            &mut target.background,
+        );
+        set_padding(battery.padding, &mut target.padding);
         if let Some(font) = battery.font {
             font.set(&mut target.font);
         }
@@ -82,14 +80,12 @@ impl Reader<'_> {
     }
 
     pub(super) fn volume(&self, volume: FileVolume, target: &mut Volume) {
-        if let Some(name) = volume.background
-            && let Some(found) = self.background("volume.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = volume.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "volume.background",
+            volume.background,
+            &mut target.background,
+        );
+        set_padding(volume.padding, &mut target.padding);
         if let Some(font) = volume.font {
             if let Some(size) = font.size {
                 target.panel_points = size.min(PANEL_POINTS);
@@ -101,14 +97,8 @@ impl Reader<'_> {
         {
             target.icons = icons;
         }
-        for (value, glyph) in [
-            (volume.muted_icon, &mut target.muted_icon),
-            (volume.bluetooth_icon, &mut target.bluetooth_icon),
-        ] {
-            if let Some(value) = value {
-                *glyph = value.0;
-            }
-        }
+        set_glyph(volume.muted_icon, &mut target.muted_icon);
+        set_glyph(volume.bluetooth_icon, &mut target.bluetooth_icon);
         self.colour("volume.color", volume.color, &mut target.color);
         self.colour(
             "volume.muted_color",
@@ -137,28 +127,20 @@ impl Reader<'_> {
     }
 
     pub(super) fn microphone_in_use(&self, microphone: FileMicrophone, target: &mut Microphone) {
-        if let Some(name) = microphone.background
-            && let Some(found) = self.background("microphone_in_use.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = microphone.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "microphone_in_use.background",
+            microphone.background,
+            &mut target.background,
+        );
+        set_padding(microphone.padding, &mut target.padding);
         if let Some(font) = microphone.font {
             if let Some(size) = font.size {
                 target.panel_points = size.min(PANEL_POINTS);
             }
             font.set(&mut target.font);
         }
-        for (value, glyph) in [
-            (microphone.icon, &mut target.icon),
-            (microphone.muted_icon, &mut target.muted_icon),
-        ] {
-            if let Some(value) = value {
-                *glyph = value.0;
-            }
-        }
+        set_glyph(microphone.icon, &mut target.icon);
+        set_glyph(microphone.muted_icon, &mut target.muted_icon);
         self.colour(
             "microphone_in_use.color",
             microphone.color,
@@ -173,14 +155,12 @@ impl Reader<'_> {
     }
 
     pub(super) fn brightness(&self, brightness: FileBrightness, target: &mut Brightness) {
-        if let Some(name) = brightness.background
-            && let Some(found) = self.background("brightness.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = brightness.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "brightness.background",
+            brightness.background,
+            &mut target.background,
+        );
+        set_padding(brightness.padding, &mut target.padding);
         if let Some(font) = brightness.font {
             font.set(&mut target.font);
         }
@@ -204,30 +184,22 @@ impl Reader<'_> {
     }
 
     pub(super) fn keep_awake(&self, awake: FileKeepAwake, target: &mut KeepAwake) {
-        if let Some(name) = awake.background
-            && let Some(found) = self.background("keep_awake.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(name) = awake.active_background
-            && let Some(found) = self.background("keep_awake.active_background", name)
-        {
-            target.active_background = found;
-        }
-        if let Some(padding) = awake.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "keep_awake.background",
+            awake.background,
+            &mut target.background,
+        );
+        self.set_background(
+            "keep_awake.active_background",
+            awake.active_background,
+            &mut target.active_background,
+        );
+        set_padding(awake.padding, &mut target.padding);
         if let Some(font) = awake.font {
             font.set(&mut target.font);
         }
-        for (value, glyph) in [
-            (awake.icon, &mut target.icon),
-            (awake.active_icon, &mut target.active_icon),
-        ] {
-            if let Some(value) = value {
-                *glyph = value.0;
-            }
-        }
+        set_glyph(awake.icon, &mut target.icon);
+        set_glyph(awake.active_icon, &mut target.active_icon);
         self.colour("keep_awake.color", awake.color, &mut target.color);
         self.colour(
             "keep_awake.active_color",
@@ -238,14 +210,12 @@ impl Reader<'_> {
     }
 
     pub(super) fn keyboard_layout(&self, layouts: FileKeyboardLayout, target: &mut KeyboardLayout) {
-        if let Some(name) = layouts.background
-            && let Some(found) = self.background("keyboard_layout.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = layouts.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "keyboard_layout.background",
+            layouts.background,
+            &mut target.background,
+        );
+        set_padding(layouts.padding, &mut target.padding);
         if let Some(font) = layouts.font {
             font.set(&mut target.font);
         }
@@ -258,14 +228,8 @@ impl Reader<'_> {
     }
 
     pub(super) fn media(&self, media: FileMedia, target: &mut Media) {
-        if let Some(name) = media.background
-            && let Some(found) = self.background("media.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = media.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background("media.background", media.background, &mut target.background);
+        set_padding(media.padding, &mut target.padding);
         if let Some(font) = media.font {
             font.set(&mut target.font);
         }
@@ -278,14 +242,8 @@ impl Reader<'_> {
             media.paused_color,
             &mut target.paused_color,
         );
-        for (value, glyph) in [
-            (media.playing_icon, &mut target.playing_icon),
-            (media.paused_icon, &mut target.paused_icon),
-        ] {
-            if let Some(value) = value {
-                *glyph = value.0;
-            }
-        }
+        set_glyph(media.playing_icon, &mut target.playing_icon);
+        set_glyph(media.paused_icon, &mut target.paused_icon);
         target.max_length = media.max_length.map_or(target.max_length, |v| v.0);
         target.tooltip = media.tooltip.unwrap_or(target.tooltip);
         if let Some(exclude) = media.exclude {

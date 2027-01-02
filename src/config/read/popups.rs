@@ -1,7 +1,7 @@
 //! The tables of what is shown over the desktop: `[osd]`, `[menu]`, `[app_menu]` and
 //! `[tooltip]`.
 
-use super::{Reader, set_given};
+use super::{Reader, set_given, set_padding};
 use crate::config::tables::{FileAppMenu, FileMenu, FileOsd, FileTooltip};
 use crate::config::{AppMenu, Menu, Osd, Tooltip};
 
@@ -20,11 +20,7 @@ impl Reader<'_> {
         if let Some(font) = osd.font {
             font.set(&mut target.font);
         }
-        if let Some(name) = osd.background
-            && let Some(found) = self.background("osd.background", name)
-        {
-            target.background = found;
-        }
+        self.set_background("osd.background", osd.background, &mut target.background);
         for (key, value, color) in [
             ("color", osd.color, &mut target.color),
             ("muted_color", osd.muted_color, &mut target.muted_color),
@@ -36,19 +32,13 @@ impl Reader<'_> {
     }
 
     pub(super) fn menu(&self, menu: FileMenu, target: &mut Menu) {
-        if let Some(name) = menu.background
-            && let Some(found) = self.background("menu.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(name) = menu.item_background
-            && let Some(found) = self.background("menu.item_background", name)
-        {
-            target.item_background = found;
-        }
-        if let Some(padding) = menu.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background("menu.background", menu.background, &mut target.background);
+        self.set_background(
+            "menu.item_background",
+            menu.item_background,
+            &mut target.item_background,
+        );
+        set_padding(menu.padding, &mut target.padding);
         if let Some(font) = menu.font {
             font.set(&mut target.font);
         }
@@ -77,14 +67,12 @@ impl Reader<'_> {
     }
 
     pub(super) fn tooltip(&self, tooltip: FileTooltip, target: &mut Tooltip) {
-        if let Some(name) = tooltip.background
-            && let Some(found) = self.background("tooltip.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = tooltip.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "tooltip.background",
+            tooltip.background,
+            &mut target.background,
+        );
+        set_padding(tooltip.padding, &mut target.padding);
         if let Some(font) = tooltip.font {
             font.set(&mut target.font);
         }

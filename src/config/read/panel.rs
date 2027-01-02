@@ -4,7 +4,7 @@ use std::path::Path;
 
 use toml::Spanned;
 
-use super::Reader;
+use super::{Reader, set_padding};
 use crate::config::report::Help;
 use crate::config::suggest::nearest;
 use crate::config::tables::{FileMonitor, FilePanel};
@@ -39,17 +39,15 @@ impl Reader<'_> {
         if let Some(names) = panel.items {
             config.panel.items = self.items("panel.items", names, config, listed, false);
         }
-        if let Some(padding) = panel.padding {
-            config.panel.padding = padding.map(|p| p.0);
-        }
+        set_padding(panel.padding, &mut config.panel.padding);
         if let Some(spacing) = panel.spacing {
             config.panel.spacing = spacing.0;
         }
-        if let Some(name) = panel.background
-            && let Some(found) = self.background("panel.background", name)
-        {
-            config.panel.background = found;
-        }
+        self.set_background(
+            "panel.background",
+            panel.background,
+            &mut config.panel.background,
+        );
 
         if let Some(theme) = panel.icon_theme {
             config.panel.icon_theme = theme;

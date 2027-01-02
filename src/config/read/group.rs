@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use super::{Reader, valid_name};
+use super::{Reader, set_padding, valid_name};
 use crate::config::Config;
 use crate::config::defaults;
 use crate::config::read::panel::Listed;
@@ -43,14 +43,9 @@ impl Reader<'_> {
                     self.mistake(span.unwrap_or(at), &items, what);
                 }
             }
-            if let Some(background) = table.background
-                && let Some(found) = self.background(&format!("{key}.background"), background)
-            {
-                group.background = found;
-            }
-            if let Some(padding) = table.padding {
-                group.padding = padding.map(|p| p.0);
-            }
+            let background = &mut group.background;
+            self.set_background(&format!("{key}.background"), table.background, background);
+            set_padding(table.padding, &mut group.padding);
             if let Some(spacing) = table.spacing {
                 group.spacing = spacing.0;
             }

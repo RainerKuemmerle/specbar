@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use toml::Spanned;
 
-use super::{Reader, given, set_given, valid_name};
+use super::{Reader, given, set_given, set_padding, valid_name};
 use crate::config::Script;
 use crate::config::defaults;
 use crate::config::tables::FileScript;
@@ -69,11 +69,9 @@ impl Reader<'_> {
             table.color,
             &mut script.color,
         );
-        if let Some(n) = table.background
-            && let Some(found) = self.background(&format!("script.{name}.background"), n)
-        {
-            script.background = found;
-        }
+        let background = &mut script.background;
+        let key = format!("script.{name}.background");
+        self.set_background(&key, table.background, background);
         if let Some(icon) = table.icon {
             script.icon = icon;
         }
@@ -96,9 +94,7 @@ impl Reader<'_> {
             script.glyphs = glyphs;
         }
         set_given(table.translations, &mut script.translations);
-        if let Some(padding) = table.padding {
-            script.padding = padding.map(|p| p.0);
-        }
+        set_padding(table.padding, &mut script.padding);
         if let Some(font) = table.font {
             font.set(&mut script.font);
         }

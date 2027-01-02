@@ -4,7 +4,7 @@ use jiff::civil::Weekday;
 use jiff::tz::TimeZone;
 use toml::Spanned;
 
-use super::Reader;
+use super::{Reader, set_padding};
 use crate::calendar::Months;
 use crate::config::defaults::WORLD_CLOCK_FORMAT;
 use crate::config::report::Help;
@@ -19,14 +19,8 @@ const MAX_CLOCKS: usize = 8;
 impl Reader<'_> {
     /// Returns the zone of `clock.timezone`, which the calendar inherits.
     pub(super) fn clock(&self, clock: FileClock, target: &mut Clock) -> Option<TimeZone> {
-        if let Some(name) = clock.background
-            && let Some(found) = self.background("clock.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(padding) = clock.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background("clock.background", clock.background, &mut target.background);
+        set_padding(clock.padding, &mut target.padding);
         if let Some(spacing) = clock.spacing {
             target.spacing = spacing.0;
         }
@@ -116,11 +110,7 @@ impl Reader<'_> {
                 "hover_background",
             ),
         ] {
-            if let Some(name) = value
-                && let Some(found) = self.background(&format!("calendar.{key}"), name)
-            {
-                *field = found;
-            }
+            self.set_background(&format!("calendar.{key}"), value, field);
         }
         for (value, field) in [
             (table.font, &mut target.font),
@@ -144,9 +134,7 @@ impl Reader<'_> {
         ] {
             self.colour(&format!("calendar.{key}"), value, field);
         }
-        if let Some(padding) = table.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        set_padding(table.padding, &mut target.padding);
         if let Some(weekend) = table.weekend {
             target.weekend = weekend.into_iter().map(Weekday::from).collect();
         }

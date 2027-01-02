@@ -48,6 +48,21 @@ impl Reader<'_> {
         }
     }
 
+    /// The background of a key, which `target` keeps without one or with a name that there is
+    /// not.
+    pub(super) fn set_background(
+        &self,
+        key: &str,
+        name: Option<Spanned<String>>,
+        target: &mut Option<Background>,
+    ) {
+        if let Some(name) = name
+            && let Some(found) = self.background(key, name)
+        {
+            *target = found;
+        }
+    }
+
     /// What the key `key` names: `Some(None)` for `"none"`, `None` for a name that there is not.
     pub(super) fn background(
         &self,

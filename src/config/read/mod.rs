@@ -20,7 +20,7 @@ use super::report::{Finding, Help, Report, Source};
 use super::shape;
 use super::suggest::nearest;
 use super::tables::File;
-use super::values::Glyph;
+use super::values::{Bounded, Glyph};
 use crate::sizes::Sizes;
 use crate::style::{Background, Color};
 use crate::theme::{ColorRef, Palette};
@@ -506,6 +506,18 @@ fn read_source(path: &Path) -> Result<Rc<Source>, (io::Error, Box<Finding>)> {
 /// A command that a key gives; `None` for one that says nothing.
 fn given(command: Option<String>) -> Option<String> {
     command.filter(|c| !c.trim().is_empty())
+}
+
+fn set_padding(value: Option<[Bounded<0, 1000>; 2]>, target: &mut [u32; 2]) {
+    if let Some(padding) = value {
+        *target = padding.map(|p| p.0);
+    }
+}
+
+fn set_glyph(value: Option<Glyph>, target: &mut String) {
+    if let Some(glyph) = value {
+        *target = glyph.0;
+    }
 }
 
 /// Puts into `target` what a key says, `None` for nothing but spaces. Without the key it keeps

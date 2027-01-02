@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use toml::Spanned;
 
-use super::Reader;
+use super::{Reader, set_padding};
 use crate::config::tables::{FileIndicator, FileLauncher, FileTaskbar, FileTray};
 use crate::config::{BUTTON, Button, Indicator, Launcher, Taskbar, Tray};
 
@@ -24,15 +24,9 @@ impl Reader<'_> {
                 &mut target.current_background,
             ),
         ] {
-            if let Some(name) = name
-                && let Some(found) = self.background(&format!("workspaces.{key}"), name)
-            {
-                *background = found;
-            }
+            self.set_background(&format!("workspaces.{key}"), name, background);
         }
-        if let Some(padding) = table.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        set_padding(table.padding, &mut target.padding);
         target.spacing = table.spacing.map_or(target.spacing, |v| v.0);
         if let Some(size) = table.cell_size {
             target.cell_size = size.map(|s| s.0);
@@ -64,19 +58,13 @@ impl Reader<'_> {
     }
 
     pub(super) fn tray(&self, tray: FileTray, target: &mut Tray) {
-        if let Some(name) = tray.background
-            && let Some(found) = self.background("tray.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(name) = tray.icon_background
-            && let Some(found) = self.background("tray.icon_background", name)
-        {
-            target.icon_background = found;
-        }
-        if let Some(padding) = tray.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background("tray.background", tray.background, &mut target.background);
+        self.set_background(
+            "tray.icon_background",
+            tray.icon_background,
+            &mut target.icon_background,
+        );
+        set_padding(tray.padding, &mut target.padding);
         if let Some(spacing) = tray.spacing {
             target.spacing = spacing.0;
         }
@@ -112,15 +100,9 @@ impl Reader<'_> {
                 &mut target.current_background,
             ),
         ] {
-            if let Some(name) = name
-                && let Some(found) = self.background(&format!("taskbar.{key}"), name)
-            {
-                *background = found;
-            }
+            self.set_background(&format!("taskbar.{key}"), name, background);
         }
-        if let Some(padding) = taskbar.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        set_padding(taskbar.padding, &mut target.padding);
         for (value, number) in [
             (taskbar.spacing.map(|v| v.0), &mut target.spacing),
             (taskbar.task_size.map(|v| v.0), &mut target.task_size),
@@ -167,19 +149,17 @@ impl Reader<'_> {
         if let Some(size) = launcher.icon_size {
             target.icon_size = size.0;
         }
-        if let Some(name) = launcher.background
-            && let Some(found) = self.background("launcher.background", name)
-        {
-            target.background = found;
-        }
-        if let Some(name) = launcher.icon_background
-            && let Some(found) = self.background("launcher.icon_background", name)
-        {
-            target.icon_background = found;
-        }
-        if let Some(padding) = launcher.padding {
-            target.padding = padding.map(|p| p.0);
-        }
+        self.set_background(
+            "launcher.background",
+            launcher.background,
+            &mut target.background,
+        );
+        self.set_background(
+            "launcher.icon_background",
+            launcher.icon_background,
+            &mut target.icon_background,
+        );
+        set_padding(launcher.padding, &mut target.padding);
         if let Some(spacing) = launcher.spacing {
             target.spacing = spacing.0;
         }
